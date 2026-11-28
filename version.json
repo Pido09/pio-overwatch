@@ -1,6 +1,6 @@
 {
-  "ver": "v111",
+  "ver": "v112",
   "notes": [
-    "Publication: Go to post button on the date line, apart from the open arrow"
+    "Publication: bring back and skip fold in place, no page refresh"
   ]
 }

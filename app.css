@@ -1789,3 +1789,7 @@ html .side .nav-grp.closing>summary.has-cur{background:linear-gradient(135deg,#1
 .pb-go:active{transform:scale(.96)}
 .pb-go:focus-visible{outline:3px solid var(--brand-glow);outline-offset:2px}
 @media (prefers-reduced-motion:reduce){ .pb-go,.pb-go svg.i{transition:none} }
+
+/* Publication: an article brought back glows once where it landed */
+.pb-item{transition:background-color .6s cubic-bezier(.22,1,.36,1)}
+.pb-item.pb-glow{background:color-mix(in srgb,var(--brand) 14%,transparent);transition-duration:.15s}

@@ -278,12 +278,31 @@ function viewPub(){
   } else list = sortBar + (rows.length ? '<ol class="pb-list">' + rows.map(function(r){ return card(r); }).join('') + '</ol>'
     : empty('edit', 'No articles yet', (mgr || board) ? 'Add the Facebook posts from ' + fRange(iss.from, iss.to, { month: 'short', day: 'numeric' }) + ' that could go into this issue.' : 'Board members add articles here.', addBtn ? '<button class="btn btn-primary" data-act="pubAdd">' + ic('plus') + 'Add article</button>' : '')) +
     // posts set aside as "not news" (from the Facebook Page), with a way back
-    (function(){ var sk = pubSkippedOf(iss.id); return sk.length && (mgr || board) ? '<details class="pb-out no-print"><summary>Skipped posts · ' + sk.length + '</summary><ul class="pb-list">' + sk.map(function(it){
+    (function(){ var sk = pubSkippedOf(iss.id); return sk.length && (mgr || board) ? '<details class="pb-out no-print" id="pbSkipped"' + (S.pubSkipOpen ? ' open' : '') + '><summary>Skipped posts · ' + sk.length + '</summary><ul class="pb-list">' + sk.map(function(it){
       return '<li class="pb-item is-out"><div class="pb-body"><div class="pb-t">' + esc(pubHead(it).head) + '</div><div class="pb-m">' + (it.postedOn ? esc(fDate(it.postedOn, { month: 'short', day: 'numeric' })) : '') + '</div></div><div class="pb-side"><button type="button" class="btn btn-sm btn-ghost" data-act="pubUnskip" data-id="' + esc(it.id) + '">' + ic('left') + 'Bring back</button></div></li>'; }).join('') + '</ul></details>' : ''; })();
   return { eyebrow: 'Bantayog Publication', title: esc(iss.title), sub: PUB_STAGES[si][1] + ' · ' + esc(fRange(iss.from, iss.to, { month: 'short', day: 'numeric' })), actions: actions,
     body: '<div class="grid">' + (chips ? '<div class="span-12">' + chips + '</div>' : '') +
       panel(stage === 'final' ? 'Final lineup' : stage === 'vote' ? 'Score the articles' : 'Articles', stage === 'vote' ? 'star' : 'list', '<div class="panel-b">' + info + '</div>' + list, addBtn, 'span-12 pb-panel') + '</div>' };
 }
+
+/* ---------- changing one row without the page jumping ---------- */
+/* fold a row away (eases in: it speeds up as it leaves) */
+function pubFold(li){
+  if (!li || lessMotion() || !li.animate) return Promise.resolve();
+  var h = li.getBoundingClientRect().height; li.style.overflow = 'hidden';
+  return new Promise(function(res){
+    settle(li.animate([{ height: h + 'px', opacity: 1, transform: 'none' }, { height: '0px', opacity: 0, transform: 'translateX(12px)', paddingTop: '0px', paddingBottom: '0px' }], { duration: 220, easing: MOTION.easeIn, fill: 'forwards' }), 220, res);
+  });
+}
+/* redraw keeping the scroll position and open sections; the article that came back glows briefly */
+function pubSoft(glowId){
+  var y = window.scrollY; render(); window.scrollTo(0, y);
+  if (!glowId) return;
+  var li = document.querySelector('.pb-list > .pb-item[data-id="' + glowId + '"]'); if (!li) return;
+  li.classList.add('pb-glow'); setTimeout(function(){ li.classList.remove('pb-glow'); }, 1600);
+  if (!lessMotion()) li.animate([{ opacity: 0, transform: 'translateY(-6px)' }, { opacity: 1, transform: 'none' }], { duration: MOTION.inMs, easing: MOTION.easeOut });
+}
+document.addEventListener('toggle', function(e){ if (e.target && e.target.id === 'pbSkipped') S.pubSkipOpen = e.target.open; }, true);
 
 /* ---------- long jobs (skip many, put all in): one at a time, with a progress bar ---------- */
 function pubJobHtml(){
@@ -374,7 +393,13 @@ document.addEventListener('click', function(ev){
     };
     inp.click(); return;
   }
-  if (a === 'pubUnskip'){ busy(t, act('pubUnskip', { id: t.dataset.id }, 'Post brought back')); return; }
+  if (a === 'pubUnskip'){
+    // no page redraw: the row folds away, then only the lists catch up and the article glows where it landed
+    var uid = t.dataset.id; t.disabled = true;
+    pubFold(t.closest('li')).then(function(){ return call('pubUnskip', { id: uid }); })
+      .then(function(){ pubSoft(uid); toast('Post brought back'); }, function(e){ toast(e.message); render(); });
+    return;
+  }
   if (a === 'pubAdd'){ var it = t.dataset.id && (S.pubItems || []).filter(function(x){ return x.id === t.dataset.id; })[0]; return pubItemModal(it || null); }
   if (a === 'pubStage'){ var s = t.dataset.s, iss = pubCur();
     busy(t, act('pubStage', { id: iss.id, stage: s }, s === 'vote' ? (iss.stage === 'final' ? 'Reopened for scoring' : 'Voting is open. The board can score now.') : s === 'final' ? 'Final lineup locked' : 'Back to collecting articles').then(function(){
@@ -450,6 +475,12 @@ document.addEventListener('click', function(ev){
   }
   if (a === 'pubDel' || a === 'pubDelIssue'){
     if (!t.dataset.sure){ t.dataset.sure = '1'; var label = t.innerHTML; t.innerHTML = ic('trash') + (a === 'pubDelIssue' ? 'Tap again to delete' : ''); t.classList.add('sure'); setTimeout(function(){ if (document.body.contains(t)){ delete t.dataset.sure; t.innerHTML = label; t.classList.remove('sure'); } }, 4000); return; }
+    if (a === 'pubDel'){   // skip / remove an article: it folds away in place, no page redraw
+      var did = t.dataset.id, wasFb = ((S.pubItems || []).filter(function(x){ return x.id === did; })[0] || {}).fbId; t.disabled = true;
+      pubFold(t.closest('li')).then(function(){ return call('deletePubItem', { id: did }); })
+        .then(function(){ pubSoft(); toast(wasFb ? 'Moved to Skipped posts' : 'Article removed'); }, function(e){ toast(e.message); render(); });
+      return;
+    }
     busy(t, act(a === 'pubDel' ? 'deletePubItem' : 'deletePub', { id: t.dataset.id }, a === 'pubDel' ? 'Article removed' : 'Issue deleted').then(function(){ if (a === 'pubDelIssue'){ S.pubSel = null; closeModal(); } }), 'merr'); return;
   }
 });
