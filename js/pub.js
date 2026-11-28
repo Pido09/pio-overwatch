@@ -216,10 +216,15 @@ function viewPub(){
   var items = pubItemsOf(iss.id), stage = iss.stage, si = PUB_STAGES.map(function(x){ return x[0]; }).indexOf(stage);
   setTimeout(function(){ pubFbSync(iss); }, 0);   // bring in new Facebook posts (at most every 10 minutes per visit)
   var rows = items.map(function(it){ var v = pubVotesOf(it.id), mine = v.filter(function(x){ return x.username === me; })[0]; return { it: it, v: v, avg: pubAvg(v), mine: mine ? mine.score : 0 }; });
-  // order: while voting, your unscored ones first; the leader and the final list go by average
-  if (stage === 'vote' && !mgr) rows.sort(function(a, b){ return (!!a.mine - !!b.mine) || (a.it.postedOn < b.it.postedOn ? -1 : 1); });
-  else if (stage !== 'collect') rows.sort(function(a, b){ return ((b.avg || 0) - (a.avg || 0)) || (b.v.length - a.v.length); });
-  else rows.sort(function(a, b){ return (a.it.postedOn || '9') < (b.it.postedOn || '9') ? -1 : 1; });
+  // order: while collecting and voting, by the day it was posted, and it never moves as people score.
+  // "Top scores" sorts by average once, when tapped, then stays put until tapped again. The final list goes by average.
+  var byDay = function(a, b){ return ((a.it.postedOn || '9') < (b.it.postedOn || '9') ? -1 : (a.it.postedOn || '9') > (b.it.postedOn || '9') ? 1 : 0) || (a.it.id < b.it.id ? -1 : 1); };
+  var byAvg = function(a, b){ return ((b.avg || 0) - (a.avg || 0)) || (b.v.length - a.v.length) || byDay(a, b); };
+  var ord = S.pubOrder && S.pubOrder.issue === iss.id && stage === 'vote' ? S.pubOrder : null;
+  if (stage === 'final') rows.sort(byAvg);
+  else if (ord){ var pos = {}; ord.ids.forEach(function(id, i){ pos[id] = i; }); rows.sort(function(a, b){ var pa = a.it.id in pos ? pos[a.it.id] : 1e6, pb = b.it.id in pos ? pos[b.it.id] : 1e6; return (pa - pb) || byDay(a, b); }); }
+  else rows.sort(byDay);
+  var sortBar = stage === 'vote' && mgr && rows.length > 1 ? '<div class="pb-sort no-print" role="group" aria-label="Order"><span>Order</span><button type="button" class="chip" data-act="pubSort" data-s="day" aria-pressed="' + !ord + '">' + ic('cal') + 'Date posted</button><button type="button" class="chip" data-act="pubSort" data-s="top" aria-pressed="' + !!ord + '" data-tip="Sorts by the average now; it stays put while people keep scoring. Tap again to update.">' + ic('star') + 'Top scores</button></div>' : '';
   var brd = pubBoard(), scoredAll = brd.filter(function(u){ return items.length && items.every(function(it){ return pubVotesOf(it.id).some(function(v){ return v.username === u.username; }); }); }).length;
   var myCount = rows.filter(function(r){ return r.mine; }).length;
   // issue switcher
@@ -249,12 +254,12 @@ function viewPub(){
   var card = function(r, n){
     var it = r.it, hd = pubHead(it), open = !!(S.pubOpen || {})[it.id], showAvg = mgr || r.mine || stage === 'final', who = userOf(it.addedBy);
     var mayEdit = stage !== 'final' && (mgr || it.addedBy === me), mayDel = stage !== 'final' && (it.fbId ? (mgr || board) : (mgr || (it.addedBy === me && stage === 'collect')));
-    return '<li class="pb-item' + (it.pick === 'in' ? ' is-in' : it.pick === 'out' ? ' is-out' : '') + '">' + (n ? '<span class="pb-n">' + n + '</span>' : '') +
+    return '<li data-id="' + esc(it.id) + '" class="pb-item' + (it.pick === 'in' ? ' is-in' : it.pick === 'out' ? ' is-out' : '') + '">' + (n ? '<span class="pb-n">' + n + '</span>' : '') +
       (it.image ? '<img class="pb-img" src="' + esc(it.image) + '" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">' : '') +
       // only the headline shows; tapping it opens the article underneath (and remembers, so scoring doesn't close it)
       '<div class="pb-body"><div class="pb-t">' + (hd.rest ? '<button type="button" class="pb-tog" data-act="pubOpen" data-id="' + esc(it.id) + '" aria-expanded="' + !!open + '" aria-controls="pbm-' + esc(it.id) + '"><span>' + esc(hd.head) + '</span>' + ic('down') + '</button>' : '<span>' + esc(hd.head) + '</span>') +
-        (it.link ? ' <a class="pb-link no-print" href="' + esc(it.link) + '" target="_blank" rel="noopener noreferrer" aria-label="Open the Facebook post">' + ic('right') + '</a>' : '') + '</div>' +
-        '<div class="pb-m">' + (it.postedOn ? esc(fDate(it.postedOn, { month: 'short', day: 'numeric' })) + ' · ' : '') + 'added by ' + esc(who ? shortName(who) : it.addedBy) + (it.link ? '<span class="print-only"> · ' + esc(it.link) + '</span>' : '') + '</div>' +
+        '</div>' +
+        '<div class="pb-m">' + (it.postedOn ? esc(fDate(it.postedOn, { month: 'short', day: 'numeric' })) + ' · ' : '') + 'added by ' + esc(who ? shortName(who) : it.addedBy) + (it.link ? '<span class="print-only"> · ' + esc(it.link) + '</span><a class="pb-go no-print" href="' + esc(it.link) + '" target="_blank" rel="noopener noreferrer">' + ic('news') + 'Go to post' + ic('right') + '</a>' : '') + '</div>' +
         (hd.rest ? '<div class="pb-more" id="pbm-' + esc(it.id) + '"' + (open ? '' : ' hidden') + '><p class="pb-sum">' + esc(hd.rest) + '</p></div>' : '') + '</div>' +
       '<div class="pb-side">' +
         (stage === 'vote' && board ? starRow(it.id, r.mine, true) : '') +
@@ -270,7 +275,7 @@ function viewPub(){
       '<div class="dsec">In the issue · ' + inn.length + '</div><ol class="pb-list">' + inn.map(function(r, i){ return card(r, i + 1); }).join('') + '</ol>' +
       (out.length ? '<details class="pb-out no-print"><summary>Not included · ' + out.length + '</summary><ol class="pb-list">' + out.map(function(r){ return card(r); }).join('') + '</ol></details>' : '') +
       '<p class="hint" style="margin-top:12px">Locked by ' + esc(userName(iss.finalBy)) + ' on ' + esc(fDate(taskDay(iss.finalAt))) + '.</p>';
-  } else list = (rows.length ? '<ol class="pb-list">' + rows.map(function(r){ return card(r); }).join('') + '</ol>'
+  } else list = sortBar + (rows.length ? '<ol class="pb-list">' + rows.map(function(r){ return card(r); }).join('') + '</ol>'
     : empty('edit', 'No articles yet', (mgr || board) ? 'Add the Facebook posts from ' + fRange(iss.from, iss.to, { month: 'short', day: 'numeric' }) + ' that could go into this issue.' : 'Board members add articles here.', addBtn ? '<button class="btn btn-primary" data-act="pubAdd">' + ic('plus') + 'Add article</button>' : '')) +
     // posts set aside as "not news" (from the Facebook Page), with a way back
     (function(){ var sk = pubSkippedOf(iss.id); return sk.length && (mgr || board) ? '<details class="pb-out no-print"><summary>Skipped posts · ' + sk.length + '</summary><ul class="pb-list">' + sk.map(function(it){
@@ -392,6 +397,22 @@ document.addEventListener('click', function(ev){
       smoothToggle(box, function(o){ box.hidden = !o; }, want, '.pb-sum');
     });
     if (a === 'pubOpenAll') t.innerHTML = ic(want ? 'up' : 'down') + (want ? 'Headlines only' : 'Show all text');
+    return;
+  }
+  if (a === 'pubSort'){
+    // re-sort only when asked; the cards glide to their new places
+    var iS = pubCur(), first = {};
+    document.querySelectorAll('.pb-list > .pb-item[data-id]').forEach(function(li){ first[li.dataset.id] = li.getBoundingClientRect().top; });
+    if (t.dataset.s === 'top'){
+      var rs = pubItemsOf(iS.id).map(function(it){ var v = pubVotesOf(it.id); return { id: it.id, day: it.postedOn || '9', avg: pubAvg(v) || 0, n: v.length }; });
+      rs.sort(function(a, b){ return (b.avg - a.avg) || (b.n - a.n) || (a.day < b.day ? -1 : a.day > b.day ? 1 : 0) || (a.id < b.id ? -1 : 1); });
+      S.pubOrder = { issue: iS.id, ids: rs.map(function(r){ return r.id; }) };
+    } else S.pubOrder = null;
+    render();
+    if (!lessMotion()) document.querySelectorAll('.pb-list > .pb-item[data-id]').forEach(function(li, i){
+      var y0 = first[li.dataset.id]; if (y0 == null) return; var dy = y0 - li.getBoundingClientRect().top; if (Math.abs(dy) < 2) return;
+      li.animate([{ transform: 'translateY(' + dy + 'px)' }, { transform: 'none' }], { duration: 380 + Math.min(i, 10) * 12, easing: MOTION.easeOut });
+    });
     return;
   }
   if (a === 'pubPrint'){ closeModal(); setTimeout(function(){ window.print(); }, 60); return; }

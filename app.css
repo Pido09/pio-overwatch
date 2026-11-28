@@ -1773,3 +1773,19 @@ html .side .nav-grp.closing>summary.has-cur{background:linear-gradient(135deg,#1
 .pb-all svg.i{width:14px;height:14px}
 @media (prefers-reduced-motion:reduce){ .pb-tog svg.i{transition:none} }
 @media print{ .pb-tog svg.i{display:none} }
+/* Publication: order chips (the list keeps still while scoring; it re-sorts only when tapped) */
+.pb-sort{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:12px 18px 0}
+.pb-sort>span{font-size:13px;font-weight:600;color:var(--muted)}
+.pb-sort .chip svg.i{width:14px;height:14px}
+.pb-sort .chip{transition:background-color .2s cubic-bezier(.22,1,.36,1),color .2s,border-color .2s}
+.pb-sort .chip[aria-pressed="true"]{background:var(--brand);border-color:var(--brand);color:#fff}
+/* Publication: "Go to post" sits on the date line, away from the headline's open/close arrow */
+.pb-m{display:flex;align-items:center;flex-wrap:wrap;column-gap:4px;row-gap:6px}
+.pb-go{display:inline-flex;align-items:center;gap:5px;margin-left:8px;min-height:32px;padding:4px 10px 4px 9px;border-radius:99px;font-size:12.5px;font-weight:600;color:var(--brand-strong);background:var(--brand-soft);text-decoration:none;touch-action:manipulation;transition:background-color .2s cubic-bezier(.22,1,.36,1),transform .15s cubic-bezier(.22,1,.36,1)}
+.pb-go svg.i{width:14px;height:14px}
+.pb-go svg.i:last-child{transition:transform .2s cubic-bezier(.22,1,.36,1)}
+.pb-go:hover{background:color-mix(in srgb,var(--brand) 18%,var(--brand-soft))}
+.pb-go:hover svg.i:last-child{transform:translateX(2px)}
+.pb-go:active{transform:scale(.96)}
+.pb-go:focus-visible{outline:3px solid var(--brand-glow);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){ .pb-go,.pb-go svg.i{transition:none} }
