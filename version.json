@@ -1,6 +1,6 @@
 {
-  "ver": "v108",
+  "ver": "v109",
   "notes": [
-    "Publication: whole headlines, In all, progress bar for skipping and In all"
+    "Publication: headlines only, tap to open the article (eases in and out)"
   ]
 }

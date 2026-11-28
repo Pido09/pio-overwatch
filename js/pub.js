@@ -233,6 +233,7 @@ function viewPub(){
   var info = '<div class="pb-head">' + stepper + '<div class="row-btns">' + ctrl + (mgr || isAdmin() ? '<button class="btn btn-ghost" data-act="pubEdit" data-id="' + esc(iss.id) + '">' + ic('edit') + 'Issue details</button>' : '') + '</div></div>' +
     '<div class="pb-meta"><span>' + ic('cal') + esc(fRange(iss.from, iss.to, { month: 'short', day: 'numeric', year: 'numeric' })) + '</span>' + (iss.due && stage === 'vote' ? '<span>' + ic('clock') + 'Scoring closes ' + esc(fDate(iss.due, { weekday: 'short', month: 'short', day: 'numeric' })) + '</span>' : '') +
       '<span>' + ic('list') + items.length + (items.length === 1 ? ' article' : ' articles') + '</span>' +
+      (items.length ? (function(){ var any = items.some(function(x){ return (S.pubOpen || {})[x.id]; }); return '<button type="button" class="pb-all no-print" data-act="pubOpenAll">' + ic(any ? 'up' : 'down') + (any ? 'Headlines only' : 'Show all text') + '</button>'; })() : '') +
       '<span class="pb-board" data-tip="' + esc(brd.length ? 'Editorial board\n' + brd.map(function(u){ return u.name; }).join('\n') : 'No editorial board yet') + '">' + ic('users') + '<span class="tk-faces">' + faces(brd.map(function(u){ return u.username; }), 22, 6) + '</span>' + (stage === 'vote' && brd.length ? scoredAll + ' of ' + brd.length + ' done scoring' : brd.length + ' on the board') + '</span>' + pubFbHtml(iss) + '</div>' +
     (iss.auto ? '<p class="hint" style="margin:8px 0 0">' + ic('cal') + (stage === 'collect' ? 'Monthly issue: posts from this month collect here, and voting opens by itself when the month ends.' : stage === 'vote' && iss.autoVoted ? 'The month has ended, so voting opened by itself. The Bantayog leader locks the final lineup.' : 'Monthly issue.') + '</p>' : '') +
     (iss.note ? '<p class="hint" style="margin:8px 0 0">' + esc(iss.note) + '</p>' : '') +
@@ -246,13 +247,15 @@ function viewPub(){
     (stage === 'vote' && board ? '<div class="pb-mine" id="pbMine"><b>' + myCount + ' of ' + items.length + '</b> scored by you' + (myCount < items.length ? '. Tap a number: 1 leave it out, 5 must run.' : '. All done, thank you!') + '<span class="pb-bar"><i style="width:' + (items.length ? Math.round(myCount / items.length * 100) : 0) + '%"></i></span></div>' : '') +
     (!board && !mgr ? '<p class="hint">Only editorial board members score articles.</p>' : '');
   var card = function(r, n){
-    var it = r.it, hd = pubHead(it), showAvg = mgr || r.mine || stage === 'final', who = userOf(it.addedBy);
+    var it = r.it, hd = pubHead(it), open = !!(S.pubOpen || {})[it.id], showAvg = mgr || r.mine || stage === 'final', who = userOf(it.addedBy);
     var mayEdit = stage !== 'final' && (mgr || it.addedBy === me), mayDel = stage !== 'final' && (it.fbId ? (mgr || board) : (mgr || (it.addedBy === me && stage === 'collect')));
     return '<li class="pb-item' + (it.pick === 'in' ? ' is-in' : it.pick === 'out' ? ' is-out' : '') + '">' + (n ? '<span class="pb-n">' + n + '</span>' : '') +
       (it.image ? '<img class="pb-img" src="' + esc(it.image) + '" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">' : '') +
-      '<div class="pb-body"><div class="pb-t">' + esc(hd.head) + (it.link ? ' <a class="pb-link no-print" href="' + esc(it.link) + '" target="_blank" rel="noopener noreferrer" aria-label="Open the Facebook post">' + ic('right') + '</a>' : '') + '</div>' +
+      // only the headline shows; tapping it opens the article underneath (and remembers, so scoring doesn't close it)
+      '<div class="pb-body"><div class="pb-t">' + (hd.rest ? '<button type="button" class="pb-tog" data-act="pubOpen" data-id="' + esc(it.id) + '" aria-expanded="' + !!open + '" aria-controls="pbm-' + esc(it.id) + '"><span>' + esc(hd.head) + '</span>' + ic('down') + '</button>' : '<span>' + esc(hd.head) + '</span>') +
+        (it.link ? ' <a class="pb-link no-print" href="' + esc(it.link) + '" target="_blank" rel="noopener noreferrer" aria-label="Open the Facebook post">' + ic('right') + '</a>' : '') + '</div>' +
         '<div class="pb-m">' + (it.postedOn ? esc(fDate(it.postedOn, { month: 'short', day: 'numeric' })) + ' · ' : '') + 'added by ' + esc(who ? shortName(who) : it.addedBy) + (it.link ? '<span class="print-only"> · ' + esc(it.link) + '</span>' : '') + '</div>' +
-        (hd.rest ? '<p class="pb-sum">' + esc(hd.rest) + '</p>' : '') + '</div>' +
+        (hd.rest ? '<div class="pb-more" id="pbm-' + esc(it.id) + '"' + (open ? '' : ' hidden') + '><p class="pb-sum">' + esc(hd.rest) + '</p></div>' : '') + '</div>' +
       '<div class="pb-side">' +
         (stage === 'vote' && board ? starRow(it.id, r.mine, true) : '') +
         (stage !== 'collect' ? (showAvg ? '<span class="pb-avg" data-tip="' + esc(r.v.length ? r.v.map(function(v){ return userName(v.username) + ': ' + v.score; }).join('\n') : 'No scores yet') + '"><b>' + (r.avg == null ? '–' : r.avg.toFixed(1)) + '</b>' + ic('star') + '<small>' + r.v.length + (r.v.length === 1 ? ' score' : ' scores') + '</small></span>' : '<span class="pb-avg hidden-avg"><small>Score it to see the average</small></span>') : '') +
@@ -377,6 +380,20 @@ document.addEventListener('click', function(ev){
         '<button type="button" class="btn btn-danger" data-act="pubDelIssue" data-id="' + esc(iss.id) + '">' + ic('trash') + 'Delete issue</button><button type="button" class="btn btn-ghost" data-act="close">Keep for now</button><button type="button" class="btn btn-primary" data-act="pubPrint">' + ic('print') + 'Print lineup</button>');
       pubBurst(document.querySelector('.pb-locked-i'), true);
     })); return; }
+  if (a === 'pubOpen' || a === 'pubOpenAll'){
+    // open or close the article text: eases out while opening, eases in while closing (smoothToggle)
+    S.pubOpen = S.pubOpen || {};
+    var togs = a === 'pubOpen' ? [t] : [].slice.call(document.querySelectorAll('.pb-tog'));
+    var want = a === 'pubOpen' ? t.getAttribute('aria-expanded') !== 'true' : !togs.some(function(b){ return b.getAttribute('aria-expanded') === 'true'; });
+    togs.forEach(function(b){
+      var box = document.getElementById('pbm-' + b.dataset.id); if (!box || (b.getAttribute('aria-expanded') === 'true') === want) return;
+      if (want) S.pubOpen[b.dataset.id] = 1; else delete S.pubOpen[b.dataset.id];
+      b.setAttribute('aria-expanded', want);
+      smoothToggle(box, function(o){ box.hidden = !o; }, want, '.pb-sum');
+    });
+    if (a === 'pubOpenAll') t.innerHTML = ic(want ? 'up' : 'down') + (want ? 'Headlines only' : 'Show all text');
+    return;
+  }
   if (a === 'pubPrint'){ closeModal(); setTimeout(function(){ window.print(); }, 60); return; }
   if (a === 'pubTidy'){
     // set aside every Facebook post here that isn't a full article (they stay under "Skipped posts", with a way back)
