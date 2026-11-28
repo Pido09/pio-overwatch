@@ -298,6 +298,10 @@ withState(Object.assign({}, base, { me: users[0] }), function(){
   check('a skipped post can be brought back', E.run('ana', 'pubUnskip', { id: fbi.id }).ok && !items().filter(function(x){ return x.id === fbi.id; })[0].skip);
   E.run('lead', 'pubStage', { id: pid, stage: 'final' });
   check('a locked lineup takes no more scores or articles', !E.run('bob', 'scorePub', { itemId: a2, score: 5 }).ok && !E.run('ana', 'savePubItem', { issueId: pid, title: 'Late article' }).ok);
+  // once the lineup is locked, the leader may clear the issue out (with its posts and scores) to make room
+  check('board members cannot delete an issue', !E.run('ana', 'deletePub', { id: pid }).ok);
+  check('the Bantayog leader deletes a locked issue with its posts and scores', E.run('lead', 'deletePub', { id: pid }).ok && !E.dump().pubs.some(function(x){ return x.id === pid; }) && !items().some(function(x){ return x.issueId === pid; }) && !E.dump().pubVotes.some(function(v){ return v.issueId === pid; }));
+  check('an issue still being worked on is only deleted by an admin', !E.run('lead', 'deletePub', { id: 'm' + ym }).ok);
 })();
 
 /* ---------- 10. Facebook export file (Meta Business Suite → Insights → Content → Export data) ---------- */
@@ -315,6 +319,27 @@ withState(Object.assign({}, base, { me: users[0] }), function(){
   check('each post keeps its id and link', rows[0].id === '111_222' && rows[0].link === 'https://www.facebook.com/piocamnorte/posts/222');
   check('a headline is the first line of the post', G.fbTitle(rows[0].text) === 'Livelihood caravan reaches 120 families in Labo');
   check('a file that is not an export is refused', G.fbExportRows('Name,Amount\nJuan,100\n').length === 0);
+})();
+
+/* ---------- 11. Which Facebook posts are full articles ---------- */
+(function(){
+  const para = 'The provincial government distributed starter kits and skills training to families in three barangays this week, with support from partner agencies, the municipal government and volunteers who helped set up the venue and register the beneficiaries.';
+  const article = 'LIVELIHOOD CARAVAN REACHES 120 FAMILIES IN LABO\n\n' + para + '\n\n' + para + '\n\n' + para + '\n\n#CamNorte #PIO';
+  check('an ALL CAPS headline with three paragraphs is an article', G.fbArticleWhy(article) === '', G.fbArticleWhy(article));
+  check('a Sentence case first line is left out', G.fbArticleWhy(article.replace('LIVELIHOOD CARAVAN REACHES 120 FAMILIES IN LABO', 'Livelihood caravan reaches 120 families in Labo')) === 'headline');
+  check('Verse of the Day is left out', G.fbArticleWhy('VERSE OF THE DAY\n\n' + para + '\n\n' + para + '\n\n' + para) === 'verse');
+  check('shared posts with no text are left out', G.fbArticleWhy('') === 'shared' && G.fbArticleWhy('Facebook post') === 'shared');
+  check('two paragraphs or less is left out', G.fbArticleWhy('RETAIL TREASURY BONDS NOW AVAILABLE\n\n' + para + '\n\n' + para) === 'short');
+  check('a very short caps post is left out', G.fbArticleWhy('HAPPY BONIFACIO DAY!\n\nShort line one here.\nShort line two.\nThree.') === 'short');
+  check('hashtag lines don’t count as paragraphs', G.fbArticleWhy('BIG NEWS FOR CAMARINES NORTE\n\n' + para + '\n\n' + para + '\n\n#CamNorte #PIO #Bantayog #News #Province #Update #Today') === 'short');
+  check('bold Facebook letters count as ALL CAPS', G.fbArticleWhy(article.replace('LIVELIHOOD CARAVAN REACHES 120 FAMILIES IN LABO', '𝐋𝐈𝐕𝐄𝐋𝐈𝐇𝐎𝐎𝐃 𝐂𝐀𝐑𝐀𝐕𝐀𝐍')) === '');
+  check('status updates count as shared posts', G.fbArticleWhy('Camarines Norte Provincial Information Office updated their status.') === 'shared');
+  const two = G.fbSplit('MAKULAY AT MASAYANG PARADA, PALATANDAAN NG OPISYAL\nNA PAGBUBUKAS NG UNIVERSITY OF CAMARINES NORTE\n\nMasigla at makulay ang parada.');
+  check('a headline that wraps onto two lines stays whole', two.head === 'MAKULAY AT MASAYANG PARADA, PALATANDAAN NG OPISYAL NA PAGBUBUKAS NG UNIVERSITY OF CAMARINES NORTE' && two.rest === 'Masigla at makulay ang parada.', two);
+  check('bold headline letters are saved as plain letters', G.fbSplit('\u{1D40F}\u{1D400}\u{1D411}\u{1D400}\u{1D403}\u{1D400}\nText').head === 'PARADA');
+  const old = G.pubHead({ fbId: '1_2', title: 'MAKULAY AT MASAYANG PARADA NG…', summary: 'UNIVERSITY OF CAMARINES NORTE\n\nMasigla ang parada.' });
+  check('headlines cut short in earlier uploads are put back together', old.head === 'MAKULAY AT MASAYANG PARADA NG UNIVERSITY OF CAMARINES NORTE' && old.rest === 'Masigla ang parada.', old);
+  check('posts already in an issue are judged the same way', G.pubItemWhy({ fbId: '1_2', title: 'Happy Friday everyone', summary: '' }) === 'headline' && G.pubItemWhy({ fbId: '1_3', title: 'Facebook post', summary: '' }) === 'shared' && G.pubItemWhy({ title: 'Added by hand', summary: '' }) === '');
 })();
 
 report();

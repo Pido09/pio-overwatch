@@ -48,22 +48,62 @@ function fbExportRows(txt){
   });
   return out;
 }
-/* add an export's posts: each goes to its month's issue (opened if needed); posts already there are left alone */
-function pubImportFile(file){
+/* ---------- which posts are full articles worth compiling ----------
+   A Bantayog article has an ALL CAPS headline and at least three real paragraphs.
+   Left out: shared posts (no text of their own), Verse of the Day, captions with a Sentence case first line,
+   and short posts of two paragraphs or less (announcements, reminders). */
+var PUB_NOT_NEWS = /verse of the day|bible verse|daily verse|word of the day|quote of the day/i;
+var PUB_WHY = { shared: 'shared posts', verse: 'Verse of the Day', headline: 'captions without an ALL CAPS headline', short: 'posts of two paragraphs or less' };
+function capsHeadline(h){
+  var L = String(h || '').replace(/[^A-Za-zÀ-ÖØ-öø-ÿ]/g, ''); if (L.length < 6) return false;
+  return L.replace(/[^A-ZÀ-ÖØ-Þ]/g, '').length / L.length >= 0.8;
+}
+function bodyParas(text){
+  // the lines after the headline that read like paragraphs (not hashtags, credits or one-word lines)
+  return String(text || '').split(/\n+/).map(function(l){ return l.trim(); }).filter(Boolean).slice(1)
+    .filter(function(l){ return l.length >= 40 && !/^(#\S+[\s,]*)+$/.test(l) && !/^(photo|photos|video|layout|text|words)\s*(by|:)/i.test(l); });
+}
+/* '' when the post is a full article, otherwise why not (a key of PUB_WHY). cut = the text was shortened when saved */
+function fbArticleWhy(text, cut){
+  // Facebook headlines are often in bold Unicode letters (𝐋𝐈𝐊𝐄 𝐓𝐇𝐈𝐒): read them as plain letters
+  var t = String(text || '').normalize('NFKC').replace(/[​-‏﻿]/g, '').trim();
+  if (!t || /^(facebook|photo) post$/i.test(t) || / updated (their|his|her) (status|cover photo|profile picture)\.?$/i.test(fbTitle(t))) return 'shared';
+  if (PUB_NOT_NEWS.test(t.slice(0, 400))) return 'verse';
+  if (!capsHeadline(fbTitle(t))) return 'headline';
+  var paras = bodyParas(t), words = paras.join(' ').split(/\s+/).filter(Boolean).length;
+  // (a text that was cut short when saved is long by definition, so only its paragraphs are counted)
+  if ((!cut && words < 100) || (paras.length < 3 && !(cut && paras.length >= 2))) return 'short';
+  return '';
+}
+/* the same check for a post already in an issue (only posts that came from Facebook are judged) */
+function pubItemWhy(it){
+  if (!it || !it.fbId) return '';
+  var sum = String(it.summary || '');
+  if (/^(facebook|photo) post$/i.test(it.title) && !sum) return 'shared';
+  var hd = pubHead(it);
+  return fbArticleWhy(hd.head + '\n\n' + hd.rest, sum.length >= 590);
+}
+/* add an export's posts: each goes to its month's issue (opened if needed); posts already there are left alone.
+   prog(done, total, title) is told how far along it is. */
+function pubImportFile(file, prog){
+  prog = prog || function(){};
   return file.text().then(function(txt){
-    var posts = fbExportRows(txt);
-    if (!posts.length) throw new Error('This file doesn’t look like a Facebook export (no post text or link). In Meta Business Suite use Insights, then Content, then Export data, as CSV.');
-    var res = { added: 0, already: 0, locked: 0, nodate: 0, months: {} };
+    var all = fbExportRows(txt);
+    if (!all.length) throw new Error('This file doesn’t look like a Facebook export (no post text or link). In Meta Business Suite use Insights, then Content, then Export data, as CSV.');
+    var res = { added: 0, already: 0, locked: 0, nodate: 0, months: {}, left: {}, leftN: 0 };
+    var posts = all.filter(function(p){ var why = fbArticleWhy(p.text); if (why){ res.left[why] = (res.left[why] || 0) + 1; res.leftN++; } return !why; });
+    var total = posts.length, done = 0; prog(0, total, '');
     var byMonth = {}; posts.forEach(function(p){ if (!p.day){ res.nodate++; return; } (byMonth[p.day.slice(0, 7)] = byMonth[p.day.slice(0, 7)] || []).push(p); });
     return Object.keys(byMonth).sort().reduce(function(chain, ym){ return chain.then(function(){
       return call('ensurePubMonth', { ym: ym }).catch(function(){}).then(function(){
         var iss = pubIssues().filter(function(x){ return x.id === 'm' + ym; })[0] || pubIssues().filter(function(x){ return x.from <= ym + '-01' && x.to >= ym + '-28'; })[0];
-        if (!iss){ res.locked += byMonth[ym].length; return; }
+        if (!iss){ res.locked += byMonth[ym].length; done += byMonth[ym].length; prog(done, total, ''); return; }
         res.months[iss.title] = 0;
         return byMonth[ym].sort(function(a, b){ return a.day < b.day ? -1 : 1; }).reduce(function(c2, p){ return c2.then(function(){
-          var title = fbTitle(p.text) || 'Facebook post';
-          return call('savePubItem', { issueId: iss.id, title: title, link: p.link, postedOn: p.day, summary: p.text.slice(title.length).trim().slice(0, 600), fbId: p.id })
-            .then(function(){ res.added++; res.months[iss.title]++; }, function(e){ if (/already/i.test(e.message)) res.already++; else res.locked++; });
+          var sp = fbSplit(p.text), title = sp.head || 'Facebook post';
+          return call('savePubItem', { issueId: iss.id, title: title, link: p.link, postedOn: p.day, summary: sp.rest.slice(0, 1200), fbId: p.id })
+            .then(function(){ res.added++; res.months[iss.title]++; }, function(e){ if (/already/i.test(e.message)) res.already++; else res.locked++; })
+            .then(function(){ done++; prog(done, total, title); });
         }); }, Promise.resolve());
       });
     }); }, Promise.resolve()).then(function(){ return res; });
@@ -80,7 +120,26 @@ function pubSkippedOf(id){ return (S.pubItems || []).filter(function(x){ return 
 
 /* ---------- the Facebook Page: new posts in an issue's dates are added while it is collecting ---------- */
 function fbOn(){ return typeof pushCfg === 'function' && !!pushCfg() && typeof LIVE !== 'undefined' && LIVE; }
-function fbTitle(msg){ var line = String(msg || '').split(/\n+/).map(function(l){ return l.trim(); }).filter(Boolean)[0] || ''; return line.length > 160 ? line.slice(0, 157).replace(/\s+\S*$/, '') + '…' : line; }
+function fbTitle(msg){ return fbSplit(msg).head; }
+/* split a post into its headline and the article: the headline is the first line, plus the ALL CAPS lines right
+   under it (a long headline often wraps onto two or three lines). Bold Facebook letters become plain letters. */
+function fbSplit(msg){
+  var lines = String(msg || '').normalize('NFKC').replace(/[​-‏﻿]/g, '').replace(/\r/g, '').split('\n').map(function(l){ return l.trim(); });
+  while (lines.length && !lines[0]) lines.shift();
+  if (!lines.length) return { head: '', rest: '' };
+  var head = lines.shift();
+  if (capsHeadline(head)) while (lines.length && lines[0] && capsHeadline(lines[0]) && lines[0].length < 160 && head.length + lines[0].length < 300) head += ' ' + lines.shift();
+  if (head.length > 300) head = head.slice(0, 297).replace(/\s+\S*$/, '') + '…';
+  return { head: head, rest: lines.join('\n').replace(/\n{3,}/g, '\n\n').trim() };
+}
+/* what a card shows: posts saved before v108 had long (bold) headlines cut at "…", with the rest of the
+   headline at the start of the summary. Put them back together, then split again. */
+function pubHead(it){
+  var t = String(it.title || ''), s = String(it.summary || '');
+  if (!it.fbId) return { head: t, rest: s };
+  var sp = fbSplit(/…$/.test(t) && s ? t.slice(0, -1) + ' ' + s : t + '\n' + s);
+  return sp.head ? sp : { head: t, rest: s };
+}
 function pubFbSync(iss, fresh){
   if (!fbOn() || !iss || iss.stage !== 'collect' || !(pubMgr() || onBoard())) return Promise.resolve();
   S.fbState = S.fbState || {}; var st = S.fbState[iss.id] = S.fbState[iss.id] || {};
@@ -89,12 +148,12 @@ function pubFbSync(iss, fresh){
   st.busy = true; st.err = '';
   return pushPost('/fbposts', { from: iss.from, to: iss.to, fresh: !!fresh }).then(function(r){
     var have = {}; (S.pubItems || []).forEach(function(x){ if (x.issueId === iss.id && x.fbId) have[x.fbId] = 1; });   // skipped ones count too
-    var add = (r.posts || []).filter(function(p){ return !have[p.id]; }).sort(function(a, b){ return a.at < b.at ? -1 : 1; }).slice(0, 40);
+    var add = (r.posts || []).filter(function(p){ return !have[p.id] && !fbArticleWhy(p.message); }).sort(function(a, b){ return a.at < b.at ? -1 : 1; }).slice(0, 40);
     st.checkedAt = r.checkedAt || Date.now(); st.page = r.page || '';
     // one at a time, then a single redraw
     return add.reduce(function(chain, p){ return chain.then(function(){
-      var rest = String(p.message || '').trim(), title = fbTitle(rest) || 'Photo post';
-      return call('savePubItem', { issueId: iss.id, title: title, link: p.link, postedOn: p.day, summary: rest.slice(title.length).trim().slice(0, 600), fbId: p.id, image: p.image }).catch(function(){});
+      var sp = fbSplit(p.message), title = sp.head || 'Photo post';
+      return call('savePubItem', { issueId: iss.id, title: title, link: p.link, postedOn: p.day, summary: sp.rest.slice(0, 1200), fbId: p.id, image: p.image }).catch(function(){});
     }); }, Promise.resolve()).then(function(){ st.added = add.length; if (add.length) toast(add.length + (add.length === 1 ? ' new post' : ' new posts') + ' added from Facebook'); });
   }).catch(function(e){ st.err = e.message || 'Facebook could not be read.'; if (/not connected/i.test(st.err)) lSet('pio_fb_off', String(Date.now())); }).then(function(){ st.busy = false; st.at = Date.now(); if (S.view === 'pub') render(); });
 }
@@ -127,9 +186,23 @@ function pubMonthly(){
   return jobs.reduce(function(chain, j){ return chain.then(function(){ return call(j[0], j[1]).then(function(){ changed = true; }).catch(function(){}); }); }, Promise.resolve())
     .then(function(){ if (changed && S.view === 'pub') render(); return changed; });
 }
+/* scoring: five numbered buttons; the one you pick turns green, the rest go grey, and a word says what it means */
+var PUB_WORDS = ['', 'Leave it out', 'Not quite', 'Could work', 'Strong one', 'Must run!'];
 function starRow(itemId, mine, can){
-  return '<span class="pb-stars" role="group" aria-label="Your score">' + [1, 2, 3, 4, 5].map(function(n){
-    return '<button type="button" class="pb-star' + (mine >= n ? ' on' : '') + '" ' + (can ? 'data-act="pubScore" data-id="' + esc(itemId) + '" data-s="' + n + '"' : 'disabled') + ' aria-pressed="' + (mine === n) + '" aria-label="' + n + ' of 5' + (mine === n ? ' (tap again to clear)' : '') + '">' + ic('star') + '</button>'; }).join('') + '</span>';
+  return '<span class="pb-score' + (mine ? ' has s' + mine : '') + '" role="group" aria-label="Your score, 1 to 5">' + [1, 2, 3, 4, 5].map(function(n){
+    return '<button type="button" class="pb-sc' + (mine === n ? ' on' : '') + '" ' + (can ? 'data-act="pubScore" data-id="' + esc(itemId) + '" data-s="' + n + '"' : 'disabled') + ' aria-pressed="' + (mine === n) + '" aria-label="' + n + ': ' + PUB_WORDS[n] + (mine === n ? ' (tap again to clear)' : '') + '">' + n + '</button>'; }).join('') +
+    '<span class="pb-word" aria-live="polite">' + (mine ? PUB_WORDS[mine] : 'Tap a score') + '</span></span>';
+}
+/* a little burst of dots from a button (for a 5, and when you finish scoring) */
+function pubBurst(el, many){
+  if (!el || lessMotion()) return;
+  var r = el.getBoundingClientRect(), n = many ? 26 : 10, box = document.createElement('div'); box.className = 'pb-burst'; box.style.left = (r.left + r.width / 2) + 'px'; box.style.top = (r.top + r.height / 2) + 'px'; document.body.appendChild(box);
+  for (var i = 0; i < n; i++){
+    var d = document.createElement('i'), ang = (Math.PI * 2 * i / n) + Math.random() * .5, dist = (many ? 70 : 34) + Math.random() * (many ? 70 : 22);
+    d.style.background = ['var(--brand)', 'var(--sun)', '#5ec08a', '#ffd25e'][i % 4]; box.appendChild(d);
+    d.animate([{ transform: 'translate(-50%,-50%) scale(1)', opacity: 1 }, { transform: 'translate(calc(-50% + ' + Math.cos(ang) * dist + 'px),calc(-50% + ' + Math.sin(ang) * dist + 'px)) scale(.3)', opacity: 0 }], { duration: 520 + Math.random() * 260, easing: 'cubic-bezier(.2,.8,.3,1)', fill: 'forwards' });
+  }
+  setTimeout(function(){ box.remove(); }, 900);
 }
 
 /* ---------- the page ---------- */
@@ -154,7 +227,7 @@ function viewPub(){
   // where the issue is
   var stepper = '<ol class="pb-steps">' + PUB_STAGES.map(function(x, i){ return '<li class="' + (i < si ? 'done' : i === si ? 'cur' : '') + '"><span class="pb-dot">' + (i < si ? ic('tick') : i + 1) + '</span>' + x[1] + '</li>'; }).join('') + '</ol>';
   var ctrl = !mgr ? '' : stage === 'collect' ? '<button class="btn btn-primary" data-act="pubStage" data-s="vote"' + (items.length ? '' : ' disabled') + '>' + ic('star') + 'Open voting</button>'
-    : stage === 'vote' ? '<button class="btn btn-ghost" data-act="pubStage" data-s="collect">' + ic('left') + 'Back to collecting</button><button class="btn btn-primary" data-act="pubStage" data-s="final">' + ic('tick') + 'Lock final lineup</button>'
+    : stage === 'vote' ? '<button class="btn btn-ghost" data-act="pubStage" data-s="collect">' + ic('left') + 'Back to collecting</button>' + (items.some(function(x){ return x.pick !== 'in'; }) && !S.pubJob ? '<button class="btn btn-ghost" data-act="pubInAll" data-tip="Put every article in the lineup; take some out after">' + ic('tick') + 'In all</button>' : '') + '<button class="btn btn-primary" data-act="pubStage" data-s="final">' + ic('tick') + 'Lock final lineup</button>'
     : '<button class="btn btn-ghost" data-act="pubStage" data-s="vote">' + ic('edit') + 'Reopen</button><button class="btn btn-primary" data-act="print">' + ic('print') + 'Print lineup</button>';
   var addBtn = (mgr || board) && stage !== 'final' ? '<button class="btn btn-sm btn-primary" data-act="pubAdd">' + ic('plus') + 'Add article</button>' : '';
   var info = '<div class="pb-head">' + stepper + '<div class="row-btns">' + ctrl + (mgr || isAdmin() ? '<button class="btn btn-ghost" data-act="pubEdit" data-id="' + esc(iss.id) + '">' + ic('edit') + 'Issue details</button>' : '') + '</div></div>' +
@@ -163,16 +236,23 @@ function viewPub(){
       '<span class="pb-board" data-tip="' + esc(brd.length ? 'Editorial board\n' + brd.map(function(u){ return u.name; }).join('\n') : 'No editorial board yet') + '">' + ic('users') + '<span class="tk-faces">' + faces(brd.map(function(u){ return u.username; }), 22, 6) + '</span>' + (stage === 'vote' && brd.length ? scoredAll + ' of ' + brd.length + ' done scoring' : brd.length + ' on the board') + '</span>' + pubFbHtml(iss) + '</div>' +
     (iss.auto ? '<p class="hint" style="margin:8px 0 0">' + ic('cal') + (stage === 'collect' ? 'Monthly issue: posts from this month collect here, and voting opens by itself when the month ends.' : stage === 'vote' && iss.autoVoted ? 'The month has ended, so voting opened by itself. The Bantayog leader locks the final lineup.' : 'Monthly issue.') + '</p>' : '') +
     (iss.note ? '<p class="hint" style="margin:8px 0 0">' + esc(iss.note) + '</p>' : '') +
-    (stage === 'vote' && board ? '<div class="pb-mine"><b>' + myCount + ' of ' + items.length + '</b> scored by you' + (myCount < items.length ? '. Tap the stars, 1 (leave out) to 5 (must include).' : '. Thank you!') + '<span class="pb-bar"><i style="width:' + (items.length ? Math.round(myCount / items.length * 100) : 0) + '%"></i></span></div>' : '') +
+    // Facebook posts already here that aren't full articles: one tap sets them all aside
+    (S.pubJob && S.pubJob.issue === iss.id ? pubJobHtml() : '') +
+    (function(){ if (S.pubJob || stage === 'final' || !(mgr || board)) return ''; var bad = items.filter(function(it){ return pubItemWhy(it); }); if (!bad.length) return '';
+      var kinds = {}; bad.forEach(function(it){ kinds[pubItemWhy(it)] = 1; });
+      return '<div class="pb-tidy"><span>' + ic('flag') + '<b>' + bad.length + (bad.length === 1 ? ' post isn’t' : ' posts aren’t') + ' full articles</b> (' + esc(Object.keys(kinds).map(function(k){ return PUB_WHY[k]; }).join(', ')) + ')</span><button type="button" class="btn btn-sm btn-primary" data-act="pubTidy">' + ic('x') + 'Skip ' + (bad.length === 1 ? 'it' : 'them') + '</button></div>'; })() +
+    // the lineup is done: offer to clear it out so the next uploads have room
+    (stage === 'final' && (mgr || isAdmin()) ? '<div class="pb-done no-print"><span>' + ic('tick') + '<b>This issue is done.</b> Once the lineup is printed or laid out, delete the issue and its ' + (items.length + pubSkippedOf(iss.id).length) + ' posts to make room for new uploads.</span><button type="button" class="btn btn-sm btn-danger" data-act="pubDelIssue" data-id="' + esc(iss.id) + '">' + ic('trash') + 'Delete issue</button></div>' : '') +
+    (stage === 'vote' && board ? '<div class="pb-mine" id="pbMine"><b>' + myCount + ' of ' + items.length + '</b> scored by you' + (myCount < items.length ? '. Tap a number: 1 leave it out, 5 must run.' : '. All done, thank you!') + '<span class="pb-bar"><i style="width:' + (items.length ? Math.round(myCount / items.length * 100) : 0) + '%"></i></span></div>' : '') +
     (!board && !mgr ? '<p class="hint">Only editorial board members score articles.</p>' : '');
   var card = function(r, n){
-    var it = r.it, showAvg = mgr || r.mine || stage === 'final', who = userOf(it.addedBy);
+    var it = r.it, hd = pubHead(it), showAvg = mgr || r.mine || stage === 'final', who = userOf(it.addedBy);
     var mayEdit = stage !== 'final' && (mgr || it.addedBy === me), mayDel = stage !== 'final' && (it.fbId ? (mgr || board) : (mgr || (it.addedBy === me && stage === 'collect')));
     return '<li class="pb-item' + (it.pick === 'in' ? ' is-in' : it.pick === 'out' ? ' is-out' : '') + '">' + (n ? '<span class="pb-n">' + n + '</span>' : '') +
       (it.image ? '<img class="pb-img" src="' + esc(it.image) + '" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">' : '') +
-      '<div class="pb-body"><div class="pb-t">' + esc(it.title) + (it.link ? ' <a class="pb-link no-print" href="' + esc(it.link) + '" target="_blank" rel="noopener noreferrer" aria-label="Open the Facebook post">' + ic('right') + '</a>' : '') + '</div>' +
+      '<div class="pb-body"><div class="pb-t">' + esc(hd.head) + (it.link ? ' <a class="pb-link no-print" href="' + esc(it.link) + '" target="_blank" rel="noopener noreferrer" aria-label="Open the Facebook post">' + ic('right') + '</a>' : '') + '</div>' +
         '<div class="pb-m">' + (it.postedOn ? esc(fDate(it.postedOn, { month: 'short', day: 'numeric' })) + ' · ' : '') + 'added by ' + esc(who ? shortName(who) : it.addedBy) + (it.link ? '<span class="print-only"> · ' + esc(it.link) + '</span>' : '') + '</div>' +
-        (it.summary ? '<p class="pb-sum">' + esc(it.summary) + '</p>' : '') + '</div>' +
+        (hd.rest ? '<p class="pb-sum">' + esc(hd.rest) + '</p>' : '') + '</div>' +
       '<div class="pb-side">' +
         (stage === 'vote' && board ? starRow(it.id, r.mine, true) : '') +
         (stage !== 'collect' ? (showAvg ? '<span class="pb-avg" data-tip="' + esc(r.v.length ? r.v.map(function(v){ return userName(v.username) + ': ' + v.score; }).join('\n') : 'No scores yet') + '"><b>' + (r.avg == null ? '–' : r.avg.toFixed(1)) + '</b>' + ic('star') + '<small>' + r.v.length + (r.v.length === 1 ? ' score' : ' scores') + '</small></span>' : '<span class="pb-avg hidden-avg"><small>Score it to see the average</small></span>') : '') +
@@ -191,10 +271,27 @@ function viewPub(){
     : empty('edit', 'No articles yet', (mgr || board) ? 'Add the Facebook posts from ' + fRange(iss.from, iss.to, { month: 'short', day: 'numeric' }) + ' that could go into this issue.' : 'Board members add articles here.', addBtn ? '<button class="btn btn-primary" data-act="pubAdd">' + ic('plus') + 'Add article</button>' : '')) +
     // posts set aside as "not news" (from the Facebook Page), with a way back
     (function(){ var sk = pubSkippedOf(iss.id); return sk.length && (mgr || board) ? '<details class="pb-out no-print"><summary>Skipped posts · ' + sk.length + '</summary><ul class="pb-list">' + sk.map(function(it){
-      return '<li class="pb-item is-out"><div class="pb-body"><div class="pb-t">' + esc(it.title) + '</div><div class="pb-m">' + (it.postedOn ? esc(fDate(it.postedOn, { month: 'short', day: 'numeric' })) : '') + '</div></div><div class="pb-side"><button type="button" class="btn btn-sm btn-ghost" data-act="pubUnskip" data-id="' + esc(it.id) + '">' + ic('left') + 'Bring back</button></div></li>'; }).join('') + '</ul></details>' : ''; })();
+      return '<li class="pb-item is-out"><div class="pb-body"><div class="pb-t">' + esc(pubHead(it).head) + '</div><div class="pb-m">' + (it.postedOn ? esc(fDate(it.postedOn, { month: 'short', day: 'numeric' })) : '') + '</div></div><div class="pb-side"><button type="button" class="btn btn-sm btn-ghost" data-act="pubUnskip" data-id="' + esc(it.id) + '">' + ic('left') + 'Bring back</button></div></li>'; }).join('') + '</ul></details>' : ''; })();
   return { eyebrow: 'Bantayog Publication', title: esc(iss.title), sub: PUB_STAGES[si][1] + ' · ' + esc(fRange(iss.from, iss.to, { month: 'short', day: 'numeric' })), actions: actions,
     body: '<div class="grid">' + (chips ? '<div class="span-12">' + chips + '</div>' : '') +
       panel(stage === 'final' ? 'Final lineup' : stage === 'vote' ? 'Score the articles' : 'Articles', stage === 'vote' ? 'star' : 'list', '<div class="panel-b">' + info + '</div>' + list, addBtn, 'span-12 pb-panel') + '</div>' };
+}
+
+/* ---------- long jobs (skip many, put all in): one at a time, with a progress bar ---------- */
+function pubJobHtml(){
+  var j = S.pubJob, pct = j.n ? Math.round(j.k / j.n * 100) : 100;
+  return '<div class="pb-prog" id="pbJob" role="progressbar" aria-label="' + esc(j.verb) + '" aria-valuemin="0" aria-valuemax="' + j.n + '" aria-valuenow="' + j.k + '"><div class="pb-prog-t"><b>' + pct + '%</b><span>' + esc(j.verb) + ' ' + Math.min(j.k + 1, j.n) + ' of ' + j.n + '</span></div><span class="pb-bar big"><i style="width:' + pct + '%"></i></span></div>';
+}
+function pubJob(verb, list, fn, msg){
+  if (S.pubJob || !list.length) return;
+  S.pubJob = { verb: verb, k: 0, n: list.length, issue: pubCur().id }; render();
+  var ok = 0;
+  list.reduce(function(chain, it){ return chain.then(function(){
+    return fn(it).then(function(){ ok++; }, function(){}).then(function(){
+      S.pubJob.k++;
+      var el = document.getElementById('pbJob'); if (el) el.outerHTML = pubJobHtml(); else if (S.view === 'pub') render();
+    });
+  }); }, Promise.resolve()).then(function(){ setTimeout(function(){ S.pubJob = null; render(); toast(msg(ok)); }, 350); });
 }
 
 /* ---------- forms ---------- */
@@ -211,7 +308,7 @@ function pubItemModal(it){
   var iss = pubCur();
   modal(it ? 'Edit article' : 'Add article', '<input type="hidden" name="id" value="' + esc(it ? it.id : '') + '"><input type="hidden" name="issueId" value="' + esc(iss.id) + '">' +
     '<div class="field"><label for="paL">Facebook post link</label><input class="input" id="paL" name="link" inputmode="url" placeholder="https://www.facebook.com/…" value="' + esc(it ? it.link : '') + '"><span class="hint">Open the post on Facebook, tap Share, then Copy link, and paste it here.</span></div>' +
-    '<div class="field"><label for="paT">Title or headline</label><input class="input" id="paT" name="title" required maxlength="200" value="' + esc(it ? it.title : '') + '"></div>' +
+    '<div class="field"><label for="paT">Title or headline</label><input class="input" id="paT" name="title" required maxlength="300" value="' + esc(it ? it.title : '') + '"></div>' +
     '<div class="field"><label for="paD">Posted on <span class="hint">(optional)</span></label><input class="input" type="date" id="paD" name="postedOn" min="' + esc(iss.from) + '" max="' + esc(iss.to) + '" value="' + esc(it ? it.postedOn : '') + '"></div>' +
     '<div class="field"><label for="paS">Summary <span class="hint">(optional)</span></label><textarea class="input" id="paS" name="summary" rows="3" maxlength="1200" placeholder="A line or two the board can read without opening Facebook">' + esc(it ? it.summary : '') + '</textarea></div>',
     '<button type="button" class="btn btn-ghost" data-act="close">Cancel</button>' + (it ? '' : '<button class="btn btn-ghost" type="submit" data-again="1">' + ic('plus') + 'Add another</button>') + '<button class="btn btn-primary" type="submit">' + (it ? 'Save' : 'Add article') + '</button>', 'pubItem');
@@ -247,29 +344,71 @@ document.addEventListener('click', function(ev){
     var inp = document.createElement('input'); inp.type = 'file'; inp.accept = '.csv,text/csv';
     inp.onchange = function(){
       var f = inp.files && inp.files[0]; if (!f) return;
-      busy(t, pubImportFile(f).then(function(r){
+      // a progress window while the posts go in, one by one
+      modal('Uploading the Facebook export', '<div class="pb-up"><div class="pb-up-n"><b id="pbUpPct">0%</b><span id="pbUpTxt">Reading ' + esc(f.name) + '…</span></div><span class="pb-bar big"><i id="pbUpBar" style="width:0"></i></span><p class="hint pb-up-t" id="pbUpT">&nbsp;</p></div>', '');
+      var setP = function(done, total, title){
+        var pct = total ? Math.round(done / total * 100) : 100, b = document.getElementById('pbUpBar'), p = document.getElementById('pbUpPct'), x = document.getElementById('pbUpTxt'), tt = document.getElementById('pbUpT');
+        if (b) b.style.width = pct + '%'; if (p) p.textContent = pct + '%';
+        if (x) x.textContent = total ? 'Adding ' + Math.min(done + 1, total) + ' of ' + total + (total === 1 ? ' article' : ' articles') : 'No full articles in this file';
+        if (tt && title) tt.textContent = title;
+      };
+      busy(t, pubImportFile(f, setP).then(function(r){
         render();
         var months = Object.keys(r.months), lines = months.map(function(m){ return '<li><b>' + r.months[m] + '</b> added to <b>' + esc(m) + '</b></li>'; });
-        if (r.already) lines.push('<li>' + r.already + (r.already === 1 ? ' post was' : ' posts were') + ' already there (or skipped earlier), left as they are</li>');
+        if (r.already) lines.push('<li>' + r.already + (r.already === 1 ? ' article was' : ' articles were') + ' already there (or skipped earlier), left as they are</li>');
+        if (r.leftN) lines.push('<li>' + r.leftN + ' left out as not full articles: ' + Object.keys(r.left).map(function(k){ return r.left[k] + ' ' + PUB_WHY[k]; }).join(', ') + '</li>');
         if (r.locked) lines.push('<li>' + r.locked + ' could not be added (that month’s lineup is locked)</li>');
         if (r.nodate) lines.push('<li>' + r.nodate + ' had no date, so they were left out</li>');
-        modal(r.added ? 'Facebook posts added' : 'Nothing new to add', '<p style="margin:0 0 8px">' + (r.added ? 'From ' + esc(f.name) + ':' : 'Every post in ' + esc(f.name) + ' is already in its issue.') + '</p><ul class="pb-res">' + lines.join('') + '</ul>' +
-          '<p class="hint" style="margin:10px 0 0">Posts that aren’t news can be skipped with the ✕ on each one.</p>', '<button type="button" class="btn btn-primary" data-act="close">Done</button>');
-      }));
+        modal(r.added ? 'Articles added' : 'Nothing new to add', '<p style="margin:0 0 8px">' + (r.added ? 'From ' + esc(f.name) + ':' : 'No new full articles in ' + esc(f.name) + '.') + '</p><ul class="pb-res">' + lines.join('') + '</ul>' +
+          '<p class="hint" style="margin:10px 0 0">Only posts with an ALL CAPS headline and at least three paragraphs come in. Anything else can still be added by hand.</p>', '<button type="button" class="btn btn-primary" data-act="close">Done</button>');
+        if (r.added) pubBurst(document.querySelector('.modal .btn-primary'), true);
+      }).catch(function(e){ closeModal(); throw e; }));
     };
     inp.click(); return;
   }
   if (a === 'pubUnskip'){ busy(t, act('pubUnskip', { id: t.dataset.id }, 'Post brought back')); return; }
   if (a === 'pubAdd'){ var it = t.dataset.id && (S.pubItems || []).filter(function(x){ return x.id === t.dataset.id; })[0]; return pubItemModal(it || null); }
   if (a === 'pubStage'){ var s = t.dataset.s, iss = pubCur();
-    busy(t, act('pubStage', { id: iss.id, stage: s }, s === 'vote' ? (iss.stage === 'final' ? 'Reopened for scoring' : 'Voting is open. The board can score now.') : s === 'final' ? 'Final lineup locked' : 'Back to collecting articles')); return; }
+    busy(t, act('pubStage', { id: iss.id, stage: s }, s === 'vote' ? (iss.stage === 'final' ? 'Reopened for scoring' : 'Voting is open. The board can score now.') : s === 'final' ? 'Final lineup locked' : 'Back to collecting articles').then(function(){
+      if (s !== 'final') return;
+      // done: print it, then offer to clear the issue out so new uploads have room
+      var n = (S.pubItems || []).filter(function(x){ return !x._del && x.issueId === iss.id; }).length;
+      modal('Lineup locked', '<div class="pb-locked"><span class="pb-locked-i">' + ic('tick') + '</span><p style="margin:0">The final lineup of <b>' + esc(iss.title) + '</b> is set. Print it for layout first.</p><p class="hint" style="margin:8px 0 0">When you no longer need it here, delete the issue and its ' + n + (n === 1 ? ' post' : ' posts') + ' (with their scores) to make room for new uploads. This can’t be undone.</p></div>',
+        '<button type="button" class="btn btn-danger" data-act="pubDelIssue" data-id="' + esc(iss.id) + '">' + ic('trash') + 'Delete issue</button><button type="button" class="btn btn-ghost" data-act="close">Keep for now</button><button type="button" class="btn btn-primary" data-act="pubPrint">' + ic('print') + 'Print lineup</button>');
+      pubBurst(document.querySelector('.pb-locked-i'), true);
+    })); return; }
+  if (a === 'pubPrint'){ closeModal(); setTimeout(function(){ window.print(); }, 60); return; }
+  if (a === 'pubTidy'){
+    // set aside every Facebook post here that isn't a full article (they stay under "Skipped posts", with a way back)
+    var bad = pubItemsOf(pubCur().id).filter(function(it){ return pubItemWhy(it); });
+    pubJob('Skipping', bad, function(it){ return call('deletePubItem', { id: it.id }); }, function(k){ return k + (k === 1 ? ' post' : ' posts') + ' skipped. They are under Skipped posts if you need one back.'; });
+    return;
+  }
+  if (a === 'pubInAll'){
+    var outs = pubItemsOf(pubCur().id).filter(function(it){ return it.pick !== 'in'; });
+    pubJob('Putting in', outs, function(it){ return call('pubPick', { id: it.id, pick: 'in' }); }, function(k){ return k + (k === 1 ? ' article is' : ' articles are') + ' in the lineup. Tap Out on any you want to drop.'; });
+    return;
+  }
   if (a === 'pubPick'){ busy(t, act('pubPick', { id: t.dataset.id, pick: t.dataset.p })); return; }
   if (a === 'pubScore'){
     var id = t.dataset.id, n = +t.dataset.s, mine = pubVotesOf(id).filter(function(v){ return v.username === S.me.username; })[0], score = mine && mine.score === n ? 0 : n;
-    // fill the stars at once, then save
-    var row = t.closest('.pb-stars'); if (row) row.querySelectorAll('.pb-star').forEach(function(b, i){ b.classList.toggle('on', i < score); });
-    if (!lessMotion() && score) t.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.3)' }, { transform: 'scale(1)' }], { duration: 300, easing: 'cubic-bezier(.34,1.56,.64,1)' });
-    act('scorePub', { itemId: id, score: score }).catch(function(e){ toast(e.message); render(); }); return;
+    // show it at once: the picked number goes green, the rest grey, the word pops in; then save
+    var row = t.closest('.pb-score');
+    if (row){
+      row.className = 'pb-score' + (score ? ' has s' + score : '');
+      row.querySelectorAll('.pb-sc').forEach(function(b){ var on = +b.dataset.s === score; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
+      var w = row.querySelector('.pb-word'); if (w){ w.textContent = score ? PUB_WORDS[score] : 'Tap a score'; if (!lessMotion()) w.animate([{ opacity: 0, transform: 'translateY(4px) scale(.9)' }, { opacity: 1, transform: 'none' }], { duration: 260, easing: 'cubic-bezier(.34,1.56,.64,1)' }); }
+    }
+    if (!lessMotion() && score) t.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.25) rotate(' + (score % 2 ? -6 : 6) + 'deg)' }, { transform: 'scale(1)' }], { duration: 340, easing: 'cubic-bezier(.34,1.56,.64,1)' });
+    if (score === 5) pubBurst(t);
+    var before = pubItemsOf(pubCur().id).filter(function(it){ return pubVotesOf(it.id).some(function(v){ return v.username === S.me.username; }); }).length;
+    call('scorePub', { itemId: id, score: score }).then(function(){
+      var its = pubItemsOf(pubCur().id), mineN = its.filter(function(it){ return pubVotesOf(it.id).some(function(v){ return v.username === S.me.username; }); }).length;
+      var bar = document.querySelector('#pbMine .pb-bar i'); if (bar) bar.style.width = (its.length ? Math.round(mineN / its.length * 100) : 0) + '%';
+      var all = its.length && mineN === its.length && before < its.length;
+      if (all){ pubBurst(document.getElementById('pbMine'), true); toast('All ' + its.length + ' scored. Nice work!'); }
+      setTimeout(function(){ if (S.view === 'pub') render(); }, all ? 700 : 420);   // averages and order catch up after the little animation
+    }).catch(function(e){ toast(e.message); render(); }); return;
   }
   if (a === 'pubDel' || a === 'pubDelIssue'){
     if (!t.dataset.sure){ t.dataset.sure = '1'; var label = t.innerHTML; t.innerHTML = ic('trash') + (a === 'pubDelIssue' ? 'Tap again to delete' : ''); t.classList.add('sure'); setTimeout(function(){ if (document.body.contains(t)){ delete t.dataset.sure; t.innerHTML = label; t.classList.remove('sure'); } }, 4000); return; }

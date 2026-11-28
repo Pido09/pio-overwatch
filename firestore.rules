@@ -113,6 +113,8 @@ service cloud.firestore {
     match /pubVotes/{id} {                       // one score per board member per article; only your own
       allow read: if isMember();
       allow write: if stamped() && onBoard() && request.resource.data.username == myName() && (resource == null || resource.data.username == myName());
+      // admins and leaders clear scores when an issue is deleted
+      allow update: if stamped() && (isAdmin() || isLeader()) && request.resource.data._del == true;
     }
     match /entries/{id} {
       allow read: if isAdmin() || (isMember() && resource.data.username == myName());

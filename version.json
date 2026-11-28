@@ -1,8 +1,6 @@
 {
-  "ver": "v106",
+  "ver": "v108",
   "notes": [
-    "Publication: each month's issue opens by itself and voting opens by itself when the month ends",
-    "Upload Meta Business Suite's monthly export and every Facebook post lands in its month's issue",
-    "Posts that aren't news can be skipped, and brought back if needed"
+    "Publication: whole headlines, In all, progress bar for skipping and In all"
   ]
 }

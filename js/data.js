@@ -607,10 +607,11 @@ var Fire = (function(){
         if (bantLead) return true;
         if (!board || x.del) return false;
         var op = store.pubs.docs[x.id], np = x.data;
-        if (!op) return /^md{4}-dd$/.test(x.id) && np.auto === true && np.stage === 'collect';
+        if (!op) return /^m\d{4}-\d\d$/.test(x.id) && np.auto === true && np.stage === 'collect';
         return op.auto === true && op.stage === 'collect' && np.stage === 'vote' && Object.keys(Object.assign({}, op, np)).every(function(k){ return ['stage', 'autoVoted', 'updatedBy', 'updatedAt', '_t'].indexOf(k) >= 0 || JSON.stringify(op[k]) === JSON.stringify(np[k]); });
       }
       if (x.c === 'pubItems') return bantLead || board;
+      if (bantLead && x.del) return true;   // the leader clears scores when deleting an issue
       return board && x.data && x.data.username === me;
     }
     if (x.c === 'tasks'){ if (member.role === 'scheduler') return true;   // leaders give tasks to anyone
@@ -1081,7 +1082,7 @@ function yes(v){ return v === true || v === 'on' || v === '1' || v === 'true'; }
       }
       if (a === 'pubStage' || a === 'deletePub'){
         var pS = pubs.filter(function(x){ return x.id === p.id; })[0]; if (!pS) return fail('That issue was not found.');
-        if (a === 'deletePub'){ if (!adm) return fail('Only an admin can delete an issue.');
+        if (a === 'deletePub'){ if (!(adm || (pubMgr && pS.stage === 'final'))) return fail('Only an admin, or the Bantayog leader once the lineup is locked, can delete an issue.');
           var gone = pubItems.filter(function(x){ return x.issueId === pS.id; }).map(function(x){ return x.id; });
           pubItems = pubItems.filter(function(x){ return x.issueId !== pS.id; }); pubVotes = pubVotes.filter(function(v){ return gone.indexOf(v.itemId) < 0; });
           pubs.splice(pubs.indexOf(pS), 1); log(me, 'Deleted a publication issue', '', pS.title); return ok(me); }
@@ -1108,7 +1109,7 @@ function yes(v){ return v === true || v === 'on' || v === '1' || v === 'true'; }
         if (a === 'deletePubItem'){
           if (iX.fbId){   // from the Facebook Page: set aside as "not news" instead of deleting
             if (!(pubMgr || onBoard)) return fail('Only board members, the leader or an admin can skip a post.');
-            iX.skip = true; iX.pick = ''; iX.updatedBy = me.username; iX.updatedAt = now; pubVotes = pubVotes.filter(function(v){ return v.itemId !== iX.id; });
+            iX.skip = true; iX.pick = ''; iX.updatedBy = me.username; iX.updatedAt = now;   // scores stay, so bringing it back keeps them
             log(me, 'Skipped a Facebook post for the publication', '', iX.title); return ok(me);
           }
           if (!(pubMgr || (iX.addedBy === me.username && iss.stage === 'collect'))) return fail('Only the person who added it (while collecting), the leader or an admin can remove it.');
@@ -1119,7 +1120,7 @@ function yes(v){ return v === true || v === 'on' || v === '1' || v === 'true'; }
         if (iX && !(pubMgr || iX.addedBy === me.username)) return fail('Only the person who added it, the leader or an admin can change it.');
         var aT = String(p.title || '').trim(); if (aT.length < 3) return fail('Write the article’s title or headline.');
         var aL = String(p.link || '').trim(); if (aL && !/^https?:\/\/\S+$/i.test(aL)) return fail('The link should start with https://');
-        var aF = { title: aT.slice(0, 200), link: aL.slice(0, 500), postedOn: dateOk(p.postedOn) ? p.postedOn : '', summary: String(p.summary || '').trim().slice(0, 1200), updatedBy: me.username, updatedAt: now };
+        var aF = { title: aT.slice(0, 300), link: aL.slice(0, 500), postedOn: dateOk(p.postedOn) ? p.postedOn : '', summary: String(p.summary || '').trim().slice(0, 1200), updatedBy: me.username, updatedAt: now };
         var img = String(p.image || ''); if (/^https:\/\/\S+$/i.test(img)) aF.image = img.slice(0, 1000);
         if (iX){ Object.assign(iX, aF); return ok(me, { id: iX.id }); }
         var fbId = String(p.fbId || '').replace(/[^0-9_]/g, '').slice(0, 60);
