@@ -1,6 +1,6 @@
 {
-  "ver": "v112",
+  "ver": "v113",
   "notes": [
-    "Publication: bring back and skip fold in place, no page refresh"
+    "Everyone can change their own photo (staff saves no longer touch admin-only records)"
   ]
 }

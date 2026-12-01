@@ -643,7 +643,9 @@ var Fire = (function(){
     if (patch) patch(Mock.engine.dump());
     var w = diff(store, Mock.engine.dump(), extra);
     if (member.role !== 'admin') w = w.filter(staffMay);
-    w = w.concat(membersFor(w));
+    // only admins change roles, so only their saves refresh members/{uid}; staff saving their own photo or division
+    // (or leaders saving skills) must not touch it, or the security rules refuse the whole save
+    if (member.role === 'admin') w = w.concat(membersFor(w));
     return commit(w).then(function(){ return ok(r.data, fresh()); });
   }
 
