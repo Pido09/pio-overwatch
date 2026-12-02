@@ -94,6 +94,8 @@ function newsItems(){
   if (isAdmin()){
     var nr = S.entries.filter(function(e){ return e.status === 'Pending' && after(e.createdAt) && e.createdBy !== me; }).length;
     if (nr) out.push({ at: '9', k: 'add', ic: 'clock', go: 'data-go="approvals"', t: nr + ' new ' + (nr === 1 ? 'entry' : 'entries') + ' to review' });
+    var nsw = (S.nsReports || []).filter(function(x){ return x.status === 'Pending'; }).length;
+    if (nsw) out.push({ at: '9', k: 'add', ic: 'flag', go: 'data-go="travel"', t: nsw + ' no-show report' + (nsw === 1 ? '' : 's') + ' to confirm' });
     var nt = S.travelOrders.filter(function(t){ return t.status === 'Filed' && after(t.createdAt) && t.createdBy !== me; }).length;
     if (nt) out.push({ at: '9', k: 'add', ic: 'route', go: 'data-act="newsTO" data-t="Filed"', t: nt + ' new travel order' + (nt === 1 ? '' : 's') + ' to prepare' });
   }
@@ -209,6 +211,21 @@ document.addEventListener('click', function(ev){
 }, true);
 
 /* ---------- checks done before sending ---------- */
+/* the same story posted twice on Facebook (a post, then a reel of it a day or two later): same headline,
+   within 3 days. Returns the article it belongs with, or null. Short, everyday headlines don't count. */
+function pubTwinOf(list, it){
+  var k = nameKey(it.title).slice(0, 60); if (k.length < 25 || !it.fbId) return null;
+  var d0 = it.postedOn ? new Date(it.postedOn + 'T00:00:00') : null;
+  return list.filter(function(x){
+    if (x === it || x.id === it.id || x._del || x.skip || x.compileInto || !x.fbId || x.issueId !== it.issueId || nameKey(x.title).slice(0, 60) !== k) return false;
+    if (!d0 || !x.postedOn) return true;
+    return Math.abs(new Date(x.postedOn + 'T00:00:00') - d0) <= 3 * 864e5;
+  }).sort(function(a, b){ return (a.postedOn || '') < (b.postedOn || '') ? -1 : 1; })[0] || null;
+}
+/* No-shows: someone on a travel order or a dispatch order who did not report for work on some of its days.
+   Kept on the order as noShow: [{ who, days, why, by, at }]; who is the name on a travel order, the username on a dispatch.
+   Those days are not covered: no offset is earned on them, and the order is held back on payroll day. */
+function noShowDays(rec, who){ var x = ((rec && rec.noShow) || []).filter(function(n){ return n.who === who || sameName(n.who, who); })[0]; return x ? x.days || [] : []; }
 function bad(errId, msg){ var el = document.getElementById(errId); if (el) el.textContent = msg; else toast(msg); return true; }
 function earnCheck(d, errId, ignoreId){
   var who = d.username || S.me.username;
@@ -424,9 +441,9 @@ var Fire = (function(){
   var CFG = window.PIO_FIREBASE || {}, F = null, app = null, auth = null, db = null, booting = null;
   var me = null, member = null, unsub = [], store = null, timer = null, syncing = null, DEF = null;
   var DOMAIN = 'pio-overwatch.local';
-  var COLS = { users: 'username', entries: 'id', travelOrders: 'id', events: 'id', inventory: 'id', tasks: 'id', pubs: 'id', pubItems: 'id', pubVotes: 'id', leaves: 'id', tevs: 'id', divisions: 'id', holidays: 'date', credits: 'username', settings: 'id', board: 'id' };
-  var PRIVATE = { entries: 1, leaves: 1, credits: 1, tevs: 1 };
-  var ENGINE = { users: 'users', entries: 'entries', travelOrders: 'tos', events: 'events', inventory: 'inventory', tasks: 'tasks', pubs: 'pubs', pubItems: 'pubItems', pubVotes: 'pubVotes', leaves: 'leaves', tevs: 'tevs', divisions: 'divisions', holidays: 'holidays', credits: 'credits' };
+  var COLS = { users: 'username', entries: 'id', travelOrders: 'id', events: 'id', inventory: 'id', tasks: 'id', pubs: 'id', pubItems: 'id', pubVotes: 'id', leaves: 'id', tevs: 'id', divisions: 'id', holidays: 'date', credits: 'username', settings: 'id', board: 'id', nsReports: 'id' };
+  var PRIVATE = { entries: 1, leaves: 1, credits: 1, tevs: 1, nsReports: 1 };
+  var ENGINE = { users: 'users', entries: 'entries', travelOrders: 'tos', events: 'events', inventory: 'inventory', tasks: 'tasks', pubs: 'pubs', pubItems: 'pubItems', pubVotes: 'pubVotes', leaves: 'leaves', tevs: 'tevs', divisions: 'divisions', holidays: 'holidays', credits: 'credits', nsReports: 'nsReports' };
   var PH_CAL = 'en.philippines#holiday@group.v.calendar.google.com';
 
   function email(u, k){ return u + (k ? '.' + k : '') + '@' + DOMAIN; }
@@ -471,7 +488,7 @@ var Fire = (function(){
   function arrays(){
     function vals(c){ return Object.keys(store[c].docs).map(function(id){ return clone(store[c].docs[id]); }); }
     var settings = store.settings.docs.app ? clone(store.settings.docs.app) : clone(DEF.settings); delete settings.id;
-    return { users: vals('users'), entries: vals('entries'), tos: vals('travelOrders'), events: vals('events'), inventory: vals('inventory'), tasks: vals('tasks'), pubs: vals('pubs'), pubItems: vals('pubItems'), pubVotes: vals('pubVotes'), leaves: vals('leaves'), tevs: vals('tevs'), divisions: vals('divisions').sort(function(a, b){ return (a.order || 0) - (b.order || 0); }),
+    return { users: vals('users'), entries: vals('entries'), tos: vals('travelOrders'), events: vals('events'), inventory: vals('inventory'), tasks: vals('tasks'), pubs: vals('pubs'), pubItems: vals('pubItems'), pubVotes: vals('pubVotes'), nsReports: vals('nsReports'), leaves: vals('leaves'), tevs: vals('tevs'), divisions: vals('divisions').sort(function(a, b){ return (a.order || 0) - (b.order || 0); }),
       holidays: vals('holidays').sort(function(a, b){ return a.date < b.date ? -1 : 1; }), credits: vals('credits'), settings: settings,
       activity: Object.keys(store.activity.docs).map(function(id){ return store.activity.docs[id]; }).sort(function(a, b){ return a.at < b.at ? 1 : -1; }), board: vals('board') };
   }
@@ -545,7 +562,7 @@ var Fire = (function(){
       list.forEach(function(x){
         var id = String(x[keyName]); seen[id] = 1;
         var data = clone(x); delete data.pin; delete data._saving;
-        if (c === 'travelOrders' || c === 'events' || c === 'inventory' || c === 'tasks' || c === 'pubs' || c === 'pubItems' || c === 'pubVotes' || c === 'entries' || c === 'leaves' || c === 'tevs' || c === 'divisions') data.id = id;
+        if (c === 'travelOrders' || c === 'events' || c === 'inventory' || c === 'tasks' || c === 'pubs' || c === 'pubItems' || c === 'pubVotes' || c === 'nsReports' || c === 'entries' || c === 'leaves' || c === 'tevs' || c === 'divisions') data.id = id;
         var old = before[c].docs[id];
         if (!old || JSON.stringify(old) !== JSON.stringify(data)) w.push({ c: c, id: id, data: data });
       });
@@ -595,6 +612,10 @@ var Fire = (function(){
   /* Staff may only save their own entries, their own unprepared travel orders and the activity log (the rules enforce the same). */
   function staffMay(x){
     if (x.c === 'activity') return true;
+    // no-show reports: anyone sends one (waiting for an admin), and may take back their own while it waits
+    if (x.c === 'nsReports'){ var onr = store.nsReports.docs[x.id];
+      if (x.del) return !!onr && onr.username === me && onr.status === 'Pending';
+      return x.data.username === me && x.data.status === 'Pending' && (!onr || (onr.username === me && onr.status === 'Pending')); }
     if (x.c === 'entries') return x.data.username === me;
     if (x.c === 'events'){ if (member.role === 'scheduler') return true; var oe = store.events.docs[x.id];
       if (oe && !x.del) return Object.keys(Object.assign({}, oe, x.data)).every(function(k){ return ['gear', 'gearHolder', 'gearBy', 'gearAt', '_t'].indexOf(k) >= 0 || JSON.stringify(oe[k]) === JSON.stringify(x.data[k]); });
@@ -886,7 +907,7 @@ var Mock = (function(){
   var holidays = [['2026-01-01',"New Year's Day",'Regular'],['2026-02-17','Chinese New Year','Special'],['2026-04-02','Maundy Thursday','Regular'],['2026-04-03','Good Friday','Regular'],['2026-04-04','Black Saturday','Special'],['2026-04-09','Araw ng Kagitingan','Regular'],['2026-05-01','Labor Day','Regular'],['2026-06-12','Independence Day','Regular'],['2026-08-21','Ninoy Aquino Day','Special'],['2026-08-31','National Heroes Day','Regular'],['2026-09-28','Wenceslao Vinzons Day (Camarines Norte)','Local'],['2026-11-01',"All Saints' Day",'Special'],['2026-11-02',"All Souls' Day",'Special'],['2026-11-30','Bonifacio Day','Regular'],['2026-12-08','Immaculate Conception','Special'],['2026-12-24','Christmas Eve','Special'],['2026-12-25','Christmas Day','Regular'],['2026-12-30','Rizal Day','Regular'],['2026-12-31','Last Day of the Year','Special']]
     .map(function(h){ return { date:h[0], name:h[1], kind:h[2] }; });
   var settings = { workdays: 22, carryCap: 0, wellnessDays: 5, tevBudget: 250000 }, lastWrite = Date.now(), tevs = [];
-  var LT = { VL:'VL', FL:'VL', SL:'SL' }, tos = [], events = [], inventory = [], leaves = [], credits = [], tasks = [], pubs = [], pubItems = [], pubVotes = [];
+  var LT = { VL:'VL', FL:'VL', SL:'SL' }, tos = [], events = [], inventory = [], leaves = [], credits = [], tasks = [], pubs = [], pubItems = [], pubVotes = [], nsReports = [];
   pubs.push({ id: 'pb1', title: 'Bantayog, November 2026', from: today().slice(0, 7) + '-01', to: today(), due: addDays(today(), 3), stage: 'vote', note: '', createdBy: 'rmendoza', createdAt: new Date().toISOString() });
   pubItems.push({ id: 'pi1', issueId: 'pb1', title: 'Livelihood caravan reaches 120 families in Labo', link: 'https://www.facebook.com/', postedOn: addDays(today(), -9), summary: '', pick: 'in', addedBy: 'areyes', addedAt: new Date().toISOString() },
                 { id: 'pi2', issueId: 'pb1', title: 'Coastal clean-up in Mercedes gathers 300 volunteers', link: '', postedOn: addDays(today(), -5), summary: '', pick: '', addedBy: 'areyes', addedAt: new Date().toISOString() },
@@ -985,7 +1006,7 @@ function yes(v){ return v === true || v === 'on' || v === '1' || v === 'true'; }
     var board = leaves.filter(function(l){ return !/^ADJ/.test(l.type); }).map(function(l){ return { username:l.username, from:l.dateFrom, to:l.dateTo, kind:'leave', label: adm || l.username === me.username ? l.type : '' }; });
     if (!adm) entries.forEach(function(e){ if (e.type === 'USE' && e.status === 'Confirmed' && e.username !== me.username) board.push({ username:e.username, from:e.date, to:e.date, kind:'off', label:'' }); });
     return { me:pub(me), users: users.map(pub), divisions:copy(divisions), holidays:copy(holidays), settings:copy(settings), activity: adm ? copy(activity) : [], entries: copy(entries.filter(function(e){ return adm || e.username === me.username; })),
-      lastWrite: lastWrite, travelOrders: copy(tos), events: copy(events), inventory: (canInv(me) ? copy(inventory) : []), tasks: copy(tasks), pubs: copy(pubs), pubItems: copy(pubItems), pubVotes: copy(pubVotes), tevs: copy(tevs.filter(function(v){ return adm || v.username === me.username; })), leaves: copy(leaves.filter(function(l){ return adm || l.username === me.username; })), credits: copy(credits.filter(function(c){ return adm || c.username === me.username; })), board: board }; }
+      lastWrite: lastWrite, travelOrders: copy(tos), events: copy(events), inventory: (canInv(me) ? copy(inventory) : []), tasks: copy(tasks), pubs: copy(pubs), pubItems: copy(pubItems), pubVotes: copy(pubVotes), nsReports: copy(nsReports.filter(function(x){ return adm || x.username === me.username; })), tevs: copy(tevs.filter(function(v){ return adm || v.username === me.username; })), leaves: copy(leaves.filter(function(l){ return adm || l.username === me.username; })), credits: copy(credits.filter(function(c){ return adm || c.username === me.username; })), board: board }; }
   /* Shared with the Firebase layer: the same rules run in the browser, and the changes are written to Firestore. */
   var OP = '', K = 0, extBoard = null;
   function nid(){ return OP ? OP.replace(/[^A-Za-z0-9_-]/g, '') + '-' + (++K) : Date.now().toString(36) + Math.random().toString(36).slice(2, 8) + (++K); }
@@ -1006,10 +1027,27 @@ function yes(v){ return v === true || v === 'on' || v === '1' || v === 'true'; }
     (ev.assigned || []).forEach(function(u){ out[u] = (ad[u] && ad[u].length ? ad[u] : all).filter(function(d){ return wd.indexOf(d) >= 0; }); });
     if (Object.keys(out).length) ev.assignDays = out; else delete ev.assignDays;
   }
+  /* no-shows: check a list [{ who, days }] against the order. Returns { r, list } or an error message. */
+  function nsCheck(p){
+    var e = p.kind === 'ev', r = (e ? events : tos).filter(function(x){ return x.id === p.id; })[0];
+    if (!r) return 'That order was not found.';
+    if (e ? r.kind !== 'tasking' : (r.status === 'Cancelled' || r.toType === 'dayoff')) return e ? 'For a travel event, it goes on the travel order.' : 'This travel order is cancelled or only for a day off.';
+    var td = today(), out = [], L = Array.isArray(p.list) ? p.list : [];
+    for (var i = 0; i < L.length; i++){
+      var w = String((L[i] || {}).who || ''), d = (Array.isArray(L[i].days) ? L[i].days : []).map(String).filter(function(x, j, arr){ return /^\d{4}-\d\d-\d\d$/.test(x) && arr.indexOf(x) === j; }).sort();
+      if (e ? (r.assigned || []).indexOf(w) < 0 : (r.names || []).indexOf(w) < 0) return 'That person is not on this order.';
+      var ad = e && r.assignDays && r.assignDays[w];
+      if (d.some(function(x){ return x < (e ? r.date : r.dateFrom) || x > (e ? r.dateTo || r.date : r.dateTo) || (ad && ad.length && ad.indexOf(x) < 0); })) return 'Pick only days this person was on the order.';
+      if (d.some(function(x){ return x > td; })) return 'A day that has not come yet cannot be marked.';
+      out.push({ who: w, days: d });
+    }
+    return { r: r, list: out };
+  }
+  function nsWhoName(p, w){ return p.kind === 'ev' ? ((find(w) || {}).name || w) : w; }
   function earn(p, who){
     if (!String(p.event||'').trim()) throw 'Event name is required.';
     var isTO = p.category === 'Travel order';
-    if (isTO){ var tt = tos.filter(function(t){ return t.id === p.toId && t.status !== 'Cancelled' && t.toType !== 'dayoff' && t.dateFrom <= p.date && t.dateTo >= p.date; })[0]; if (!tt) throw 'Pick the travel order you were on that day.'; var wu = who && find(who); if (wu && !(tt.names || []).some(function(n){ return sameName(n, wu.name); })) throw wu.name + ' is not on that travel order. Add the name to the travel order first.'; if (!p.notInPayroll) throw 'Confirm that this travel order day is not charged to payroll.'; }
+    if (isTO){ var tt = tos.filter(function(t){ return t.id === p.toId && t.status !== 'Cancelled' && t.toType !== 'dayoff' && t.dateFrom <= p.date && t.dateTo >= p.date; })[0]; if (!tt) throw 'Pick the travel order you were on that day.'; var wu = who && find(who); if (wu && !(tt.names || []).some(function(n){ return sameName(n, wu.name); })) throw wu.name + ' is not on that travel order. Add the name to the travel order first.'; if (wu && noShowDays(tt, wu.name).indexOf(p.date) >= 0) throw wu.name + ' was marked as not reporting for work on that day of the travel order, so it earns no offset.'; if (!p.notInPayroll) throw 'Confirm that this travel order day is not charged to payroll.'; }
     if (!String(p.venue||'').trim()) throw 'Venue is required.';
     if (!p.date || p.date > today()) throw 'You cannot log an offset for a future date.';
     if (!isTO && !p.noTravelOrder) throw 'Confirm that this work was not under a travel order.';
@@ -1020,8 +1058,8 @@ function yes(v){ return v === true || v === 'on' || v === '1' || v === 'true'; }
   }
   return { bump: function(){ lastWrite = Date.now(); },
     engine: {
-      load: function(o){ users = o.users; entries = o.entries; divisions = o.divisions; holidays = o.holidays; settings = o.settings; activity = o.activity; tos = o.tos; events = o.events || []; inventory = o.inventory || []; tasks = o.tasks || []; pubs = o.pubs || []; pubItems = o.pubItems || []; pubVotes = o.pubVotes || []; leaves = o.leaves; credits = o.credits; tevs = o.tevs; extBoard = o.board || null; sessions = {}; },
-      dump: function(){ return { users: users, entries: entries, divisions: divisions, holidays: holidays, settings: settings, activity: activity, tos: tos, events: events, inventory: inventory, tasks: tasks, pubs: pubs, pubItems: pubItems, pubVotes: pubVotes, leaves: leaves, credits: credits, tevs: tevs }; },
+      load: function(o){ users = o.users; entries = o.entries; divisions = o.divisions; holidays = o.holidays; settings = o.settings; activity = o.activity; tos = o.tos; events = o.events || []; inventory = o.inventory || []; tasks = o.tasks || []; pubs = o.pubs || []; pubItems = o.pubItems || []; pubVotes = o.pubVotes || []; nsReports = o.nsReports || []; leaves = o.leaves; credits = o.credits; tevs = o.tevs; extBoard = o.board || null; sessions = {}; },
+      dump: function(){ return { users: users, entries: entries, divisions: divisions, holidays: holidays, settings: settings, activity: activity, tos: tos, events: events, inventory: inventory, tasks: tasks, pubs: pubs, pubItems: pubItems, pubVotes: pubVotes, nsReports: nsReports, leaves: leaves, credits: credits, tevs: tevs }; },
       board: boardOf,
       run: function(username, a, p){ sessions.fb = username; return Mock.api(a, p, 'fb'); },
       data: function(username){ var me = find(username); return me ? data(me) : null; }
@@ -1159,7 +1197,9 @@ function yes(v){ return v === true || v === 'on' || v === '1' || v === 'true'; }
         if (fbId && pubItems.some(function(x){ return x.issueId === iss.id && x.fbId === fbId; })) return fail('That post is already in this issue.');
         if (aL && pubItems.some(function(x){ return x.issueId === iss.id && x.link && x.link === aL; })) return fail('That post is already in this issue.');
         if (fbId){ aF.fbId = fbId; if (p.hold === 'comp'){ aF.skip = true; aF.hold = 'comp'; } }   // a short post kept for compiling
-        var iN = Object.assign({ id: 'pi' + nid(), issueId: iss.id, pick: '', addedBy: me.username, addedAt: now }, aF); pubItems.push(iN);
+        var iN = Object.assign({ id: 'pi' + nid(), issueId: iss.id, pick: '', addedBy: me.username, addedAt: now }, aF);
+        var tw = pubTwinOf(pubItems, iN); if (tw){ iN.compileInto = tw.id; iN.twin = true; if (iN.skip){ iN.skip = false; iN.hold = ''; iN.wasHeld = true; } }   // posted twice: it joins the first one
+        pubItems.push(iN);
         log(me, 'Added a publication article', '', aT); return ok(me, { id: iN.id });
       }
       // scorePub: one score per board member per article (its own record, so scores never overwrite each other)
@@ -1287,8 +1327,8 @@ function yes(v){ return v === true || v === 'on' || v === '1' || v === 'true'; }
         if (p.id && !evX) return fail('That event was not found.');
         var evF = { title: evT, venue: evV, date: ev1, dateTo: ev2, time: /^\d\d:\d\d$/.test(p.time || '') ? p.time : '', requester: String(p.requester || '').trim().slice(0, 120), needs: (Array.isArray(p.needs) ? p.needs : []).map(String).filter(Boolean).slice(0, 12), note: String(p.note || '').trim().slice(0, 400), timeEnd: /^\d\d:\d\d$/.test(p.timeEnd || '') ? p.timeEnd : '', kind: p.kind === 'tasking' && wkDays(ev1, ev2).length ? 'tasking' : 'travel', contact: String(p.contact || '').trim().slice(0, 120), needOther: String(p.needOther || '').trim().slice(0, 120), updatedBy: me.username, updatedAt: now };
         if (evF.time && evF.timeEnd && ev1 === ev2 && evF.timeEnd <= evF.time) return fail('The end time is before the start time.');
-        if (evX){ Object.assign(evX, evF); fitDispatch(evX); if (!adm && evX.status === 'Confirmed'){ evX.status = 'Pending'; evX.confirmedBy = ''; evX.confirmedAt = ''; } log(me, 'Edited an event', evT, ev1); return ok(me, { id: evX.id }); }
-        var evN = Object.assign({ id: 'ev' + nid(), status: adm ? 'Confirmed' : 'Pending', createdBy: me.username, createdAt: now, confirmedBy: adm ? me.username : '', confirmedAt: adm ? now : '' }, evF);
+        if (evX){ Object.assign(evX, evF); fitDispatch(evX); if (evX.status === 'Pending'){ evX.status = 'Confirmed'; evX.confirmedBy = me.username; evX.confirmedAt = now; } log(me, 'Edited an event', evT, ev1); return ok(me, { id: evX.id }); }
+        var evN = Object.assign({ id: 'ev' + nid(), status: 'Confirmed', createdBy: me.username, createdAt: now, confirmedBy: me.username, confirmedAt: now }, evF);   // admins and division leaders: confirmed as added
         // the person looked at the likely duplicates and said this one is different: do not flag that pair again
         var nd = String(p.notDupIds || '').split(',').filter(function(x){ return x && events.some(function(y){ return y.id === x; }); });
         if (nd.length && p.notDupOk) evN.notDup = nd;
@@ -1390,7 +1430,46 @@ function yes(v){ return v === true || v === 'on' || v === '1' || v === 'true'; }
       gp.gear = (Array.isArray(p.items) ? p.items : []).map(String).filter(function(id, i, arr){ return arr.indexOf(id) === i && inventory.some(function(x){ return x.id === id; }); });
       gp.gearHolder = String(p.holder || ''); gp.gearBy = me.username; gp.gearAt = now;
       log(me, 'Planned equipment for an event', gp.title, gp.gear.length + ' item(s)'); return ok(me, { id: gp.id }); }
+    if (a === 'reportNoShow'){
+      // anyone may tell the admins that someone on an order did not report for work; an admin confirms it
+      var rpC = nsCheck(p); if (typeof rpC === 'string') return fail(rpC);
+      var rpK = p.kind === 'ev' ? 'ev' : 'to', rpN = 0;
+      rpC.list.forEach(function(it){
+        var mine = nsReports.filter(function(x){ return x.username === me.username && x.kind === rpK && x.orderId === rpC.r.id && x.who === it.who && x.status === 'Pending'; })[0];
+        var have = noShowDays(rpC.r, it.who), add = it.days.filter(function(d){ return have.indexOf(d) < 0; });
+        if (!add.length){ if (mine) nsReports.splice(nsReports.indexOf(mine), 1); return; }
+        var f = { days: add, why: String(p.why || '').trim().slice(0, 200), at: now };
+        if (mine) Object.assign(mine, f);
+        else nsReports.push(Object.assign({ id: 'ns' + nid(), username: me.username, kind: rpK, orderId: rpC.r.id, orderTitle: rpC.r.title || rpC.r.event, who: it.who, status: 'Pending' }, f));
+        rpN++;
+      });
+      log(me, 'Reported someone who did not report for work', rpC.r.title || rpC.r.event, rpN + ' person(s)'); return ok(me, { sent: rpN });
+    }
     if (!adm) return fail('Only admins can do that.');
+    if (a === 'markNoShow'){
+      var nsC = nsCheck(p); if (typeof nsC === 'string') return fail(nsC);
+      var nsR = nsC.r, nsL = (nsR.noShow || []).slice(), nsN = [], nsWhy = String(p.why || '').trim().slice(0, 200);
+      nsC.list.forEach(function(it){
+        var old = nsL.filter(function(x){ return x.who === it.who; })[0];
+        nsL = nsL.filter(function(x){ return x.who !== it.who; });
+        if (it.days.length){ nsL.push({ who: it.who, days: it.days, why: nsWhy || (old && old.why) || '', by: me.username, at: now }); nsN.push(nsWhoName(p, it.who) + ' (' + it.days.join(', ') + ')'); }
+        // reports waiting about this person on this order are settled by the admin's own marking
+        nsReports.forEach(function(x){ if (x.status === 'Pending' && x.kind === (p.kind === 'ev' ? 'ev' : 'to') && x.orderId === nsR.id && x.who === it.who){ x.status = x.days.some(function(d){ return it.days.indexOf(d) >= 0; }) ? 'Confirmed' : 'Dismissed'; x.reviewedBy = me.username; x.reviewedAt = now; } });
+      });
+      nsR.noShow = nsL; log(me, 'Marked who did not report for work', nsR.title || nsR.event, nsN.join('; ') || 'Cleared'); return ok(me);
+    }
+    if (a === 'reviewNoShow'){
+      var rv = nsReports.filter(function(x){ return x.id === p.id; })[0]; if (!rv) return fail('That report was not found.');
+      if (rv.status !== 'Pending') return fail('That report was already ' + rv.status.toLowerCase() + '.');
+      if (p.ok){
+        var rC = nsCheck({ kind: rv.kind, id: rv.orderId, list: [{ who: rv.who, days: rv.days }] }); if (typeof rC === 'string') return fail(rC);
+        var rL = (rC.r.noShow || []).slice(), rOld = rL.filter(function(x){ return x.who === rv.who; })[0], rDays = ((rOld && rOld.days) || []).concat(rv.days).filter(function(d, i, arr){ return arr.indexOf(d) === i; }).sort();
+        rL = rL.filter(function(x){ return x.who !== rv.who; }); rL.push({ who: rv.who, days: rDays, why: (rOld && rOld.why) || rv.why || '', by: me.username, at: now, reportedBy: rv.username });
+        rC.r.noShow = rL;
+      }
+      rv.status = p.ok ? 'Confirmed' : 'Dismissed'; rv.reviewedBy = me.username; rv.reviewedAt = now;
+      log(me, p.ok ? 'Confirmed a no-show report' : 'Dismissed a no-show report', rv.orderTitle || '', nsWhoName({ kind: rv.kind }, rv.who) + ' (' + rv.days.join(', ') + ')'); return ok(me);
+    }
     if (a === 'markTOPrinted'){ (p.ids || []).forEach(function(i9){ var t9 = tos.filter(function(t){ return t.id === i9; })[0]; if (t9 && t9.status === 'Prepared' && !t9.printedAt){ t9.printedAt = now; t9.printedBy = me.username; } }); log(me, 'Printed travel orders', String((p.ids || []).length)); return ok(me); }
     if (a === 'setTOStatus'){ var st2 = tos.filter(function(t){ return t.id === p.id; })[0]; if (st2.status !== p.status) st2.statusAt = now; st2.status = p.status; st2.tev = p.tev; st2.toNo = p.toNo || ''; st2.datePrepared = p.datePrepared || st2.datePrepared || (p.status === 'Prepared' ? today() : ''); log(me, 'Updated a travel order', st2.event, 'Status: ' + p.status + ' · TEV: ' + (p.tev || 'not set'));
       if (p.status === 'Cancelled' && st2.offsetDone && !st2.useEntryId){ var gone = entries.filter(function(e){ return e.toId === st2.id && e.type === 'USE'; }).length;

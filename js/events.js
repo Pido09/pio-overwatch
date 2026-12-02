@@ -439,12 +439,12 @@ function toView(id){
       row('Type', t.toType === 'dayoff' ? 'Day off (uses offset)' : 'Regular') + (t.toNo ? row('TO No.', esc(t.toNo)) : '') +
       (ev ? row('Event', '<button type="button" class="lnk" data-act="evPick" data-id="' + esc(ev.id) + '">' + esc(ev.title) + '</button>') : '') +
       (adm || t.tev ? row('TEV', esc(t.tev || 'Not set')) : '') + row('Filed by', linkPerson(t.createdBy, userName(t.createdBy)) + ' · ' + ago(t.createdAt)) + '</dl>' +
-    '<div class="dsec">People</div><div class="to-names">' + sortNames(t.names).map(function(n){ var u = nameToUser(n), lab = dispName(n) + (cl.indexOf(n) >= 0 ? ' · day off' : '');
+    '<div class="dsec">People</div><div class="to-names">' + sortNames(t.names).map(function(n){ var ns = noShowDays(t, n); if (ns.length) return nsChip(n, ns); var nw = nsWaiting('to', t, n); if (nw.length) return nsChip(n, nw, true); var u = nameToUser(n), lab = dispName(n) + (cl.indexOf(n) >= 0 ? ' · day off' : '');
       return '<span' + (cl.indexOf(n) >= 0 ? ' class="dayoff"' : '') + '>' + linkPerson(u, lab) + '</span>'; }).join('') + '</div>' +
     (ents.length ? '<div class="dsec">' + (ents.some(function(e){ return e.type === 'USE'; }) ? 'Makes these valid' : 'Offset it covers') + '</div><ul class="list">' + ents.map(function(e){ return entryRow(e, { showName: true }); }).join('') + '</ul>' : '');
   modal('Travel order', body,
     '<button type="button" class="btn btn-ghost" data-act="toCopy" data-id="' + t.id + '">' + ic('list') + 'Copy</button>' +
-    (canEdit ? '<button type="button" class="btn btn-ghost" data-act="toEdit" data-id="' + t.id + '">' + ic('edit') + 'Edit</button>' : '') +
+    (canEdit ? '<button type="button" class="btn btn-ghost" data-act="toEdit" data-id="' + t.id + '">' + ic('edit') + 'Edit</button>' : '') + nsBtn('to', t, '') +
     (adm ? '<button type="button" class="btn ' + (t.status === 'Filed' ? 'btn-primary' : 'btn-ghost') + '" data-act="toManage" data-id="' + t.id + '">' + ic('shield') + (t.status === 'Filed' ? 'Prepare' : 'Update') + '</button>' : '') +
     '<button type="button" class="btn ' + (adm && t.status === 'Filed' ? 'btn-ghost' : 'btn-primary') + '" data-act="close">Close</button>');
 }
@@ -521,7 +521,7 @@ document.addEventListener('click', function(ev){
 function toSummary(t){
   var names = sortNames(t.names), q = (S.toQ || '').toLowerCase(), hit = q ? names.filter(function(n){ return n.toLowerCase().indexOf(q) >= 0; }) : [];
   var show = hit.concat(names.filter(function(n){ return hit.indexOf(n) < 0; })).slice(0, 2).map(dispName), more = names.length - show.length, clash = toDayOffClash(t).length;
-  return '<span class="to-sum">' + toStatusPill(t) + (t.toType === 'dayoff' ? '<span class="pill off">Day off</span>' : '') + (clash ? '<span class="pill Pending" title="Someone on it has a day off">' + ic('plane') + clash + ' day off</span>' : '') +
+  return '<span class="to-sum">' + toStatusPill(t) + (t.toType === 'dayoff' ? '<span class="pill off">Day off</span>' : '') + (clash ? '<span class="pill Pending" title="Someone on it has a day off">' + ic('plane') + clash + ' day off</span>' : '') + (nsCount(t) ? '<span class="pill ns-pill">' + ic('noshow') + nsCount(t) + ' did not report</span>' : '') +
     '<span class="to-who">' + ic('users') + esc(show.join(', ')) + (more > 0 ? ' +' + more : '') + '</span></span>';
 }
 function toRow(t){
@@ -530,12 +530,12 @@ function toRow(t){
     '<div class="to-body"><button type="button" class="to-head" data-act="toToggle" data-id="' + t.id + '" aria-expanded="' + open + '"><span class="t">' + esc(t.event) + '</span><span class="to-chev" aria-hidden="true">' + ic('right') + '</span></button>' +
       '<div class="m">' + fRange(t.dateFrom, t.dateTo, { weekday:'short', month:'short', day:'numeric', year:'numeric' }) + (t.destination ? ' · ' + esc(t.destination) : '') + (t.toNo ? ' · TO No. ' + esc(t.toNo) : '') + '</div>' + toSummary(t) +
       '<div class="to-names">' + (function(){ var cl = toDayOffClash(t).map(function(c){ return c.name; });
-        return sortNames(t.names).map(function(n){ var lab = dispName(n) + (cl.indexOf(n) >= 0 ? ' · day off' : ''); return '<span' + (cl.indexOf(n) >= 0 ? ' class="dayoff" title="Has a day off on these dates"' : '') + '>' + linkPerson(nameToUser(n), lab) + '</span>'; }).join(''); })() + '</div>' +
+        return sortNames(t.names).map(function(n){ var ns = noShowDays(t, n); if (ns.length) return nsChip(n, ns); var nw = nsWaiting('to', t, n); if (nw.length) return nsChip(n, nw, true); var lab = dispName(n) + (cl.indexOf(n) >= 0 ? ' · day off' : ''); return '<span' + (cl.indexOf(n) >= 0 ? ' class="dayoff" title="Has a day off on these dates"' : '') + '>' + linkPerson(nameToUser(n), lab) + '</span>'; }).join(''); })() + '</div>' +
       clashNote(t) +
-      '<div class="row-btns"><span class="pill ' + (t.status === 'Prepared' ? 'Confirmed' : t.status === 'Cancelled' ? 'Rejected' : 'Pending') + '">' + t.status + '</span>' + (adm || t.tev ? '<span class="pill ' + (t.tev === 'Yes' ? 'hol' : 'off') + '">TEV: ' + (t.tev || 'not set') + '</span>' : '') + (t._saving ? '<span class="pill off">Saving…</span>' : '') + evChip(t) + (t.auto ? '<span class="pill off">From an approved offset</span>' : '') + (t.toType === 'dayoff' ? '<span class="pill off">Day off · uses offset</span>' : '') + (adm && t.status === 'Prepared' && !t.printedAt ? '<span class="pill Pending">Not printed</span>' : '') + (t.printedAt ? '<span class="pill Confirmed">Printed ' + fDate(String(t.printedAt).slice(0, 10), { month:'short', day:'numeric' }) + '</span>' : '') + '<span class="hint">Filed by ' + esc(userName(t.createdBy)) + ' · ' + ago(t.createdAt) + '</span></div></div>' +
+      '<div class="row-btns"><span class="pill ' + (t.status === 'Prepared' ? 'Confirmed' : t.status === 'Cancelled' ? 'Rejected' : 'Pending') + '">' + t.status + '</span>' + (adm || t.tev ? '<span class="pill ' + (t.tev === 'Yes' ? 'hol' : 'off') + '">TEV: ' + (t.tev || 'not set') + '</span>' : '') + (t._saving ? '<span class="pill off">Saving…</span>' : '') + evChip(t) + (t.auto ? '<span class="pill off">From an approved offset</span>' : '') + (t.toType === 'dayoff' ? '<span class="pill off">Day off · uses offset</span>' : '') + nsPill(t) + (adm && t.status === 'Prepared' && !t.printedAt ? '<span class="pill Pending">Not printed</span>' : '') + (t.printedAt ? '<span class="pill Confirmed">Printed ' + fDate(String(t.printedAt).slice(0, 10), { month:'short', day:'numeric' }) + '</span>' : '') + '<span class="hint">Filed by ' + esc(userName(t.createdBy)) + ' · ' + ago(t.createdAt) + '</span></div></div>' +
     '<div class="to-acts' + (t._saving ? ' is-saving' : '') + '">' + (adm ? '<button class="btn btn-sm ' + (t.status === 'Filed' ? 'btn-primary' : 'btn-ghost') + '" data-act="toManage" data-id="' + t.id + '">' + ic('shield') + (t.status === 'Filed' ? 'Prepare' : 'Update') + '</button>' : '') +
       '<button class="btn btn-sm btn-ghost" data-act="toView" data-id="' + t.id + '">' + ic('right') + 'Details</button>' +
-      '<div class="to-icons"><button class="btn btn-sm btn-ghost" data-act="toCopy" data-id="' + t.id + '" title="Copy the text for the document">' + ic('list') + 'Copy</button>' + (adm && t.status === 'Prepared' && !t.printedAt ? '<button class="btn btn-sm btn-ghost" data-act="toMarkPrinted" data-id="' + t.id + '">' + ic('check') + 'Mark printed</button>' : '') + (canEdit ? '<button class="btn btn-sm btn-ghost" data-act="toEdit" data-id="' + t.id + '">' + ic('edit') + 'Edit</button>' : '') + '</div></div>' + '</li>';
+      '<div class="to-icons"><button class="btn btn-sm btn-ghost" data-act="toCopy" data-id="' + t.id + '" title="Copy the text for the document">' + ic('list') + 'Copy</button>' + (adm && t.status === 'Prepared' && !t.printedAt ? '<button class="btn btn-sm btn-ghost" data-act="toMarkPrinted" data-id="' + t.id + '">' + ic('check') + 'Mark printed</button>' : '') + nsBtn('to', t, 'btn-sm') + (canEdit ? '<button class="btn btn-sm btn-ghost" data-act="toEdit" data-id="' + t.id + '">' + ic('edit') + 'Edit</button>' : '') + '</div></div>' + '</li>';
 }
 function moveModal(id){
   var e = S.entries.filter(function(x){ return x.id === id; })[0]; if (!e) return;
@@ -835,7 +835,7 @@ function assignModal(id){
 function evCard(e){
   var st = evState(e), cs = canSched(), adm = isAdmin(), tasking = evKind(e) === 'tasking', ppl = evPeople(e, evDayFor(e)), mine = evMine(e, S.me.username), ts = evLinked(e);
   var row = function(k, v){ return '<dt>' + k + '</dt><dd>' + v + '</dd>'; };
-  var people = ppl.length ? '<div class="pp pbubs">' + ppl.map(function(p){ return personBubble(p.u, p.name, { cls: p.st === 'To prepare' || p.st === 'Assigned' ? 'wait' : p.st ? 'ok' : '', sub: esc([p.st, p.part].filter(Boolean).join(' · ')), tip: [p.st, p.part].filter(Boolean).join(' · ') }); }).join('') + '</div>' : (e.status === 'Cancelled' ? '<span class="hint">None</span>' : st === 'dayoff' ? '<span class="hint">No one needed: this event only carries a day-off travel order</span>' : '<span class="pill e-need">No one dispatched yet</span>');
+  var people = ppl.length ? '<div class="pp pbubs">' + ppl.map(function(p){ var ns = evNoShow(e, p), nw = ns.length ? [] : evNoShow(e, p, true); return personBubble(p.u, p.name, { cls: ns.length ? 'noshow' : nw.length ? 'nswait' : p.st === 'To prepare' || p.st === 'Assigned' ? 'wait' : p.st ? 'ok' : '', sub: esc(ns.length ? 'Did not report · ' + nsDays(ns) : nw.length ? 'Reported absent · waiting' : [p.st, p.part].filter(Boolean).join(' · ')), tip: ns.length ? 'Did not report for work: ' + nsDays(ns) : nw.length ? 'Reported as not reporting for work (' + nsDays(nw) + '). An admin has not confirmed it yet.' : [p.st, p.part].filter(Boolean).join(' · ') }); }).join('') + '</div>' : (e.status === 'Cancelled' ? '<span class="hint">None</span>' : st === 'dayoff' ? '<span class="hint">No one needed: this event only carries a day-off travel order</span>' : '<span class="pill e-need">No one dispatched yet</span>');
   // people whose day-off travel order names this event: shown apart, never as dispatched
   var offN = []; evOffsetTOs(e).forEach(function(t){ (t.names || []).forEach(function(n){ if (offN.indexOf(n) < 0) offN.push(n); }); });
   if (offN.length) people += '<div class="hint" style="margin-top:6px">' + ic('plane') + ' Day off only, not dispatched: ' + offN.map(function(n){ return linkPerson(nameToUser(n), dispName(n)); }).join(', ') + '</div>';
@@ -846,6 +846,7 @@ function evCard(e){
     // travel events: leaders assign the people; admins (and staff for themselves) prepare the travel order with them filled in
     else if (isLeader()) acts += '<button type="button" class="btn btn-sm ' + (st === 'need' ? 'btn-primary' : 'btn-ghost') + '" data-act="evAssign" data-id="' + e.id + '">' + ic('users') + ((e.assigned || []).length ? 'Change people' : 'Assign people') + '</button>';
     else acts += '<button type="button" class="btn btn-sm ' + (st === 'need' || evUnfiled(e).length ? 'btn-primary' : 'btn-ghost') + '" data-act="evDispatch" data-id="' + e.id + '">' + ic('route') + (evUnfiled(e).length ? 'Prepare travel order for ' + evUnfiled(e).length : ppl.length ? 'Add another travel order' : 'Prepare travel order') + '</button>';
+    acts += nsEvBtn(e);
     if (adm && e.status === 'Pending') acts += '<button type="button" class="btn btn-sm btn-ghost" data-act="evConfirm" data-id="' + e.id + '">' + ic('check') + 'Confirm event</button>';
   }
   // each travel order for this event opens directly (dispatch ones first, then day-off ones)
@@ -1288,7 +1289,7 @@ function viewTravel(){
   var lab = !rg ? 'All dates' : rg.p === 'month' ? fDate(rg.s, { month:'long', year:'numeric' }) : fRange(rg.s, rg.e, { month:'short', day:'numeric', year:'numeric' });
   return { eyebrow: 'Field work', title: 'Travel orders', sub: 'File, prepare and print travel orders.',
     actions: canFileTO() ? '<button class="btn btn-sun" data-act="toNew">' + ic('plus') + 'New travel order</button>' : '',
-    body: tiles + '<section class="panel"><div class="panel-h"><b>' + esc(tabs.filter(function(x){ return x[0] === f; }).map(function(x){ return x[1].replace(/ \(.*$/, ''); })[0] || '') + '</b>' +
+    body: nsPanel() + tiles + '<section class="panel"><div class="panel-h"><b>' + esc(tabs.filter(function(x){ return x[0] === f; }).map(function(x){ return x[1].replace(/ \(.*$/, ''); })[0] || '') + '</b>' +
       '<label class="keep" style="font-size:13.5px"><input type="checkbox" id="toMine"' + (mine ? ' checked' : '') + '>Only mine</label></div>' +
       '<div class="panel-h totools"><div class="to-per"><div class="tabs" role="group" aria-label="Period">' + per.map(function(x){ return '<button data-act="toPer" data-p="' + x[0] + '" aria-pressed="' + ((S.toPer || 'week') === x[0]) + '">' + x[1] + '</button>'; }).join('') + '</div>' +
       (rg ? '<div class="row-btns to-nav"><button type="button" class="icon-btn" data-act="toNav" data-d="-1" aria-label="Previous ' + rg.p + '">' + ic('left') + '</button><b>' + esc(lab) + '</b><button type="button" class="icon-btn" data-act="toNav" data-d="1" aria-label="Next ' + rg.p + '">' + ic('right') + '</button></div>' : '') + '</div>' +
@@ -1605,3 +1606,112 @@ document.addEventListener('keydown', function(ev){
   var tg = ev.target; if (tg && (/^(INPUT|TEXTAREA|SELECT)$/.test(tg.tagName) || tg.isContentEditable)) return;
   ev.preventDefault(); dayStep(ev.key === 'ArrowRight' ? 1 : -1, true);
 });
+
+/* ---------- no-shows: people on an order who did not report for work ----------
+   On a travel order, a dispatch order, or the event card in the calendar. An admin marks it; anyone else reports it
+   and an admin confirms. Marked days show in red, earn no offset, and the Payroll check on the Travel orders page
+   lists them so those orders are held back on payroll day. */
+ICONS.noshow = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M3 20c0-3.3 2.7-6 6-6 1.3 0 2.5.4 3.5 1.1"/><path d="M16 15l5 5M21 15l-5 5"/></svg>';
+function nsDays(days){ return days.map(function(d){ return fDate(d, { month: 'short', day: 'numeric' }); }).join(', '); }
+/* days someone was reported for that an admin has not looked at yet (admins see every report; others their own) */
+function nsReportsOf(kind, r, who){ return (S.nsReports || []).filter(function(x){ return x.status === 'Pending' && x.kind === kind && x.orderId === r.id && (who == null || x.who === who || sameName(x.who, who)); }); }
+function nsWaiting(kind, r, who){ var out = []; nsReportsOf(kind, r, who).forEach(function(x){ x.days.forEach(function(d){ if (out.indexOf(d) < 0) out.push(d); }); }); return out.sort(); }
+function nsChip(n, days, wait){ return '<span class="noshow' + (wait ? ' wait' : '') + '" title="' + (wait ? 'Reported as not reporting for work, waiting for an admin: ' : 'Did not report for work: ') + esc(nsDays(days)) + '">' + ic('noshow') + (wait ? '' : '<s>') + linkPerson(nameToUser(n), dispName(n)) + (wait ? '' : '</s>') + '<small>' + (wait ? 'Reported absent · waiting' : 'Did not report · ' + esc(nsDays(days))) + '</small></span>'; }
+function nsCount(r){ return ((r && r.noShow) || []).filter(function(x){ return (x.days || []).length; }).length; }
+function nsPill(t){ var n = nsCount(t); return n ? '<span class="pill ns-pill">' + ic('noshow') + n + ' did not report</span>' : ''; }
+/* can this order be marked (admins) or reported (everyone else) yet? Once it has started; staff up to 60 days after */
+function nsCan(kind, r){
+  if (!S.me || !r) return false;
+  var d0 = kind === 'ev' ? r.date : r.dateFrom, d1 = kind === 'ev' ? r.dateTo || r.date : r.dateTo;
+  if (!d0 || d0 > today() || (!isAdmin() && addDays(d1, 60) < today())) return false;
+  if (kind === 'ev') return evKind(r) === 'tasking' && r.status !== 'Cancelled' && (r.assigned || []).length > 0;
+  return r.status !== 'Cancelled' && r.toType !== 'dayoff' && (r.names || []).length > 0;
+}
+function nsLabel(rs){ var n = 0; rs.forEach(function(r){ n += nsCount(r); }); return isAdmin() ? (n ? 'No-shows (' + n + ')' : 'Mark no-show') : 'Report no-show'; }
+function nsBtn(kind, r, sz){ return nsCan(kind, r) ? '<button type="button" class="btn ' + sz + ' btn-ghost" data-act="nsOpen" data-k="' + kind + '" data-id="' + esc(r.id) + '">' + ic('noshow') + nsLabel([r]) + '</button>' : ''; }
+/* the orders behind an event card: its dispatch order, or the travel orders for it */
+function nsTargets(e){ return evKind(e) === 'tasking' ? (nsCan('ev', e) ? [{ k: 'ev', r: e }] : []) : evLinked(e).filter(function(t){ return nsCan('to', t); }).map(function(t){ return { k: 'to', r: t }; }); }
+function nsEvBtn(e){ var ts = nsTargets(e); return ts.length ? '<button type="button" class="btn btn-sm btn-ghost" data-act="nsEv" data-id="' + esc(e.id) + '">' + ic('noshow') + nsLabel(ts.map(function(x){ return x.r; })) + '</button>' : ''; }
+/* the days someone on an event card did not report (confirmed), or was reported for (waiting) */
+function evNoShow(e, p, waiting){
+  if (!p.u && !p.name) return [];
+  var out = [], add = function(ds){ ds.forEach(function(d){ if (out.indexOf(d) < 0) out.push(d); }); };
+  if (evKind(e) === 'tasking') add(waiting ? nsWaiting('ev', e, p.u) : noShowDays(e, p.u));
+  else { var x = userOf(p.u);
+    evLinked(e).forEach(function(t){ (t.names || []).forEach(function(n){ if (x ? sameName(n, x.name) : dispName(n) === p.name) add(waiting ? nsWaiting('to', t, n) : noShowDays(t, n)); }); }); }
+  var d = evDayFor(e); return d ? out.filter(function(y){ return y === d; }) : out.sort();
+}
+/* the people on an order and the working days each could have reported, up to today */
+function nsPeople(kind, r){
+  var td = today();
+  if (kind === 'ev') return (r.assigned || []).map(function(u){ var x = userOf(u);
+    var ds = evDays(r).filter(function(d){ return d <= td && assignedOn(r, u, d) && [0, 6].indexOf(pd(d).getDay()) < 0; });
+    return { who: u, name: x ? x.name : u, days: ds }; });
+  return sortNames(r.names).map(function(n){ var ds = []; for (var d = r.dateFrom; d <= r.dateTo && d <= td && ds.length < 62; d = addDays(d, 1)) ds.push(d); return { who: n, name: dispName(n), days: ds }; });
+}
+function nsModal(targets){
+  targets = targets.filter(function(x){ return nsCan(x.k, x.r); }); if (!targets.length) return toast('That order cannot be marked yet.');
+  var adm = isAdmin(), first = targets[0].r;
+  M = { nsT: targets.map(function(x){ return { k: x.k, id: x.r.id }; }), nsDay: !!(S.pop && document.querySelector('#modal .modal.day-wide')) ? S.pop : '' };
+  var why = ((first.noShow || [])[0] || {}).why || '';
+  var body = '<div class="sumbox"><b>' + esc(first.title || first.event) + '</b><span>' + (targets[0].k === 'ev' ? 'Dispatch order · ' : (targets.length > 1 ? targets.length + ' travel orders · ' : 'Travel order · ')) + fRange(first.date || first.dateFrom, first.dateTo || first.date, { weekday:'short', month:'short', day:'numeric' }) + '</span></div>' +
+    (adm ? '<p class="hint" style="margin:0 0 10px">Tap the days a person <b>did not report for work</b>. Those days earn no offset, and the Payroll check on <b>Travel orders</b> lists the order so it is not given to them on payroll day.</p>'
+         : '<div class="info-note" style="margin:0 0 10px">' + ic('shield') + '<span>Tap the days a person <b>did not report for work</b>. An admin confirms it before it counts.</span></div>') +
+    targets.map(function(tg, ti){ var r = tg.r;
+      return (targets.length > 1 ? '<div class="dsec">' + esc(sortNames(r.names).map(dispName).slice(0, 2).join(', ') + (r.names.length > 2 ? ' +' + (r.names.length - 2) : '')) + ' · ' + esc(fRange(r.dateFrom, r.dateTo, { month: 'short', day: 'numeric' })) + '</div>' : '') +
+        nsPeople(tg.k, r).map(function(p){ var on = noShowDays(r, p.who), wt = nsWaiting(tg.k, r, p.who);
+          return '<fieldset class="ad-row ns-row"><legend><b>' + esc(p.name) + '</b></legend><div class="ad-days">' + (p.days.length ? p.days.map(function(d){
+            var done = on.indexOf(d) >= 0, rep = wt.indexOf(d) >= 0, lock = !adm && done, chk = done || (!adm && rep);
+            return '<label class="ad-day ns-day' + (rep && adm && !done ? ' rep' : '') + '"><input type="checkbox" data-ns="' + ti + '|' + esc(p.who) + '" value="' + d + '"' + (chk ? ' checked' : '') + (lock ? ' disabled' : '') + '><span>' + esc(fDate(d, { weekday: 'short', month: 'short', day: 'numeric' })) +
+              '<small class="ns-y">' + (lock ? 'Confirmed' : adm ? 'Did not report' : 'Not there') + '</small><small class="ns-n">' + (rep && adm ? 'Reported absent' : 'Reported for work') + '</small></span></label>'; }).join('') : '<span class="hint">No working days on this order yet.</span>') + '</div></fieldset>'; }).join(''); }).join('') +
+    '<div class="field" style="margin-top:12px"><label for="nsWhy">Note <span class="hint">(optional)</span></label><input class="input" id="nsWhy" maxlength="200" value="' + esc(adm ? why : '') + '" placeholder="For example: did not come, no word sent"></div><p class="err" id="merr" role="alert"></p>';
+  modal(adm ? 'Who did not report for work?' : 'Report who did not report for work', body, '<button type="button" class="btn btn-ghost" data-act="' + (M.nsDay ? 'nsBack' : 'close') + '">' + (M.nsDay ? 'Back' : 'Cancel') + '</button><button class="btn btn-primary" type="submit">' + ic('check') + (adm ? 'Save' : 'Send to admin') + '</button>', 'noShow');
+}
+document.addEventListener('click', function(ev){ var t = ev.target.closest('[data-act="nsOpen"],[data-act="nsEv"],[data-act="nsPer"],[data-act="nsRev"],[data-act="nsBack"]'); if (!t) return;
+  ev.stopPropagation(); var a = t.dataset.act;
+  if (a === 'nsBack'){ var dk = M.nsDay; closeModal(); if (dk) dayPop(dk); return; }
+  if (a === 'nsOpen'){ var r = (t.dataset.k === 'ev' ? S.events : S.travelOrders).filter(function(x){ return x.id === t.dataset.id; })[0]; if (r) nsModal([{ k: t.dataset.k, r: r }]); return; }
+  if (a === 'nsEv'){ var e = S.events.filter(function(x){ return x.id === t.dataset.id; })[0]; if (e) nsModal(nsTargets(e)); return; }
+  if (a === 'nsRev'){ var okk = t.dataset.ok === '1'; busy(t, act('reviewNoShow', { id: t.dataset.id, ok: okk }, okk ? 'Confirmed. The order is held back on payroll day.' : 'Report set aside')); return; }
+  S.nsPer = addDays(+t.dataset.d > 0 ? nsPeriod(S.nsPer).e : nsPeriod(S.nsPer).s, +t.dataset.d > 0 ? 1 : -1); render(); }, true);
+document.addEventListener('submit', function(ev){
+  var f = ev.target.closest && ev.target.closest('form[data-form="noShow"]'); if (!f) return;
+  ev.preventDefault(); ev.stopImmediatePropagation();
+  var adm = isAdmin(), why = (document.getElementById('nsWhy') || {}).value || '', n = 0;
+  var jobs = (M.nsT || []).map(function(tg, ti){
+    var r = (tg.k === 'ev' ? S.events : S.travelOrders).filter(function(x){ return x.id === tg.id; })[0]; if (!r) return null;
+    var list = nsPeople(tg.k, r).map(function(p){ return { who: p.who, days: [].filter.call(f.querySelectorAll('input[data-ns]'), function(i){ return i.dataset.ns === ti + '|' + p.who && i.checked && !i.disabled; }).map(function(i){ return i.value; }) }; });
+    n += list.filter(function(x){ return x.days.length; }).length;
+    return { k: tg.k, id: r.id, list: list };
+  }).filter(Boolean);
+  var go = jobs.reduce(function(c, j){ return c.then(function(){ return call(adm ? 'markNoShow' : 'reportNoShow', { kind: j.k, id: j.id, list: j.list, why: why }); }); }, Promise.resolve());
+  busy(f.querySelector('[type=submit]'), go.then(function(){ closeModal(); toast(adm ? (n ? n + (n === 1 ? ' person' : ' people') + ' marked as not reporting' : 'No one is marked now') : (n ? 'Sent. An admin will confirm it.' : 'Your report was taken back')); render(); if (M.nsDay) dayPop(M.nsDay); }), 'merr');
+}, true);
+/* pay periods are half months: the 1st to the 15th, and the 16th to the end */
+function nsPeriod(d){
+  d = d || today(); var ym = d.slice(0, 8), last = new Date(+d.slice(0, 4), +d.slice(5, 7), 0).getDate();
+  return +d.slice(8) <= 15 ? { s: ym + '01', e: ym + '15' } : { s: ym + '16', e: ym + String(last) };
+}
+function nsInPeriod(per){
+  var rows = [], take = function(kind, r, label){ (r.noShow || []).forEach(function(x){ var ds = (x.days || []).filter(function(d){ return d >= per.s && d <= per.e; }); if (ds.length) rows.push({ kind: kind, r: r, x: x, days: ds, label: label }); }); };
+  S.travelOrders.forEach(function(t){ if (t.status !== 'Cancelled') take('to', t, 'Travel order' + (t.toNo ? ' No. ' + t.toNo : '')); });
+  S.events.forEach(function(e){ if (evKind(e) === 'tasking') take('ev', e, 'Dispatch order'); });
+  return rows.sort(function(a, b){ return a.days[0] < b.days[0] ? -1 : 1; });
+}
+function nsOrderLink(kind, r){ return kind === 'to' ? linkTO(r) : '<button type="button" class="lnk" data-act="evPick" data-id="' + esc(r.id) + '">' + esc(r.title) + '</button>'; }
+function nsWhoLabel(kind, who){ return kind === 'ev' ? linkPerson(who, (userOf(who) || {}).name || who) : linkPerson(nameToUser(who), dispName(who)); }
+function nsPanel(){
+  if (!isAdmin()) return '';
+  var per = nsPeriod(S.nsPer), rows = nsInPeriod(per), lab = fRange(per.s, per.e, { month: 'short', day: 'numeric', year: 'numeric' });
+  var wait = (S.nsReports || []).filter(function(x){ return x.status === 'Pending'; }).map(function(x){ var r = (x.kind === 'ev' ? S.events : S.travelOrders).filter(function(y){ return y.id === x.orderId; })[0]; return r ? { x: x, r: r } : null; }).filter(Boolean);
+  return '<section class="panel ns-panel' + (rows.length || wait.length ? ' has' : '') + '" aria-labelledby="nsH"><div class="panel-h"><div><b id="nsH">' + ic('noshow') + 'Payroll check' + (rows.length ? ' · ' + rows.length + ' to hold back' : '') + '</b><span class="hint">' + (rows.length ? 'Do not give these orders on payroll day: the people did not report for work.' : 'No one on a travel order or dispatch order was marked as not reporting.') + '</span></div>' +
+    '<div class="row-btns to-nav"><button type="button" class="icon-btn" data-act="nsPer" data-d="-1" aria-label="Previous pay period">' + ic('left') + '</button><b>' + esc(lab) + '</b><button type="button" class="icon-btn" data-act="nsPer" data-d="1" aria-label="Next pay period">' + ic('right') + '</button></div></div>' +
+    (wait.length ? '<div class="ns-sub">' + ic('flag') + 'Reported by staff, waiting for you (' + wait.length + ')</div><ul class="ns-rows">' + wait.map(function(o){
+      return '<li class="wait"><div class="ns-who">' + nsWhoLabel(o.x.kind, o.x.who) + '<span class="ns-d">' + ic('noshow') + 'Reported absent · ' + esc(nsDays(o.x.days)) + '</span></div>' +
+        '<div class="ns-what">' + (o.x.kind === 'ev' ? 'Dispatch order' : 'Travel order') + ': ' + nsOrderLink(o.x.kind, o.r) + ' · reported by ' + esc(userName(o.x.username)) + (o.x.why ? ' · <i>' + esc(o.x.why) + '</i>' : '') + '</div>' +
+        '<div class="ns-acts"><button type="button" class="btn btn-sm btn-ghost" data-act="nsRev" data-id="' + esc(o.x.id) + '" data-ok="0">Not true</button><button type="button" class="btn btn-sm btn-primary" data-act="nsRev" data-id="' + esc(o.x.id) + '" data-ok="1">' + ic('check') + 'Confirm</button></div></li>'; }).join('') + '</ul>' : '') +
+    (rows.length ? (wait.length ? '<div class="ns-sub">' + ic('noshow') + 'Did not report · ' + esc(lab) + '</div>' : '') + '<ul class="ns-rows">' + rows.map(function(o){
+      return '<li><div class="ns-who">' + nsWhoLabel(o.kind, o.x.who) + '<span class="ns-d">' + ic('noshow') + 'Did not report · ' + esc(nsDays(o.days)) + '</span></div>' +
+        '<div class="ns-what">' + esc(o.label) + ': ' + nsOrderLink(o.kind, o.r) + (o.x.why ? ' · <i>' + esc(o.x.why) + '</i>' : '') + (o.x.reportedBy ? ' · reported by ' + esc(userName(o.x.reportedBy)) : '') + '</div>' +
+        '<div class="ns-acts"><button type="button" class="btn btn-sm btn-ghost" data-act="nsOpen" data-k="' + o.kind + '" data-id="' + esc(o.r.id) + '">' + ic('edit') + 'Change</button></div></li>'; }).join('') + '</ul>' : '') + '</section>';
+}

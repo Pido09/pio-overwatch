@@ -189,7 +189,7 @@ function taskStepsOf(t){
 function apply(d){
   S.me = d.me; S.users = d.users; S.entries = d.entries; S.divisions = d.divisions;
   S.holidays = d.holidays || []; S.settings = d.settings || S.settings; S.activity = d.activity || [];
-  S.travelOrders = d.travelOrders || []; S.events = d.events || []; S.inventory = d.inventory || []; S.tasks = d.tasks || []; S.pubs = d.pubs || []; S.pubItems = d.pubItems || []; S.pubVotes = d.pubVotes || []; S.tevs = d.tevs || []; S.leaves = d.leaves || []; S.credits = d.credits || []; S.board = d.board || [];
+  S.travelOrders = d.travelOrders || []; S.events = d.events || []; S.inventory = d.inventory || []; S.tasks = d.tasks || []; S.pubs = d.pubs || []; S.pubItems = d.pubItems || []; S.pubVotes = d.pubVotes || []; S.nsReports = d.nsReports || []; S.tevs = d.tevs || []; S.leaves = d.leaves || []; S.credits = d.credits || []; S.board = d.board || [];
   S.loadedAt = Date.now(); S.lastWrite = d.lastWrite || 0;
   if (remembered()) lSet('pio_cache', JSON.stringify(d));
 }

@@ -105,6 +105,54 @@ function run(E, who, a, p){ const r = E.run(who, a, p); return r.ok ? 'ok' : (r.
     G.pubRelScore(G.pubWordsOf('COCONUT FARMERS RECEIVE HYBRID SEEDLINGS IN LABO', ''), G.pubWordsOf('PROVINCIAL BOARD PASSES 2027 BUDGET OF CAMARINES NORTE', '')) < G.PUB_REL);
 })();
 
+// no-shows: someone on an order who did not report for work
+(function(){
+  const E = engine({ tos: [{ id: 'T1', event: 'Coverage in Labo', destination: 'Labo', dateFrom: D(-3), dateTo: D(-1), names: ['BOB CRUZ', 'ANN LEE'], usernames: ['bob', 'ann'], status: 'Prepared', toType: 'regular', tev: '', createdBy: 'adm' },
+                           { id: 'T2', event: 'Next week', destination: 'Daet', dateFrom: D(5), dateTo: D(6), names: ['BOB CRUZ'], usernames: ['bob'], status: 'Filed', toType: 'regular', tev: '', createdBy: 'bob' }],
+    events: [{ id: 'X', title: 'Capitol rites', venue: 'Capitol', date: D(-2), dateTo: D(-2), status: 'Confirmed', kind: 'tasking', assigned: ['bob'] }] });
+  const to = function(){ return E.dump().tos.filter(function(t){ return t.id === 'T1'; })[0]; };
+  check('staff cannot mark a no-show', run(E, 'bob', 'markNoShow', { kind: 'to', id: 'T1', list: [{ who: 'ANN LEE', days: [D(-2)] }] }) !== 'ok');
+  check('an admin marks who did not report on a travel order', E.run('adm', 'markNoShow', { kind: 'to', id: 'T1', list: [{ who: 'BOB CRUZ', days: [D(-2), D(-3)] }], why: 'Did not come' }).ok && JSON.stringify(G.noShowDays(to(), 'BOB CRUZ')) === JSON.stringify([D(-3), D(-2)]) && to().noShow[0].why === 'Did not come');
+  check('a day that has not come cannot be marked', run(E, 'adm', 'markNoShow', { kind: 'to', id: 'T2', list: [{ who: 'BOB CRUZ', days: [D(5)] }] }) !== 'ok');
+  check('someone not on the order cannot be marked', run(E, 'adm', 'markNoShow', { kind: 'to', id: 'T1', list: [{ who: 'ZED', days: [D(-2)] }] }) !== 'ok');
+  check('a no-show day earns no offset', /not reporting/.test(run(E, 'adm', 'logEarn', { username: 'bob', category: 'Travel order', toId: 'T1', date: D(-2), event: 'Coverage', venue: 'Labo', notInPayroll: true, days: 1 })) && run(E, 'adm', 'logEarn', { username: 'bob', category: 'Travel order', toId: 'T1', date: D(-1), event: 'Coverage', venue: 'Labo', notInPayroll: true, days: 1 }) === 'ok');
+  check('a dispatch order no-show is kept by username', E.run('adm', 'markNoShow', { kind: 'ev', id: 'X', list: [{ who: 'bob', days: [D(-2)] }] }).ok && G.noShowDays(E.dump().events[0], 'bob')[0] === D(-2));
+  check('clearing the days removes the mark', E.run('adm', 'markNoShow', { kind: 'to', id: 'T1', list: [{ who: 'BOB CRUZ', days: [] }] }).ok && !G.noShowDays(to(), 'BOB CRUZ').length);
+})();
+
+// staff report a no-show; an admin confirms it before it counts
+(function(){
+  const E = engine({ tos: [{ id: 'T1', event: 'Coverage in Labo', destination: 'Labo', dateFrom: D(-3), dateTo: D(-1), names: ['BOB CRUZ', 'ANN LEE'], usernames: ['bob', 'ann'], status: 'Prepared', toType: 'regular', tev: '', createdBy: 'adm' }] });
+  const to = function(){ return E.dump().tos[0]; }, rep = function(){ return E.dump().nsReports; };
+  check('staff report someone who did not report for work', E.run('lead', 'reportNoShow', { kind: 'to', id: 'T1', list: [{ who: 'BOB CRUZ', days: [D(-2)] }], why: 'Not there' }).ok && rep().length === 1 && rep()[0].status === 'Pending' && rep()[0].username === 'lead');
+  check('a report does not count until an admin confirms it', !G.noShowDays(to(), 'BOB CRUZ').length);
+  check('staff cannot confirm a report', run(E, 'bob', 'reviewNoShow', { id: rep()[0].id, ok: true }) !== 'ok');
+  check('an admin confirms the report and the day is marked', E.run('adm', 'reviewNoShow', { id: rep()[0].id, ok: true }).ok && G.noShowDays(to(), 'BOB CRUZ')[0] === D(-2) && rep()[0].status === 'Confirmed' && to().noShow[0].reportedBy === 'lead');
+  const r2 = E.run('lead', 'reportNoShow', { kind: 'to', id: 'T1', list: [{ who: 'BOB CRUZ', days: [D(-1)] }] });
+  check('a report an admin finds untrue is set aside', E.run('adm', 'reviewNoShow', { id: rep()[1].id, ok: false }).ok && rep()[1].status === 'Dismissed' && G.noShowDays(to(), 'BOB CRUZ').length === 1);
+})();
+
+// events added by division leaders are confirmed right away
+(function(){
+  const E = engine({ events: [] });
+  check('a division leader’s new event is confirmed', E.run('lead', 'saveEvent', { title: 'Capitol rites', venue: 'Capitol', date: D(3), kind: 'travel' }).ok && E.dump().events[0].status === 'Confirmed');
+})();
+
+// the same story posted twice (a post and its reel) becomes one article
+(function(){
+  const E = engine({ divisions: [{ id: 'b', name: 'Bantayog Division', short: 'Bantayog' }],
+    users: [{ username: 'adm', name: 'Admin One', role: 'admin', active: true, division: 'b' }],
+    pubs: [{ id: 'm1', title: 'Oct', from: D(-20), to: D(5), stage: 'collect', auto: true }] });
+  const H = 'ALM EXPO AND BRIDAL FAIR 2026 HATID ANG MGA NEGOSYO';
+  E.run('adm', 'savePubItem', { issueId: 'm1', title: H, fbId: '1_1', postedOn: D(-3), link: 'https://www.facebook.com/a/posts/1' });
+  E.run('adm', 'savePubItem', { issueId: 'm1', title: H, fbId: '1_2', postedOn: D(-2), link: 'https://www.facebook.com/reel/2' });
+  E.run('adm', 'savePubItem', { issueId: 'm1', title: 'VERSE OF THE DAY', fbId: '1_3', postedOn: D(-2) });
+  E.run('adm', 'savePubItem', { issueId: 'm1', title: 'VERSE OF THE DAY', fbId: '1_4', postedOn: D(-1) });
+  const it = E.dump().pubItems;
+  check('a story posted twice joins the first post', it[1].compileInto === it[0].id && !it[0].compileInto);
+  check('short everyday headlines are not combined', !it[3].compileInto);
+})();
+
 // division leaders cannot file travel orders
 (function(){
   const E = engine();

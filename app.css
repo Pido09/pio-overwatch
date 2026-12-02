@@ -1834,3 +1834,47 @@ html .side .nav-grp.closing>summary.has-cur{background:linear-gradient(135deg,#1
 @media (prefers-reduced-motion:reduce){.pb-menu-l{animation:none}}
 /* the "not full articles" note inside the scoring card */
 .pb-tidy.in-card{margin-top:10px;padding:8px 0 0;background:none;border-top:1px solid color-mix(in srgb,var(--ink) 12%,transparent);border-radius:0}
+
+/* no-shows: people who did not report for work on their order */
+.to-names .noshow{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap;background:var(--red-soft);color:var(--red);border:1px solid color-mix(in srgb,var(--red) 35%,transparent)}
+.to-names .noshow svg{width:15px;height:15px;flex:none}
+.to-names .noshow s,.to-names .noshow .lnk{color:inherit;text-decoration-thickness:1.5px}
+.to-names .noshow small{font-size:11.5px;font-weight:700}
+.pill.ns-pill{background:var(--red-soft);color:var(--red);display:inline-flex;align-items:center;gap:4px}
+.pill.ns-pill svg{width:13px;height:13px}
+.pbub.noshow{box-shadow:inset 0 0 0 1.5px var(--red);background:var(--red-soft)}
+.pbub.noshow small{color:var(--red);font-weight:700}
+.ns-row{border:0;padding:0;margin:0 0 10px;min-width:0}.ns-row legend{padding:0;margin-bottom:6px;font-size:14px}
+.ns-day .ns-y{display:none}
+.ns-day input:checked+span{background:var(--red-soft);border-color:var(--red);color:var(--red)}
+.ns-day input:checked+span .ns-y{display:block;color:var(--red);font-weight:700}
+.ns-day input:checked+span .ns-n{display:none}
+.ns-day span{transition:background-color .15s,border-color .15s,color .15s}
+.ns-panel .panel-h{flex-wrap:wrap;gap:10px}
+.ns-panel .panel-h>div:first-child{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1 1 260px}
+.ns-panel .panel-h b{display:inline-flex;align-items:center;gap:8px}
+.ns-panel .panel-h b svg{width:18px;height:18px;color:var(--ink-2)}
+.ns-panel.has{border-color:color-mix(in srgb,var(--red) 40%,var(--line))}
+.ns-panel.has .panel-h b svg{color:var(--red)}
+.ns-rows{list-style:none;margin:0;padding:0 16px 12px;display:grid;gap:8px}
+.ns-rows li{display:grid;grid-template-columns:1fr auto;gap:2px 12px;align-items:center;padding:10px 12px;border-radius:12px;background:var(--red-soft)}
+.ns-rows .ns-who{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center;font-weight:700}
+.ns-rows .ns-d{display:inline-flex;align-items:center;gap:4px;color:var(--red);font-size:13px;font-weight:700}
+.ns-rows .ns-d svg{width:14px;height:14px}
+.ns-rows .ns-what{grid-column:1;font-size:13px;color:var(--ink-2);min-width:0;overflow-wrap:anywhere}
+.ns-rows .ns-acts{grid-column:2;grid-row:1 / span 2;display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+@media (prefers-reduced-motion:reduce){.ns-day span{transition:none}}
+
+/* no-show reports from staff, waiting for an admin */
+.to-names .noshow.wait{background:var(--gold-soft);color:var(--ink);border:1px dashed var(--gold)}
+.to-names .noshow.wait svg,.to-names .noshow.wait small{color:var(--gold)}
+.pbub.nswait{box-shadow:inset 0 0 0 1.5px var(--gold);background:var(--gold-soft)}
+.pbub.nswait small{color:var(--ink-2);font-weight:700}
+.ns-day.rep span{border-style:dashed;border-color:var(--gold)}
+.ns-day.rep .ns-n{color:var(--ink-2);font-weight:700}
+.ns-day input:disabled+span{cursor:default;opacity:.85}
+.ns-sub{display:flex;align-items:center;gap:6px;padding:4px 16px 8px;font-size:12.5px;font-weight:700;color:var(--ink-2);text-transform:uppercase;letter-spacing:.04em}
+.ns-sub svg{width:14px;height:14px}
+.ns-rows li.wait{background:var(--gold-soft);border:1px dashed var(--gold)}
+.ns-rows li.wait .ns-d{color:var(--ink)}
+@media (max-width:560px){.ns-rows li{grid-template-columns:1fr}.ns-rows .ns-acts{grid-column:1;grid-row:auto;justify-content:flex-start;margin-top:6px}}

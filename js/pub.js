@@ -275,6 +275,7 @@ function viewPub(){
     (iss.note ? '<p class="hint" style="margin:8px 0 0">' + esc(iss.note) + '</p>' : '') +
     // Facebook posts already here that aren't full articles: one tap sets them all aside
     (S.pubJob && S.pubJob.issue === iss.id ? pubJobHtml() : '') +
+    (function(){ if (S.pubJob || stage === 'final' || !(mgr || board)) return ''; return pubTwinHtml(items); })() +
     (function(){ if (S.pubJob || stage === 'final' || !(mgr || board) || (stage === 'vote' && board)) return ''; return pubTidyHtml(items); })() +
     (stage === 'vote' && board ? '<div class="pb-mine" id="pbMine"><b>' + myCount + ' of ' + items.length + '</b> scored by you' + (myCount < items.length ? '. Tap a number: 1 leave it out, 5 must run.' : '. All done, thank you!') + '<span class="pb-bar"><i style="width:' + (items.length ? Math.round(myCount / items.length * 100) : 0) + '%"></i></span>' + (S.pubJob ? '' : pubTidyHtml(items, true)) + '</div>' : '') +
     // the lineup is done: offer to clear it out so the next uploads have room
@@ -479,6 +480,11 @@ document.addEventListener('click', function(ev){
     return;
   }
   if (a === 'pubPrint'){ closeModal(); setTimeout(function(){ window.print(); }, 60); return; }
+  if (a === 'pubTwins'){
+    var pairs = pubTwins(pubItemsOf(pubCur().id));
+    pubJob('Combining', pairs, function(pr){ return call('pubCompile', { id: pr[0].id, with: pubKidsOf(pr[0].id).map(function(k){ return k.id; }).concat([pr[1].id]) }); }, function(k){ return k + (k === 1 ? ' story was' : ' stories were') + ' posted twice. Each is now one article; open its compiled posts to separate them again.'; });
+    return;
+  }
   if (a === 'pubTidy'){
     // set aside every Facebook post here that isn't a full article (they stay under "Skipped posts", with a way back)
     var bad = pubItemsOf(pubCur().id).filter(function(it){ return pubItemWhy(it) && !pubKidsOf(it.id).length; });
@@ -614,3 +620,16 @@ document.addEventListener('keydown', function(ev){
   if (ev.key !== 'Escape') return; var m = document.querySelector('.pb-menu[open]'); if (!m) return;
   m.open = false; var s = m.querySelector('summary'); if (s) s.focus();
 });
+
+/* stories posted twice (a post and its reel): [first, second] pairs among the articles shown */
+function pubTwins(items){
+  var out = [];
+  items.slice().sort(function(a, b){ return (a.postedOn || '') < (b.postedOn || '') ? -1 : 1; }).forEach(function(it){
+    var first = pubTwinOf(items, it); if (first && first.id !== it.id && (first.postedOn || '') <= (it.postedOn || '') && !out.some(function(p){ return p[1] === first || p[1] === it; })) out.push([first, it]);
+  });
+  return out;
+}
+function pubTwinHtml(items){
+  var pr = pubTwins(items); if (!pr.length) return '';
+  return '<div class="pb-tidy"><span>' + ic('layers') + '<b>' + pr.length + (pr.length === 1 ? ' story was' : ' stories were') + ' posted twice</b> (' + esc(pr.slice(0, 2).map(function(p){ return pubHead(p[0]).head.slice(0, 42) + (pubHead(p[0]).head.length > 42 ? '…' : ''); }).join('; ') + (pr.length > 2 ? '; …' : '')) + ')</span><button type="button" class="btn btn-sm btn-primary" data-act="pubTwins" data-tip="Each second post goes under the first as a compiled post. Nothing is deleted.">' + ic('layers') + 'Combine ' + (pr.length === 1 ? 'it' : 'them') + '</button></div>';
+}

@@ -1,9 +1,10 @@
 {
-  "ver": "v115",
+  "ver": "v116",
   "notes": [
-    "Publication: issue details sit in one line, so the articles start higher up",
-    "Lock final lineup becomes the main button once the whole board has scored; before that it asks first",
-    "Each article's edit, compile and skip are in one labeled menu",
-    "Event cards: Remove sits apart from Edit"
+    "Mark who did not report for work on a travel order, dispatch order or the event card in the calendar; those days earn no offset",
+    "Staff can report a no-show too; an admin confirms it in the Payroll check before it counts",
+    "Payroll check on Travel orders lists the orders to hold back for each pay period",
+    "Events added by division leaders are confirmed right away",
+    "Publication: a story posted twice (post and reel) joins the first post; Combine them for ones already in"
   ]
 }
