@@ -262,24 +262,23 @@ function viewPub(){
   // where the issue is
   var stepper = '<ol class="pb-steps">' + PUB_STAGES.map(function(x, i){ return '<li class="' + (i < si ? 'done' : i === si ? 'cur' : '') + '"><span class="pb-dot">' + (i < si ? ic('tick') : i + 1) + '</span>' + x[1] + '</li>'; }).join('') + '</ol>';
   var ctrl = !mgr ? '' : stage === 'collect' ? '<button class="btn btn-primary" data-act="pubStage" data-s="vote"' + (items.length ? '' : ' disabled') + '>' + ic('star') + 'Open voting</button>'
-    : stage === 'vote' ? '<button class="btn btn-ghost" data-act="pubStage" data-s="collect">' + ic('left') + 'Back to collecting</button>' + (items.some(function(x){ return x.pick !== 'in'; }) && !S.pubJob ? '<button class="btn btn-ghost" data-act="pubInAll" data-tip="Put every article in the lineup; take some out after">' + ic('tick') + 'In all</button>' : '') + '<button class="btn btn-primary" data-act="pubStage" data-s="final">' + ic('tick') + 'Lock final lineup</button>'
+    : stage === 'vote' ? '<button class="btn btn-ghost" data-act="pubStage" data-s="collect">' + ic('left') + 'Back to collecting</button>' + (items.some(function(x){ return x.pick !== 'in'; }) && !S.pubJob ? '<button class="btn btn-ghost" data-act="pubInAll" data-tip="Put every article in the lineup; take some out after">' + ic('tick') + 'In all</button>' : '') + (function(){ var ready = !brd.length || scoredAll === brd.length;
+        return '<button class="btn ' + (ready ? 'btn-primary' : 'btn-ghost') + '" data-act="pubStage" data-s="final"' + (ready ? '' : ' data-wait="' + scoredAll + ' of ' + brd.length + '" data-tip="' + scoredAll + ' of ' + brd.length + ' board members have finished scoring"') + '>' + ic('tick') + 'Lock final lineup</button>'; })()
     : '<button class="btn btn-ghost" data-act="pubStage" data-s="vote">' + ic('edit') + 'Reopen</button><button class="btn btn-primary" data-act="print">' + ic('print') + 'Print lineup</button>';
   var addBtn = (mgr || board) && stage !== 'final' ? '<button class="btn btn-sm btn-primary" data-act="pubAdd">' + ic('plus') + 'Add article</button>' : '';
-  var info = '<div class="pb-head">' + stepper + '<div class="row-btns">' + ctrl + (mgr || isAdmin() ? '<button class="btn btn-ghost" data-act="pubEdit" data-id="' + esc(iss.id) + '">' + ic('edit') + 'Issue details</button>' : '') + '</div></div>' +
+  var info = '<div class="pb-head">' + stepper + '<div class="row-btns">' + ctrl + '</div></div>' +
     '<div class="pb-meta"><span>' + ic('cal') + esc(fRange(iss.from, iss.to, { month: 'short', day: 'numeric', year: 'numeric' })) + '</span>' + (iss.due && stage === 'vote' ? '<span>' + ic('clock') + 'Scoring closes ' + esc(fDate(iss.due, { weekday: 'short', month: 'short', day: 'numeric' })) + '</span>' : '') +
       '<span>' + ic('list') + items.length + (items.length === 1 ? ' article' : ' articles') + '</span>' +
+      (iss.auto ? '<span data-tip="' + esc(stage === 'collect' ? 'Posts from this month collect here, and voting opens by itself when the month ends.' : stage === 'vote' && iss.autoVoted ? 'The month has ended, so voting opened by itself. The Bantayog leader locks the final lineup.' : 'Made by itself for the month.') + '">' + ic('month') + 'Monthly issue</span>' : '') +
       (items.length ? (function(){ var any = items.some(function(x){ return (S.pubOpen || {})[x.id]; }); return '<button type="button" class="pb-all no-print" data-act="pubOpenAll">' + ic(any ? 'up' : 'down') + (any ? 'Headlines only' : 'Show all text') + '</button>'; })() : '') +
-      '<span class="pb-board" data-tip="' + esc(brd.length ? 'Editorial board\n' + brd.map(function(u){ return u.name; }).join('\n') : 'No editorial board yet') + '">' + ic('users') + '<span class="tk-faces">' + faces(brd.map(function(u){ return u.username; }), 22, 6) + '</span>' + (stage === 'vote' && brd.length ? scoredAll + ' of ' + brd.length + ' done scoring' : brd.length + ' on the board') + '</span>' + pubFbHtml(iss) + '</div>' +
-    (iss.auto ? '<p class="hint" style="margin:8px 0 0">' + ic('cal') + (stage === 'collect' ? 'Monthly issue: posts from this month collect here, and voting opens by itself when the month ends.' : stage === 'vote' && iss.autoVoted ? 'The month has ended, so voting opened by itself. The Bantayog leader locks the final lineup.' : 'Monthly issue.') + '</p>' : '') +
+      '<span class="pb-board" data-tip="' + esc(brd.length ? 'Editorial board\n' + brd.map(function(u){ return u.name; }).join('\n') : 'No editorial board yet') + '">' + ic('users') + '<span class="tk-faces">' + faces(brd.map(function(u){ return u.username; }), 22, 6) + '</span>' + (stage === 'vote' && brd.length ? scoredAll + ' of ' + brd.length + ' done scoring' : brd.length + ' on the board') + '</span>' + pubFbHtml(iss) + (mgr || isAdmin() ? '<button type="button" class="pb-all no-print" data-act="pubEdit" data-id="' + esc(iss.id) + '">' + ic('edit') + 'Issue details</button>' : '') + '</div>' +
     (iss.note ? '<p class="hint" style="margin:8px 0 0">' + esc(iss.note) + '</p>' : '') +
     // Facebook posts already here that aren't full articles: one tap sets them all aside
     (S.pubJob && S.pubJob.issue === iss.id ? pubJobHtml() : '') +
-    (function(){ if (S.pubJob || stage === 'final' || !(mgr || board)) return ''; var bad = items.filter(function(it){ return pubItemWhy(it) && !pubKidsOf(it.id).length; }); if (!bad.length) return '';
-      var kinds = {}; bad.forEach(function(it){ kinds[pubItemWhy(it)] = 1; });
-      return '<div class="pb-tidy"><span>' + ic('flag') + '<b>' + bad.length + (bad.length === 1 ? ' post isn’t a full article' : ' posts aren’t full articles') + '</b> (' + esc(Object.keys(kinds).map(function(k){ return PUB_WHY[k]; }).join(', ')) + ')</span><button type="button" class="btn btn-sm btn-primary" data-act="pubTidy">' + ic('x') + 'Skip ' + (bad.length === 1 ? 'it' : 'them') + '</button></div>'; })() +
+    (function(){ if (S.pubJob || stage === 'final' || !(mgr || board) || (stage === 'vote' && board)) return ''; return pubTidyHtml(items); })() +
+    (stage === 'vote' && board ? '<div class="pb-mine" id="pbMine"><b>' + myCount + ' of ' + items.length + '</b> scored by you' + (myCount < items.length ? '. Tap a number: 1 leave it out, 5 must run.' : '. All done, thank you!') + '<span class="pb-bar"><i style="width:' + (items.length ? Math.round(myCount / items.length * 100) : 0) + '%"></i></span>' + (S.pubJob ? '' : pubTidyHtml(items, true)) + '</div>' : '') +
     // the lineup is done: offer to clear it out so the next uploads have room
     (stage === 'final' && (mgr || isAdmin()) ? '<div class="pb-done no-print"><span>' + ic('tick') + '<b>This issue is done.</b> Once the lineup is printed or laid out, delete the issue and its ' + (items.length + pubSkippedOf(iss.id).length) + ' posts to make room for new uploads.</span><button type="button" class="btn btn-sm btn-danger" data-act="pubDelIssue" data-id="' + esc(iss.id) + '">' + ic('trash') + 'Delete issue</button></div>' : '') +
-    (stage === 'vote' && board ? '<div class="pb-mine" id="pbMine"><b>' + myCount + ' of ' + items.length + '</b> scored by you' + (myCount < items.length ? '. Tap a number: 1 leave it out, 5 must run.' : '. All done, thank you!') + '<span class="pb-bar"><i style="width:' + (items.length ? Math.round(myCount / items.length * 100) : 0) + '%"></i></span></div>' : '') +
     (!board && !mgr ? '<p class="hint">Only editorial board members score articles.</p>' : '');
   var card = function(r, n){
     var it = r.it, hd = pubHead(it), open = !!(S.pubOpen || {})[it.id], showAvg = mgr || r.mine || stage === 'final', who = userOf(it.addedBy);
@@ -295,7 +294,10 @@ function viewPub(){
         (stage === 'vote' && board ? starRow(it.id, r.mine, true) : '') +
         (stage !== 'collect' ? (showAvg ? '<span class="pb-avg" data-tip="' + esc(r.v.length ? r.v.map(function(v){ return userName(v.username) + ': ' + v.score; }).join('\n') : 'No scores yet') + '"><b>' + (r.avg == null ? '–' : r.avg.toFixed(1)) + '</b>' + ic('star') + '<small>' + r.v.length + (r.v.length === 1 ? ' score' : ' scores') + '</small></span>' : '<span class="pb-avg hidden-avg"><small>Score it to see the average</small></span>') : '') +
         (mgr && stage === 'vote' ? '<span class="pb-pick" role="group" aria-label="In the lineup?"><button type="button" class="chip" data-act="pubPick" data-id="' + esc(it.id) + '" data-p="' + (it.pick === 'in' ? '' : 'in') + '" aria-pressed="' + (it.pick === 'in') + '">' + ic('tick') + 'In</button><button type="button" class="chip" data-act="pubPick" data-id="' + esc(it.id) + '" data-p="' + (it.pick === 'out' ? '' : 'out') + '" aria-pressed="' + (it.pick === 'out') + '">' + ic('x') + 'Out</button></span>' : '') +
-        (mayEdit || mayDel || mayComp ? '<span class="pb-tools no-print">' + (mayComp ? '<button type="button" class="icon-btn" data-act="pubComp" data-id="' + esc(it.id) + '" aria-label="Compile related posts into this article" data-tip="Compile related posts">' + ic('layers') + '</button>' : '') + (mayEdit ? '<button type="button" class="icon-btn" data-act="pubAdd" data-id="' + esc(it.id) + '" aria-label="Edit article">' + ic('edit') + '</button>' : '') + (mayDel ? (it.fbId ? '<button type="button" class="icon-btn" data-act="pubDel" data-id="' + esc(it.id) + '" aria-label="Skip this post (not news)" data-tip="Skip (not news)">' + ic('x') + '</button>' : '<button type="button" class="icon-btn" data-act="pubDel" data-id="' + esc(it.id) + '" aria-label="Remove article">' + ic('trash') + '</button>') : '') + '</span>' : '') +
+        (mayEdit || mayDel || mayComp ? '<details class="pb-tools pb-menu no-print"><summary class="icon-btn" aria-label="More for this article" data-tip="More">' + ic('more') + '</summary><div class="pb-menu-l">' +
+          (mayComp ? '<button type="button" class="pb-mi" data-act="pubComp" data-id="' + esc(it.id) + '">' + ic('layers') + 'Compile related posts</button>' : '') +
+          (mayEdit ? '<button type="button" class="pb-mi" data-act="pubAdd" data-id="' + esc(it.id) + '">' + ic('edit') + 'Edit article</button>' : '') +
+          (mayDel ? (it.fbId ? '<button type="button" class="pb-mi danger" data-act="pubDel" data-id="' + esc(it.id) + '">' + ic('x') + 'Skip, not news</button>' : '<button type="button" class="pb-mi danger" data-act="pubDel" data-id="' + esc(it.id) + '">' + ic('trash') + 'Remove article</button>') : '') + '</div></details>' : '') +
       '</div></li>';
   };
   var list;
@@ -433,6 +435,10 @@ document.addEventListener('click', function(ev){
     return;
   }
   if (a === 'pubAdd'){ var it = t.dataset.id && (S.pubItems || []).filter(function(x){ return x.id === t.dataset.id; })[0]; return pubItemModal(it || null); }
+  if (a === 'pubStage' && t.dataset.s === 'final' && t.dataset.wait && !t.dataset.sure){
+    modal('Lock the lineup now?', '<p style="margin:0">Only <b>' + esc(t.dataset.wait) + '</b> board members have finished scoring. Articles they have not scored keep the averages they have now.</p>',
+      '<button type="button" class="btn btn-ghost" data-act="close">Keep voting</button><button type="button" class="btn btn-primary" data-act="pubStage" data-s="final" data-sure="1">' + ic('tick') + 'Lock anyway</button>');
+    return; }
   if (a === 'pubStage'){ var s = t.dataset.s, iss = pubCur();
     busy(t, act('pubStage', { id: iss.id, stage: s }, s === 'vote' ? (iss.stage === 'final' ? 'Reopened for scoring' : 'Voting is open. The board can score now.') : s === 'final' ? 'Final lineup locked' : 'Back to collecting articles').then(function(){
       if (s !== 'final') return;
@@ -591,3 +597,20 @@ document.addEventListener('submit', function(ev){
   var ld = f.querySelector('input[name="lead"]:checked'); if (!ld){ var e = document.getElementById('merr'); if (e) e.textContent = 'Pick the article it is part of.'; return; }
   pubCompSave(ld.value, pubKidsOf(ld.value).map(function(k){ return k.id; }).concat([M.id]), btn, 'Compiled into the article');
 }, true);
+
+/* Facebook posts already here that aren't full articles: one tap sets them all aside.
+   Inside the scoring card it is one quiet line; elsewhere it is its own note. */
+function pubTidyHtml(items, inCard){
+  var bad = items.filter(function(it){ return pubItemWhy(it) && !pubKidsOf(it.id).length; }); if (!bad.length) return '';
+  var kinds = {}; bad.forEach(function(it){ kinds[pubItemWhy(it)] = 1; });
+  return '<div class="pb-tidy' + (inCard ? ' in-card' : '') + '"><span>' + ic('flag') + '<b>' + bad.length + (bad.length === 1 ? ' post isn’t a full article' : ' posts aren’t full articles') + '</b> (' + esc(Object.keys(kinds).map(function(k){ return PUB_WHY[k]; }).join(', ')) + ')</span><button type="button" class="btn btn-sm ' + (inCard ? 'btn-ghost' : 'btn-primary') + '" data-act="pubTidy">' + ic('x') + 'Skip ' + (bad.length === 1 ? 'it' : 'them') + '</button></div>';
+}
+/* the "more" menu on an article: one open at a time; it closes on a choice, outside tap or Escape */
+document.addEventListener('click', function(ev){
+  var inMenu = ev.target.closest && ev.target.closest('.pb-menu');
+  document.querySelectorAll('.pb-menu[open]').forEach(function(m){ if (m !== inMenu || ev.target.closest('.pb-mi')) m.open = false; });
+}, true);
+document.addEventListener('keydown', function(ev){
+  if (ev.key !== 'Escape') return; var m = document.querySelector('.pb-menu[open]'); if (!m) return;
+  m.open = false; var s = m.querySelector('summary'); if (s) s.focus();
+});

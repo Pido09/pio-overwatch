@@ -1816,3 +1816,21 @@ html .side .nav-grp.closing>summary.has-cur{background:linear-gradient(135deg,#1
 .pb-cp small{color:var(--ink-2)}
 .pb-rel{color:var(--brand);font-weight:700}
 @media print{.pb-comp{border-color:#999;background:none}}
+
+/* event cards: the red Remove stands apart from the everyday actions */
+.dcard .btn-rm{margin-left:auto}
+/* Publication: one "more" menu per article */
+.pb-menu{position:relative}
+.pb-menu>summary{list-style:none;cursor:pointer}
+.pb-menu>summary::-webkit-details-marker{display:none}
+.pb-menu[open]>summary{background:var(--brand-soft);color:var(--brand)}
+.pb-menu-l{position:absolute;right:0;top:calc(100% + 6px);z-index:30;min-width:230px;display:grid;gap:2px;padding:6px;background:var(--surface);border:1px solid var(--line);border-radius:14px;box-shadow:0 18px 40px -14px rgba(0,0,0,.45);transform-origin:top right;animation:pbMenuIn .16s cubic-bezier(.22,1,.36,1)}
+.pb-mi{display:flex;align-items:center;gap:10px;min-height:44px;padding:8px 12px;border:0;border-radius:10px;background:none;color:var(--ink);font:inherit;font-size:14px;font-weight:600;text-align:left;cursor:pointer;touch-action:manipulation}
+.pb-mi svg{width:17px;height:17px;color:var(--ink-2);flex:none}
+.pb-mi:hover,.pb-mi:focus-visible{background:var(--brand-soft)}
+.pb-mi.danger,.pb-mi.danger svg{color:var(--red)}
+.pb-mi.danger:hover,.pb-mi.danger:focus-visible{background:var(--red-soft)}
+@keyframes pbMenuIn{from{opacity:0;transform:translateY(-4px) scale(.97)}}
+@media (prefers-reduced-motion:reduce){.pb-menu-l{animation:none}}
+/* the "not full articles" note inside the scoring card */
+.pb-tidy.in-card{margin-top:10px;padding:8px 0 0;background:none;border-top:1px solid color-mix(in srgb,var(--ink) 12%,transparent);border-radius:0}

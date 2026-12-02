@@ -1,12 +1,9 @@
 {
-  "ver": "v114",
+  "ver": "v115",
   "notes": [
-    "Editing a staff offset now lists that person's travel orders, so it can be attached",
-    "Travel order names match even with extra spaces, periods or accents",
-    "An offset can only use a travel order the person is on, never a day-off one",
-    "Events that run over a weekend can be a dispatch order for their weekdays",
-    "Calendar day details: the left and right arrow keys (or the arrows by the date) go to the previous or next day",
-    "Publication: For compilation joins related posts into one article, scored and picked together",
-    "Short posts that look related to another post are kept under For compilation instead of left out"
+    "Publication: issue details sit in one line, so the articles start higher up",
+    "Lock final lineup becomes the main button once the whole board has scored; before that it asks first",
+    "Each article's edit, compile and skip are in one labeled menu",
+    "Event cards: Remove sits apart from Edit"
   ]
 }
