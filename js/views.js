@@ -545,7 +545,9 @@ function earnFields(e, adm){
   var cat = e.category || 'Holiday', cats = [['Holiday','flag','Regular, special or local holiday'],['Weekend','sun','Saturday or Sunday'],['After 5 PM','moon','Events past office hours'],['Travel order','route','Beyond your ' + S.settings.workdays + ' workdays, not in payroll']];
   return (adm ? '<div class="field"><label for="fu">Employee</label><select class="input" id="fu" name="username">' +
       S.users.filter(function(u){ return u.active; }).map(function(u){ return '<option value="' + esc(u.username) + '"' + ((e.username || S.me.username) === u.username ? ' selected' : '') + '>' + esc(u.name) + (u.username === S.me.username ? ' (you)' : '') + '</option>'; }).join('') + '</select>' +
-      '<span class="hint">Offsets you add for staff are confirmed right away.' + (otherAdmins() ? ' Your own go to another admin.' : '') + '</span></div>' : '') +
+      '<span class="hint">Offsets you add for staff are confirmed right away.' + (otherAdmins() ? ' Your own go to another admin.' : '') + '</span></div>'
+      // editing someone else's entry: the travel order list must be theirs, not the admin's
+      : e.username ? '<input type="hidden" id="fwho" value="' + esc(e.username) + '">' : '') +
     '<div class="field"><label for="fe">Event name</label><input class="input" id="fe" name="event" maxlength="120" value="' + esc(e.event) + '" placeholder="e.g. Bantayog Festival opening program" required></div>' +
     '<div class="field"><label for="fv">Venue</label><input class="input" id="fv" name="venue" maxlength="120" value="' + esc(e.venue) + '" placeholder="e.g. Provincial Capitol Grounds, Daet" required></div>' +
     '<div class="field"><label for="fd">Date worked</label><input class="input" id="fd" name="date" type="date" max="' + today() + '" value="' + (e.date || today()) + '" required><span class="hint">Forgot to log? Pick the past date. It counts once confirmed.</span></div>' +
@@ -573,7 +575,7 @@ function checkEarnForm(root, auto){
   if (h) msg = '<div class="info-note">' + ic('flag') + '<span>' + fDate(d.value, { month:'long', day:'numeric' }) + ' is ' + esc(h.name) + ' (' + esc(h.kind) + ').</span></div>';
   if (cat === 'Weekend' && d.value && !wk) msg = '<div class="warn-note">' + ic('sun') + '<span>' + fDate(d.value, { weekday:'long' }) + ' is a weekday. Is this the right date?</span></div>';
   if (cat === 'Holiday' && d.value && !h) msg = '<div class="warn-note">' + ic('flag') + '<span>This date is not in the holiday list. If it is a local holiday, ask an admin to add it in Settings.</span></div>';
-  var who = (root.querySelector('#fu') || {}).value || S.me.username, tros = d.value ? activeTOs().filter(function(t){ return t.usernames.indexOf(who) >= 0 && t.dateFrom <= d.value && t.dateTo >= d.value; }) : [];
+  var who = (root.querySelector('#fu') || root.querySelector('#fwho') || {}).value || S.me.username, tros = d.value ? activeTOs().filter(function(t){ return t.toType !== 'dayoff' && (t.usernames || []).indexOf(who) >= 0 && t.dateFrom <= d.value && t.dateTo >= d.value; }) : [];
   if (auto && tros.length && cat !== 'Travel order'){ root.querySelector('#c3').checked = true; cat = 'Travel order'; }
   var isTO = cat === 'Travel order', sel = root.querySelector('#fto');
   if (sel){ var cur = sel.value || sel.dataset.cur; sel.innerHTML = tros.map(function(t){ return '<option value="' + t.id + '"' + (t.id === cur ? ' selected' : '') + '>' + esc(t.event) + ' · ' + esc(fRange(t.dateFrom, t.dateTo, { month:'short', day:'numeric' })) + (t.toNo ? ' · TO No. ' + esc(t.toNo) : '') + '</option>'; }).join('');
@@ -860,7 +862,7 @@ function needsTO(e){
 function entryTO(e){
   var byId = S.travelOrders.filter(function(t){ return t.status !== 'Cancelled' && (t.id === e.autoToId || t.id === e.toId); })[0]; if (byId) return byId;
   var u = userOf(e.username), nm = u ? u.name.toUpperCase() : '';
-  return S.travelOrders.filter(function(t){ return t.status !== 'Cancelled' && (e.type === 'USE' ? t.toType === 'dayoff' : t.toType !== 'dayoff') && t.dateFrom <= e.date && t.dateTo >= e.date && ((t.usernames || []).indexOf(e.username) >= 0 || (t.names || []).indexOf(nm) >= 0); })[0] || null;
+  return S.travelOrders.filter(function(t){ return t.status !== 'Cancelled' && (e.type === 'USE' ? t.toType === 'dayoff' : t.toType !== 'dayoff') && t.dateFrom <= e.date && t.dateTo >= e.date && ((t.usernames || []).indexOf(e.username) >= 0 || (t.names || []).some(function(x){ return sameName(x, nm); })); })[0] || null;
 }
 function toState(e){ if (!needsTO(e)) return ''; var t = entryTO(e); return !t ? 'none' : t.status === 'Prepared' ? 'ok' : 'prep'; }
 function toPill(e){ var s = toState(e); return s === 'none' ? '<span class="pill e-need">Needs travel order</span>' : s === 'prep' ? '<span class="pill Pending">TO not prepared</span>' : ''; }
@@ -871,7 +873,7 @@ function dayOffOn(u, d){ return S.entries.filter(function(e){ if (e.username !==
 /* people on a regular (dispatch) travel order who have a day off on its dates: they are not really dispatched */
 function toDayOffClash(t){
   if (!t || t.toType === 'dayoff' || t.status === 'Cancelled') return [];
-  return (t.names || []).map(function(n, i){ var u = (t.usernames || [])[i] || ((S.users.filter(function(x){ return x.name.toUpperCase() === n; })[0]) || {}).username; if (!u) return null;
+  return (t.names || []).map(function(n, i){ var u = (t.usernames || [])[i] || ((S.users.filter(function(x){ return sameName(x.name, n); })[0]) || {}).username; if (!u) return null;
     for (var d = t.dateFrom; d <= (t.dateTo || t.dateFrom); d = addDays(d, 1)){ if (dayOffOn(u, d)) return { name: n, u: u, date: d }; } return null; }).filter(Boolean);
 }
 /* After a weekday day off is recorded or approved: pick the event its travel order goes with (an event that day,

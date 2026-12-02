@@ -91,7 +91,15 @@ function pubImportFile(file, prog){
     var all = fbExportRows(txt);
     if (!all.length) throw new Error('This file doesn’t look like a Facebook export (no post text or link). In Meta Business Suite use Insights, then Content, then Export data, as CSV.');
     var res = { added: 0, already: 0, locked: 0, nodate: 0, months: {}, left: {}, leftN: 0 };
-    var posts = all.filter(function(p){ var why = fbArticleWhy(p.text); if (why){ res.left[why] = (res.left[why] || 0) + 1; res.leftN++; } return !why; });
+    var shorts = [], held = {}; res.held = 0;
+    var posts = all.filter(function(p){ var why = fbArticleWhy(p.text); if (why === 'short') shorts.push(p); else if (why){ res.left[why] = (res.left[why] || 0) + 1; res.leftN++; } return !why; });
+    // short posts that tell part of a story another post tells are kept "for compilation"; the rest stay out
+    var wOf = function(p){ if (!p._w){ var sp = fbSplit(p.text); p._w = pubWordsOf(sp.head, sp.rest); } return p._w; };
+    var pool = posts.concat(shorts);
+    shorts.forEach(function(p){
+      if (pool.some(function(q){ return q !== p && pubNear(p.day, q.day) && pubRelScore(wOf(p), wOf(q)) >= PUB_REL; })){ held[p.id] = 1; res.held++; posts.push(p); }
+      else { res.left.short = (res.left.short || 0) + 1; res.leftN++; }
+    });
     var total = posts.length, done = 0; prog(0, total, '');
     var byMonth = {}; posts.forEach(function(p){ if (!p.day){ res.nodate++; return; } (byMonth[p.day.slice(0, 7)] = byMonth[p.day.slice(0, 7)] || []).push(p); });
     return Object.keys(byMonth).sort().reduce(function(chain, ym){ return chain.then(function(){
@@ -101,7 +109,7 @@ function pubImportFile(file, prog){
         res.months[iss.title] = 0;
         return byMonth[ym].sort(function(a, b){ return a.day < b.day ? -1 : 1; }).reduce(function(c2, p){ return c2.then(function(){
           var sp = fbSplit(p.text), title = sp.head || 'Facebook post';
-          return call('savePubItem', { issueId: iss.id, title: title, link: p.link, postedOn: p.day, summary: sp.rest.slice(0, 1200), fbId: p.id })
+          return call('savePubItem', { issueId: iss.id, title: title, link: p.link, postedOn: p.day, summary: sp.rest.slice(0, 1200), fbId: p.id, hold: held[p.id] ? 'comp' : '' })
             .then(function(){ res.added++; res.months[iss.title]++; }, function(e){ if (/already/i.test(e.message)) res.already++; else res.locked++; })
             .then(function(){ done++; prog(done, total, title); });
         }); }, Promise.resolve());
@@ -115,8 +123,30 @@ function onBoard(u){ var x = userOf(u || S.me.username) || (u ? null : S.me); re
 function pubCanSee(){ return !!S.me && (pubMgr() || onBoard()); }
 function pubAvg(votes){ if (!votes || !votes.length) return null; return Math.round(votes.reduce(function(s, v){ return s + v.score; }, 0) / votes.length * 100) / 100; }
 function pubIssues(){ return (S.pubs || []).filter(function(x){ return !x._del; }).sort(function(a, b){ return a.from < b.from ? 1 : -1; }); }
-function pubItemsOf(id){ return (S.pubItems || []).filter(function(x){ return !x._del && !x.skip && x.issueId === id; }); }
-function pubSkippedOf(id){ return (S.pubItems || []).filter(function(x){ return !x._del && x.skip && x.issueId === id; }); }
+/* the articles of an issue; posts compiled into another article are part of it, not rows of their own */
+function pubItemsOf(id){ var all = (S.pubItems || []).filter(function(x){ return !x._del && !x.skip && x.issueId === id; }), live = {}; all.forEach(function(x){ live[x.id] = 1; });
+  return all.filter(function(x){ return !(x.compileInto && live[x.compileInto]); }); }
+function pubKidsOf(lead){ return (S.pubItems || []).filter(function(x){ return !x._del && !x.skip && x.compileInto === lead; }).sort(function(a, b){ return (a.postedOn || '') < (b.postedOn || '') ? -1 : 1; }); }
+function pubSkippedOf(id){ return (S.pubItems || []).filter(function(x){ return !x._del && x.skip && x.hold !== 'comp' && x.issueId === id; }); }
+function pubHeldOf(id){ return (S.pubItems || []).filter(function(x){ return !x._del && x.skip && x.hold === 'comp' && x.issueId === id; }); }
+
+/* ---------- related posts: same story, told in more than one post ----------
+   Words of four letters or more, without the ones every PIO post has. Headline words count double. */
+var PUB_STOP = /^(THE|THAT|THIS|THESE|THOSE|WITH|FROM|INTO|ONTO|THEIR|THEY|THEM|WERE|BEEN|HAVE|WILL|WOULD|SHALL|ALSO|ABOUT|AFTER|BEFORE|DURING|OVER|UNDER|THROUGH|AMONG|EACH|MORE|MOST|SOME|SUCH|ONLY|OTHER|WHICH|WHERE|WHEN|WHILE|THAN|THEN|THERE|HERE|YEAR|DAYS|TODAY|PARA|SANG|ITONG|NANG|KUNG|HINDI|KANILANG|KANYANG|AYON|SILA|NITO|DITO|DOON|ISANG|NAMAN|LAMANG|LANG|PERO|DAHIL|KAYA|BILANG|MULA|HANGGANG|NGAYONG|ARAW|TAON|BUWAN|CAMARINES|NORTE|NORTENO|NORTENOS|PROVINCE|PROVINCIAL|GOVERNMENT|GOVERNOR|GOV|PAMAHALAANG|PAMAHALAAN|PANLALAWIGAN|LALAWIGAN|BAYAN|OFFICE|DAET|PROGRAM|PROGRAMA|ACTIVITY|AKTIBIDAD|INFORMATION|PUBLIC|BANTAYOG|PHOTO|PHOTOS|VIDEO)$/;
+function pubWordsOf(head, rest){
+  var f = function(t){ var o = {}; (nameKey(t).match(/[A-Z0-9]{4,}/g) || []).forEach(function(w){ if (!PUB_STOP.test(w) && !/^\d{4}$/.test(w)) o[w] = 1; }); return o; };
+  return { h: f(head), b: f(String(rest || '').slice(0, 600)) };
+}
+/* share of words the two headlines have in common, plus the same for the two texts (0 to 2) */
+function pubRelScore(a, b){
+  var j = function(x, y){ var i = 0, u = 0, k; for (k in x){ u++; if (y[k]) i++; } for (k in y) if (!x[k]) u++; return u ? i / u : 0; };
+  return j(a.h, b.h) + j(a.b, b.b);
+}
+function pubWordsIt(it){ var hd = pubHead(it); return pubWordsOf(hd.head, hd.rest); }
+function pubNear(d1, d2){ return !d1 || !d2 || Math.abs(dayDiff(d1, d2)) <= 10; }
+/* how related two articles look: 0 (not) to 2 (the same); 0.3 or more reads as "looks related" */
+function pubRel(a, b){ return pubNear(a.postedOn, b.postedOn) ? pubRelScore(pubWordsIt(a), pubWordsIt(b)) : 0; }
+var PUB_REL = 0.3;
 
 /* ---------- the Facebook Page: new posts in an issue's dates are added while it is collecting ---------- */
 function fbOn(){ return typeof pushCfg === 'function' && !!pushCfg() && typeof LIVE !== 'undefined' && LIVE; }
@@ -244,28 +274,28 @@ function viewPub(){
     (iss.note ? '<p class="hint" style="margin:8px 0 0">' + esc(iss.note) + '</p>' : '') +
     // Facebook posts already here that aren't full articles: one tap sets them all aside
     (S.pubJob && S.pubJob.issue === iss.id ? pubJobHtml() : '') +
-    (function(){ if (S.pubJob || stage === 'final' || !(mgr || board)) return ''; var bad = items.filter(function(it){ return pubItemWhy(it); }); if (!bad.length) return '';
+    (function(){ if (S.pubJob || stage === 'final' || !(mgr || board)) return ''; var bad = items.filter(function(it){ return pubItemWhy(it) && !pubKidsOf(it.id).length; }); if (!bad.length) return '';
       var kinds = {}; bad.forEach(function(it){ kinds[pubItemWhy(it)] = 1; });
-      return '<div class="pb-tidy"><span>' + ic('flag') + '<b>' + bad.length + (bad.length === 1 ? ' post isn’t' : ' posts aren’t') + ' full articles</b> (' + esc(Object.keys(kinds).map(function(k){ return PUB_WHY[k]; }).join(', ')) + ')</span><button type="button" class="btn btn-sm btn-primary" data-act="pubTidy">' + ic('x') + 'Skip ' + (bad.length === 1 ? 'it' : 'them') + '</button></div>'; })() +
+      return '<div class="pb-tidy"><span>' + ic('flag') + '<b>' + bad.length + (bad.length === 1 ? ' post isn’t a full article' : ' posts aren’t full articles') + '</b> (' + esc(Object.keys(kinds).map(function(k){ return PUB_WHY[k]; }).join(', ')) + ')</span><button type="button" class="btn btn-sm btn-primary" data-act="pubTidy">' + ic('x') + 'Skip ' + (bad.length === 1 ? 'it' : 'them') + '</button></div>'; })() +
     // the lineup is done: offer to clear it out so the next uploads have room
     (stage === 'final' && (mgr || isAdmin()) ? '<div class="pb-done no-print"><span>' + ic('tick') + '<b>This issue is done.</b> Once the lineup is printed or laid out, delete the issue and its ' + (items.length + pubSkippedOf(iss.id).length) + ' posts to make room for new uploads.</span><button type="button" class="btn btn-sm btn-danger" data-act="pubDelIssue" data-id="' + esc(iss.id) + '">' + ic('trash') + 'Delete issue</button></div>' : '') +
     (stage === 'vote' && board ? '<div class="pb-mine" id="pbMine"><b>' + myCount + ' of ' + items.length + '</b> scored by you' + (myCount < items.length ? '. Tap a number: 1 leave it out, 5 must run.' : '. All done, thank you!') + '<span class="pb-bar"><i style="width:' + (items.length ? Math.round(myCount / items.length * 100) : 0) + '%"></i></span></div>' : '') +
     (!board && !mgr ? '<p class="hint">Only editorial board members score articles.</p>' : '');
   var card = function(r, n){
     var it = r.it, hd = pubHead(it), open = !!(S.pubOpen || {})[it.id], showAvg = mgr || r.mine || stage === 'final', who = userOf(it.addedBy);
-    var mayEdit = stage !== 'final' && (mgr || it.addedBy === me), mayDel = stage !== 'final' && (it.fbId ? (mgr || board) : (mgr || (it.addedBy === me && stage === 'collect')));
+    var mayEdit = stage !== 'final' && (mgr || it.addedBy === me), mayDel = stage !== 'final' && (it.fbId ? (mgr || board) : (mgr || (it.addedBy === me && stage === 'collect'))), mayComp = stage !== 'final' && (mgr || board);
     return '<li data-id="' + esc(it.id) + '" class="pb-item' + (it.pick === 'in' ? ' is-in' : it.pick === 'out' ? ' is-out' : '') + '">' + (n ? '<span class="pb-n">' + n + '</span>' : '') +
       (it.image ? '<img class="pb-img" src="' + esc(it.image) + '" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">' : '') +
       // only the headline shows; tapping it opens the article underneath (and remembers, so scoring doesn't close it)
       '<div class="pb-body"><div class="pb-t">' + (hd.rest ? '<button type="button" class="pb-tog" data-act="pubOpen" data-id="' + esc(it.id) + '" aria-expanded="' + !!open + '" aria-controls="pbm-' + esc(it.id) + '"><span>' + esc(hd.head) + '</span>' + ic('down') + '</button>' : '<span>' + esc(hd.head) + '</span>') +
         '</div>' +
         '<div class="pb-m">' + (it.postedOn ? esc(fDate(it.postedOn, { month: 'short', day: 'numeric' })) + ' · ' : '') + 'added by ' + esc(who ? shortName(who) : it.addedBy) + (it.link ? '<span class="print-only"> · ' + esc(it.link) + '</span><a class="pb-go no-print" href="' + esc(it.link) + '" target="_blank" rel="noopener noreferrer">' + ic('news') + 'Go to post' + ic('right') + '</a>' : '') + '</div>' +
-        (hd.rest ? '<div class="pb-more" id="pbm-' + esc(it.id) + '"' + (open ? '' : ' hidden') + '><p class="pb-sum">' + esc(hd.rest) + '</p></div>' : '') + '</div>' +
+        (hd.rest ? '<div class="pb-more" id="pbm-' + esc(it.id) + '"' + (open ? '' : ' hidden') + '><p class="pb-sum">' + esc(hd.rest) + '</p></div>' : '') + pubCompHtml(it, mayComp) + '</div>' +
       '<div class="pb-side">' +
         (stage === 'vote' && board ? starRow(it.id, r.mine, true) : '') +
         (stage !== 'collect' ? (showAvg ? '<span class="pb-avg" data-tip="' + esc(r.v.length ? r.v.map(function(v){ return userName(v.username) + ': ' + v.score; }).join('\n') : 'No scores yet') + '"><b>' + (r.avg == null ? '–' : r.avg.toFixed(1)) + '</b>' + ic('star') + '<small>' + r.v.length + (r.v.length === 1 ? ' score' : ' scores') + '</small></span>' : '<span class="pb-avg hidden-avg"><small>Score it to see the average</small></span>') : '') +
         (mgr && stage === 'vote' ? '<span class="pb-pick" role="group" aria-label="In the lineup?"><button type="button" class="chip" data-act="pubPick" data-id="' + esc(it.id) + '" data-p="' + (it.pick === 'in' ? '' : 'in') + '" aria-pressed="' + (it.pick === 'in') + '">' + ic('tick') + 'In</button><button type="button" class="chip" data-act="pubPick" data-id="' + esc(it.id) + '" data-p="' + (it.pick === 'out' ? '' : 'out') + '" aria-pressed="' + (it.pick === 'out') + '">' + ic('x') + 'Out</button></span>' : '') +
-        (mayEdit || mayDel ? '<span class="pb-tools no-print">' + (mayEdit ? '<button type="button" class="icon-btn" data-act="pubAdd" data-id="' + esc(it.id) + '" aria-label="Edit article">' + ic('edit') + '</button>' : '') + (mayDel ? (it.fbId ? '<button type="button" class="icon-btn" data-act="pubDel" data-id="' + esc(it.id) + '" aria-label="Skip this post (not news)" data-tip="Skip (not news)">' + ic('x') + '</button>' : '<button type="button" class="icon-btn" data-act="pubDel" data-id="' + esc(it.id) + '" aria-label="Remove article">' + ic('trash') + '</button>') : '') + '</span>' : '') +
+        (mayEdit || mayDel || mayComp ? '<span class="pb-tools no-print">' + (mayComp ? '<button type="button" class="icon-btn" data-act="pubComp" data-id="' + esc(it.id) + '" aria-label="Compile related posts into this article" data-tip="Compile related posts">' + ic('layers') + '</button>' : '') + (mayEdit ? '<button type="button" class="icon-btn" data-act="pubAdd" data-id="' + esc(it.id) + '" aria-label="Edit article">' + ic('edit') + '</button>' : '') + (mayDel ? (it.fbId ? '<button type="button" class="icon-btn" data-act="pubDel" data-id="' + esc(it.id) + '" aria-label="Skip this post (not news)" data-tip="Skip (not news)">' + ic('x') + '</button>' : '<button type="button" class="icon-btn" data-act="pubDel" data-id="' + esc(it.id) + '" aria-label="Remove article">' + ic('trash') + '</button>') : '') + '</span>' : '') +
       '</div></li>';
   };
   var list;
@@ -277,6 +307,7 @@ function viewPub(){
       '<p class="hint" style="margin-top:12px">Locked by ' + esc(userName(iss.finalBy)) + ' on ' + esc(fDate(taskDay(iss.finalAt))) + '.</p>';
   } else list = sortBar + (rows.length ? '<ol class="pb-list">' + rows.map(function(r){ return card(r); }).join('') + '</ol>'
     : empty('edit', 'No articles yet', (mgr || board) ? 'Add the Facebook posts from ' + fRange(iss.from, iss.to, { month: 'short', day: 'numeric' }) + ' that could go into this issue.' : 'Board members add articles here.', addBtn ? '<button class="btn btn-primary" data-act="pubAdd">' + ic('plus') + 'Add article</button>' : '')) +
+    pubHeldHtml(iss.id, mgr || board, stage) +
     // posts set aside as "not news" (from the Facebook Page), with a way back
     (function(){ var sk = pubSkippedOf(iss.id); return sk.length && (mgr || board) ? '<details class="pb-out no-print" id="pbSkipped"' + (S.pubSkipOpen ? ' open' : '') + '><summary>Skipped posts · ' + sk.length + '</summary><ul class="pb-list">' + sk.map(function(it){
       return '<li class="pb-item is-out"><div class="pb-body"><div class="pb-t">' + esc(pubHead(it).head) + '</div><div class="pb-m">' + (it.postedOn ? esc(fDate(it.postedOn, { month: 'short', day: 'numeric' })) : '') + '</div></div><div class="pb-side"><button type="button" class="btn btn-sm btn-ghost" data-act="pubUnskip" data-id="' + esc(it.id) + '">' + ic('left') + 'Bring back</button></div></li>'; }).join('') + '</ul></details>' : ''; })();
@@ -383,6 +414,7 @@ document.addEventListener('click', function(ev){
         render();
         var months = Object.keys(r.months), lines = months.map(function(m){ return '<li><b>' + r.months[m] + '</b> added to <b>' + esc(m) + '</b></li>'; });
         if (r.already) lines.push('<li>' + r.already + (r.already === 1 ? ' article was' : ' articles were') + ' already there (or skipped earlier), left as they are</li>');
+        if (r.held) lines.push('<li>' + r.held + ' short ' + (r.held === 1 ? 'post looks' : 'posts look') + ' related to another article, so ' + (r.held === 1 ? 'it was' : 'they were') + ' kept under <b>For compilation</b></li>');
         if (r.leftN) lines.push('<li>' + r.leftN + ' left out as not full articles: ' + Object.keys(r.left).map(function(k){ return r.left[k] + ' ' + PUB_WHY[k]; }).join(', ') + '</li>');
         if (r.locked) lines.push('<li>' + r.locked + ' could not be added (that month’s lineup is locked)</li>');
         if (r.nodate) lines.push('<li>' + r.nodate + ' had no date, so they were left out</li>');
@@ -443,7 +475,7 @@ document.addEventListener('click', function(ev){
   if (a === 'pubPrint'){ closeModal(); setTimeout(function(){ window.print(); }, 60); return; }
   if (a === 'pubTidy'){
     // set aside every Facebook post here that isn't a full article (they stay under "Skipped posts", with a way back)
-    var bad = pubItemsOf(pubCur().id).filter(function(it){ return pubItemWhy(it); });
+    var bad = pubItemsOf(pubCur().id).filter(function(it){ return pubItemWhy(it) && !pubKidsOf(it.id).length; });
     pubJob('Skipping', bad, function(it){ return call('deletePubItem', { id: it.id }); }, function(k){ return k + (k === 1 ? ' post' : ' posts') + ' skipped. They are under Skipped posts if you need one back.'; });
     return;
   }
@@ -484,3 +516,78 @@ document.addEventListener('click', function(ev){
     busy(t, act(a === 'pubDel' ? 'deletePubItem' : 'deletePub', { id: t.dataset.id }, a === 'pubDel' ? 'Article removed' : 'Issue deleted').then(function(){ if (a === 'pubDelIssue'){ S.pubSel = null; closeModal(); } }), 'merr'); return;
   }
 });
+
+/* ---------- For compilation ----------
+   Related posts (one story told in several posts) are compiled into one article: it is scored and picked
+   once, and the lineup lists the posts that go with it. Short posts that look related are kept for this. */
+ICONS.layers = '<path d="M12 3 3 8l9 5 9-5-9-5z"/><path d="m3 13 9 5 9-5"/><path d="m3 17.5 9 5 9-5" opacity=".55"/>';
+function pubCompHtml(it, may){
+  var kids = pubKidsOf(it.id); if (!kids.length) return '';
+  return '<div class="pb-comp"><div class="pb-comp-h">' + ic('layers') + '<b>For compilation</b><span>· ' + (kids.length + 1) + ' posts, one article</span></div><ul>' + kids.map(function(k){
+    return '<li><span class="pb-comp-t">' + esc(pubHead(k).head) + '</span><span class="pb-comp-m">' + (k.postedOn ? esc(fDate(k.postedOn, { month: 'short', day: 'numeric' })) : '') +
+      (k.link ? '<span class="print-only"> · ' + esc(k.link) + '</span><a class="pb-go no-print" href="' + esc(k.link) + '" target="_blank" rel="noopener noreferrer">Go to post' + ic('right') + '</a>' : '') +
+      (may ? '<button type="button" class="btn btn-sm btn-ghost no-print" data-act="pubSep" data-id="' + esc(k.id) + '" data-lead="' + esc(it.id) + '">Separate</button>' : '') + '</span></li>'; }).join('') + '</ul></div>';
+}
+/* short posts kept because they look related to an article: one tap compiles them into it */
+function pubHeldHtml(issueId, may, stage){
+  var held = pubHeldOf(issueId); if (!held.length || !may || stage === 'final') return '';
+  var arts = pubItemsOf(issueId);
+  return '<details class="pb-out pb-held no-print" open><summary>' + ic('layers') + 'For compilation · ' + held.length + '</summary><p class="hint" style="margin:6px 0 8px">Short posts that tell part of a story in another article. Compile each into its article, or skip it.</p><ul class="pb-list">' + held.map(function(h){
+    var best = arts.map(function(a){ return { a: a, s: pubRel(h, a) }; }).filter(function(x){ return x.s >= PUB_REL / 2; }).sort(function(x, y){ return y.s - x.s; })[0];   // a softer bar: it was already kept for being related
+    return '<li class="pb-item"><div class="pb-body"><div class="pb-t">' + esc(pubHead(h).head) + '</div><div class="pb-m">' + (h.postedOn ? esc(fDate(h.postedOn, { month: 'short', day: 'numeric' })) + ' · ' : '') +
+      (best ? 'Looks related to <b>' + esc(pubHead(best.a).head) + '</b>' : 'Its related post is not an article yet') + (h.link ? '<a class="pb-go" href="' + esc(h.link) + '" target="_blank" rel="noopener noreferrer">Go to post' + ic('right') + '</a>' : '') + '</div></div>' +
+      '<div class="pb-side">' + (best ? '<button type="button" class="btn btn-sm btn-primary" data-act="pubCompInto" data-id="' + esc(h.id) + '" data-lead="' + esc(best.a.id) + '">' + ic('layers') + 'Compile into it</button>' : '') +
+      '<button type="button" class="btn btn-sm btn-ghost" data-act="pubCompPick" data-id="' + esc(h.id) + '">Choose article</button><button type="button" class="icon-btn" data-act="pubDel" data-id="' + esc(h.id) + '" aria-label="Skip this post (not news)" data-tip="Skip (not news)">' + ic('x') + '</button></div></li>'; }).join('') + '</ul></details>';
+}
+/* pick the posts to compile into an article; the likely ones come first */
+function pubCompModal(id){
+  var it = (S.pubItems || []).filter(function(x){ return x.id === id; })[0]; if (!it) return;
+  var kids = pubKidsOf(id).map(function(k){ return k.id; });
+  var pool = pubItemsOf(it.issueId).filter(function(x){ return x.id !== id; }).map(function(x){ return { x: x, tag: pubKidsOf(x.id).length ? 'Has ' + pubKidsOf(x.id).length + ' compiled' : '' }; })
+    .concat(pubKidsOf(id).map(function(x){ return { x: x, tag: '' }; }))
+    .concat(pubHeldOf(it.issueId).map(function(x){ return { x: x, tag: 'For compilation' }; }))
+    .concat(pubSkippedOf(it.issueId).map(function(x){ return { x: x, tag: 'Skipped' }; }));
+  pool.forEach(function(r){ r.s = pubRel(it, r.x); r.on = kids.indexOf(r.x.id) >= 0; });
+  pool.sort(function(a, b){ return (b.on - a.on) || (b.s - a.s) || ((a.x.postedOn || '') < (b.x.postedOn || '') ? -1 : 1); });
+  M = { id: id };
+  modal('Compile related posts', '<div class="sumbox"><b>' + esc(pubHead(it).head) + '</b><span>' + (it.postedOn ? esc(fDate(it.postedOn, { month: 'long', day: 'numeric' })) + ' · ' : '') + 'the article they go into</span></div>' +
+    '<p class="hint" style="margin:10px 0">Tick the posts that tell the same story. They are scored and picked with this article.</p>' +
+    (pool.length > 8 ? '<div class="field"><label class="sr" for="pcQ">Find a post</label><input class="input" id="pcQ" type="search" placeholder="Find a post by its headline" autocomplete="off"></div>' : '') +
+    (pool.length ? '<div class="pb-cpick">' + pool.map(function(r){
+      return '<label class="check pb-cp" data-q="' + esc(nameKey(pubHead(r.x).head)) + '"><input type="checkbox" name="with" value="' + esc(r.x.id) + '"' + (r.on ? ' checked' : '') + '><span><b>' + esc(pubHead(r.x).head) + '</b><small>' + (r.x.postedOn ? esc(fDate(r.x.postedOn, { month: 'short', day: 'numeric' })) : 'No date') +
+        (r.s >= PUB_REL ? ' · <span class="pb-rel">Looks related</span>' : r.s >= PUB_REL / 2 ? ' · Maybe related' : '') + (r.tag ? ' · ' + esc(r.tag) : '') + '</small></span></label>'; }).join('') + '</div><p class="hint" id="pcNone" hidden>No post matches.</p>'
+      : '<p class="hint">There are no other posts in this issue yet.</p>'),
+    '<button type="button" class="btn btn-ghost" data-act="close">Cancel</button><button class="btn btn-primary" type="submit">' + ic('layers') + 'Save</button>', 'pubComp');
+}
+function pubCompSave(lead, ids, btn, msg){
+  var go = act('pubCompile', { id: lead, with: ids }, msg);
+  return btn ? busy(btn, go.then(closeModal), 'merr') : go;
+}
+document.addEventListener('click', function(ev){
+  var t = ev.target.closest('[data-act]'); if (!t) return; var a = t.dataset.act;
+  if (a === 'pubComp') pubCompModal(t.dataset.id);
+  else if (a === 'pubCompInto'){ var lead = t.dataset.lead; busy(t, act('pubCompile', { id: lead, with: pubKidsOf(lead).map(function(k){ return k.id; }).concat([t.dataset.id]) }, 'Compiled into the article')); }
+  else if (a === 'pubCompPick'){   // a kept post: choose which article it goes into
+    var h = (S.pubItems || []).filter(function(x){ return x.id === t.dataset.id; })[0]; if (!h) return;
+    var arts = pubItemsOf(h.issueId).map(function(x){ return { x: x, s: pubRel(h, x) }; }).sort(function(p, q){ return q.s - p.s; });
+    M = { id: h.id };
+    modal('Which article is it part of?', '<div class="sumbox"><b>' + esc(pubHead(h).head) + '</b><span>' + (h.postedOn ? esc(fDate(h.postedOn, { month: 'long', day: 'numeric' })) : '') + '</span></div><div class="pb-cpick" style="margin-top:10px">' +
+      arts.map(function(r){ return '<label class="check pb-cp"><input type="radio" name="lead" value="' + esc(r.x.id) + '"><span><b>' + esc(pubHead(r.x).head) + '</b><small>' + (r.x.postedOn ? esc(fDate(r.x.postedOn, { month: 'short', day: 'numeric' })) : '') + (r.s >= PUB_REL ? ' · <span class="pb-rel">Looks related</span>' : r.s >= PUB_REL / 2 ? ' · Maybe related' : '') + '</small></span></label>'; }).join('') + '</div>',
+      '<button type="button" class="btn btn-ghost" data-act="close">Cancel</button><button class="btn btn-primary" type="submit">' + ic('layers') + 'Compile into it</button>', 'pubCompInto');
+  }
+  else if (a === 'pubSep'){ var ld = t.dataset.lead, sid = t.dataset.id; busy(t, act('pubCompile', { id: ld, with: pubKidsOf(ld).map(function(k){ return k.id; }).filter(function(x){ return x !== sid; }) }, 'Post separated')); }
+});
+document.addEventListener('input', function(ev){
+  if (ev.target.id !== 'pcQ') return; var q = nameKey(ev.target.value), n = 0;
+  document.querySelectorAll('#modal .pb-cp').forEach(function(l){ var hit = !q || l.dataset.q.indexOf(q) >= 0 || l.querySelector('input').checked; l.hidden = !hit; if (hit) n++; });
+  var none = document.getElementById('pcNone'); if (none) none.hidden = n > 0;
+});
+document.addEventListener('submit', function(ev){
+  var f = ev.target.closest && ev.target.closest('form[data-form="pubComp"],form[data-form="pubCompInto"]'); if (!f) return;
+  ev.preventDefault(); ev.stopImmediatePropagation();
+  var btn = f.querySelector('[type=submit]');
+  if (f.dataset.form === 'pubComp'){ var ids = [].map.call(f.querySelectorAll('input[name="with"]:checked'), function(x){ return x.value; });
+    return pubCompSave(M.id, ids, btn, ids.length ? 'Compiled: ' + (ids.length + 1) + ' posts, one article' : 'Nothing compiled into it'); }
+  var ld = f.querySelector('input[name="lead"]:checked'); if (!ld){ var e = document.getElementById('merr'); if (e) e.textContent = 'Pick the article it is part of.'; return; }
+  pubCompSave(ld.value, pubKidsOf(ld.value).map(function(k){ return k.id; }).concat([M.id]), btn, 'Compiled into the article');
+}, true);

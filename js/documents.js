@@ -188,7 +188,7 @@ function printTO(t, btn){
 /* ---------- calendar: events overview ---------- */
 function toPicks(who){
   var td = today(), from = addDays(td, -60);
-  var list = activeTOs().filter(function(t){ return t.usernames.indexOf(who) >= 0 && t.dateFrom <= td && t.dateTo >= from; }).sort(function(a, b){ return a.dateFrom < b.dateFrom ? 1 : -1; }).slice(0, 6);
+  var list = activeTOs().filter(function(t){ return t.toType !== 'dayoff' && (t.usernames || []).indexOf(who) >= 0 && t.dateFrom <= td && t.dateTo >= from; }).sort(function(a, b){ return a.dateFrom < b.dateFrom ? 1 : -1; }).slice(0, 6);
   return '<div class="field"><span class="label">Quick fill</span><div class="picks">' +
     list.map(function(t){ return '<button type="button" class="pick" data-act="pickTO" data-id="' + t.id + '">' + ic('route') + '<span><b>' + esc(t.event) + '</b><small>' + esc(t.destination || '') + ' · ' + esc(fRange(t.dateFrom, t.dateTo, { month:'short', day:'numeric' })) + '</small></span></button>'; }).join('') +
     '<button type="button" class="pick" data-act="pickCapitol">' + ic('monument') + '<span><b>Within the Capitol grounds</b><small>No travel order needed</small></span></button></div>' +
@@ -252,7 +252,7 @@ document.addEventListener('submit', function(ev){
   var fields = { status: d.status, transpo: d.transpo, food: d.food, lodging: d.lodging, other: d.other, total: total, chequeNo: d.chequeNo || '', note: d.note || '',
                  submittedOn: d.submittedOn || (d.status !== 'To prepare' ? td : ''), releasedOn: d.releasedOn || (d.status === 'Claimed' ? td : ''), _saving: true };
   if (M.id){ d.id = M.id; return bg('saveTEV', d, { arr: 'tevs', id: M.id, patch: fields }, 'TEV saved', 'The TEV for ' + ((S.tevs || []).filter(function(v){ return v.id === M.id; })[0] || {}).name); }
-  var u = S.users.filter(function(x){ return x.name.toUpperCase() === d.name; })[0], id = tmpId();
+  var u = S.users.filter(function(x){ return sameName(x.name, d.name); })[0], id = tmpId();
   return bg('saveTEV', d, { arr: 'tevs', item: Object.assign({ id: id, toId: d.toId, name: d.name, username: u ? u.username : '' }, fields) }, 'TEV added', 'The TEV for ' + d.name, id);
 }, true);
 
@@ -285,7 +285,7 @@ function tevRates(scope){
   var d = scope === 'outside' ? c.outside.daily : c.bicol.daily;
   return { lodge: r2(d * sp.lodging / 100), meal: r2(d * sp.meals / 100 / 3), inc: r2(d * sp.inc / 100), transMax: scope === 'outside' ? c.outside.transpo : c.bicol.transpo, daily: d };
 }
-function tevUser(v){ return S.users.filter(function(u){ return u.username === v.username || u.name.toUpperCase() === v.name; })[0] || null; }
+function tevUser(v){ return S.users.filter(function(u){ return u.username === v.username || sameName(u.name, v.name); })[0] || null; }
 /* COS cannot claim a TEV; JO cannot claim incidental. */
 function tevRule(v){ var u = tevUser(v), et = u ? u.empType : ''; return { et: et, none: et === 'COS', noInc: et === 'JO', pos: (u && u.position) || '' }; }
 function tripDates(t){ var a = []; for (var d = t.dateFrom; d <= (t.dateTo || t.dateFrom); d = addDays(d, 1)){ a.push(d); if (a.length > 60) break; } return a; }

@@ -73,6 +73,38 @@ function run(E, who, a, p){ const r = E.run(who, a, p); return r.ok ? 'ok' : (r.
   check('cancelling it puts the request back to waiting', after.length === 1 && after[0].status === 'Pending', after);
 })();
 
+// offsets on a travel order: names typed loosely still match, and the person must be on it
+(function(){
+  check('names match without case, extra spaces, periods or accents', G.sameName('Juan D. Dela  Cruz', 'JUAN D DELA CRUZ') && G.sameName('Ma. Peña', 'MA PENA') && !G.sameName('', '') && !G.sameName('Bob Cruz', 'Bob Cruzado'));
+  const wk = D(-3), E = engine({ tos: [{ id: 'T1', status: 'Prepared', toType: 'regular', names: ['BOB  CRUZ.'], usernames: [], dateFrom: wk, dateTo: wk, event: 'Coastal cleanup', destination: 'Mercedes', createdBy: 'adm' },
+                                      { id: 'T2', status: 'Prepared', toType: 'regular', names: ['LEAD TWO'], usernames: [], dateFrom: wk, dateTo: wk, event: 'Other trip', destination: 'Labo', createdBy: 'adm' },
+                                      { id: 'T3', status: 'Filed', toType: 'dayoff', names: ['BOB CRUZ'], usernames: [], dateFrom: wk, dateTo: wk, event: 'Day off (offset use)', destination: 'Day off', createdBy: 'adm' }] });
+  const f = { date: wk, category: 'Travel order', days: '1', event: 'Coastal cleanup', venue: 'Mercedes', notInPayroll: 'on' };
+  check('a travel order typed with extra spaces is linked to the person', (function(){ const r = E.run('bob', 'logEarn', Object.assign({ toId: 'T1' }, f)); return r.ok && r.fresh.travelOrders.filter(function(t){ return t.id === 'T1'; })[0].usernames.indexOf('bob') >= 0; })());
+  check('an offset cannot use a travel order the person is not on', run(E, 'adm', 'logEarn', Object.assign({ username: 'bob', toId: 'T2' }, f, { date: D(-4) })) !== 'ok');
+  check('a day-off travel order is not work, so no offset is earned on it', run(E, 'adm', 'logEarn', Object.assign({ username: 'bob', toId: 'T3' }, f, { category: 'Travel order', date: wk })) !== 'ok');
+  const mine = E.dump().entries.filter(function(e){ return e.username === 'bob' && e.toId === 'T1'; })[0];
+  check('an admin can attach the travel order when editing a staff offset', !!mine && E.run('adm', 'editEntry', Object.assign({ id: mine.id, toId: 'T1' }, f, { days: '0.5' })).ok && E.dump().entries.filter(function(e){ return e.id === mine.id; })[0].days === 0.5);
+})();
+
+// Publication: related posts compiled into one article
+(function(){
+  const E = engine({ divisions: [{ id: 'b', name: 'Bantayog Division', short: 'Bantayog' }],
+    users: [{ username: 'adm', name: 'Admin One', role: 'admin', active: true, division: 'b' }, { username: 'ana', name: 'Ana Board', role: 'employee', active: true, division: 'b', board: true }, { username: 'bob', name: 'Bob Cruz', role: 'employee', active: true, division: 'b' }],
+    pubs: [{ id: 'm1', title: 'Dec', from: D(-20), to: D(5), stage: 'vote', auto: true }],
+    pubItems: [{ id: 'A', issueId: 'm1', title: 'COCO FAIR OPENS', fbId: '1_1', pick: '' }, { id: 'B', issueId: 'm1', title: 'COCO FAIR DAY TWO', fbId: '1_2', pick: 'in' },
+               { id: 'H', issueId: 'm1', title: 'COCO FAIR WINNERS', fbId: '1_3', skip: true, hold: 'comp' }, { id: 'C', issueId: 'm1', title: 'OTHER NEWS', fbId: '1_4' }] });
+  const it = function(id){ return E.dump().pubItems.filter(function(x){ return x.id === id; })[0]; };
+  check('someone not on the board cannot compile', run(E, 'bob', 'pubCompile', { id: 'A', with: ['B'] }) !== 'ok');
+  check('a board member compiles related posts into one article', E.run('ana', 'pubCompile', { id: 'A', with: ['B', 'H'] }).ok && it('B').compileInto === 'A' && it('H').compileInto === 'A' && !it('H').skip && it('B').pick === '');
+  check('a compiled post cannot lead another compilation', run(E, 'ana', 'pubCompile', { id: 'B', with: ['C'] }) !== 'ok');
+  check('separating a kept post sends it back to For compilation', E.run('ana', 'pubCompile', { id: 'A', with: ['B'] }).ok && it('H').skip === true && it('H').hold === 'comp' && !it('H').compileInto);
+  check('skipping the article lets its compiled posts go', E.run('ana', 'deletePubItem', { id: 'A' }).ok && !it('B').compileInto && it('A').skip === true);
+  E.run('adm', 'setPubStage', { id: 'm1', stage: 'final' });
+  check('related headlines look related, others do not', G.pubRelScore(G.pubWordsOf('COCONUT FARMERS RECEIVE HYBRID SEEDLINGS IN LABO', ''), G.pubWordsOf('MORE HYBRID COCONUT SEEDLINGS DISTRIBUTED TO LABO FARMERS', '')) >= G.PUB_REL &&
+    G.pubRelScore(G.pubWordsOf('COCONUT FARMERS RECEIVE HYBRID SEEDLINGS IN LABO', ''), G.pubWordsOf('PROVINCIAL BOARD PASSES 2027 BUDGET OF CAMARINES NORTE', '')) < G.PUB_REL);
+})();
+
 // division leaders cannot file travel orders
 (function(){
   const E = engine();
@@ -97,13 +129,25 @@ function run(E, who, a, p){ const r = E.run(who, a, p); return r.ok ? 'ok' : (r.
   check('cancelling keeps the reason', run(E, 'adm', 'setEventStatus', { id: 'C', status: 'Cancelled', note: 'typhoon' }) === 'ok' && E.dump().events.filter(function(e){ return e.id === 'C'; })[0].removeNote === 'typhoon');
 })();
 
+// a week-long fair that runs over a weekend can still be a dispatch order for its weekdays
+const MON = function(n){ let d = T; while (new Date(d + 'T00:00:00').getDay() !== 1) d = G.addDays(d, 1); return G.addDays(d, n); };   // next Monday + n
+(function(){
+  const E = engine({ events: [{ id: 'F', title: 'Trade fair', venue: 'SM City Daet', date: MON(0), dateTo: MON(6), status: 'Confirmed', kind: 'travel', assigned: ['bob'], createdBy: 'lead' },
+                              { id: 'W', title: 'Weekend fun run', venue: 'Capitol', date: MON(5), dateTo: MON(6), status: 'Confirmed', kind: 'travel', assigned: [], createdBy: 'lead' }] });
+  const f = { id: 'F', title: 'Trade fair', venue: 'SM City Daet', date: MON(0), dateTo: MON(6), kind: 'tasking' };
+  check('an event running over a weekend can be made a dispatch order', E.run('adm', 'saveEvent', f).ok && E.dump().events[0].kind === 'tasking');
+  check('people on it are dispatched on the weekdays only', JSON.stringify(E.dump().events[0].assignDays.bob) === JSON.stringify([MON(0), MON(1), MON(2), MON(3), MON(4)]), E.dump().events[0].assignDays);
+  check('a weekend-only event still needs a travel order', E.run('adm', 'saveEvent', { id: 'W', title: 'Weekend fun run', venue: 'Capitol', date: MON(5), dateTo: MON(6), kind: 'tasking' }).ok && E.dump().events[1].kind === 'travel');
+  check('someone picked only for the weekend is refused', run(E, 'lead', 'assignEvent', { id: 'F', users: ['bob'], open: '0', days: JSON.stringify({ bob: [MON(5)] }) }) !== 'ok');
+})();
+
 // per-day assignment on multi-day dispatch orders
 (function(){
   const E = engine({ users: [{ username: 'adm', name: 'Admin One', role: 'admin', active: true }, { username: 'bob', name: 'Bob Cruz', role: 'employee', active: true }, { username: 'ann', name: 'Ann Reyes', role: 'employee', active: true }],
-    events: [{ id: 'D', title: 'Capitol week', venue: 'Capitol', date: D(1), dateTo: D(3), status: 'Confirmed', kind: 'tasking', assigned: [] }] });
-  run(E, 'adm', 'assignEvent', { id: 'D', users: ['bob', 'ann'], open: '0', days: JSON.stringify({ ann: [D(2)] }) });
+    events: [{ id: 'D', title: 'Capitol week', venue: 'Capitol', date: MON(0), dateTo: MON(2), status: 'Confirmed', kind: 'tasking', assigned: [] }] });
+  run(E, 'adm', 'assignEvent', { id: 'D', users: ['bob', 'ann'], open: '0', days: JSON.stringify({ ann: [MON(1)] }) });
   const ev = E.dump().events[0];
-  check('only people not going every day get a day list', ev.assignDays && !ev.assignDays.bob && JSON.stringify(ev.assignDays.ann) === JSON.stringify([D(2)]), ev.assignDays);
+  check('only people not going every day get a day list', ev.assignDays && !ev.assignDays.bob && JSON.stringify(ev.assignDays.ann) === JSON.stringify([MON(1)]), ev.assignDays);
 })();
 
 // photos: only pictures, and only your own unless you are an admin

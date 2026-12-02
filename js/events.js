@@ -358,7 +358,7 @@ function toText(t){
   return [fDate(t.dateFrom, { month:'long', day:'numeric', year:'numeric' }), p + (t.destination ? ' in ' + t.destination : '') + ' ' + toWhen(t), ''].concat(sortNames(t.names)).join('\n');
 }
 /* names are kept in capitals for the printed forms; on screen they read normally */
-function dispName(n){ var u = S.users.filter(function(x){ return x.name.toUpperCase() === n; })[0]; return u ? u.name : sentenceName(n); }
+function dispName(n){ var u = S.users.filter(function(x){ return sameName(x.name, n); })[0]; return u ? u.name : sentenceName(n); }
 /* dashboard version: a summary that opens the Travel orders page; only "Prepare" stays as a shortcut */
 function toMini(t){
   var prep = isAdmin() && t.status === 'Filed' && !t._saving;
@@ -368,7 +368,7 @@ function toMini(t){
 }
 /* ---------- links between records ----------
    Anything that names another record opens it: a travel order, an offset or day off, an event, a person (admins). */
-function nameToUser(n){ var u = S.users.filter(function(x){ return x.name.toUpperCase() === n; })[0]; return u ? u.username : ''; }
+function nameToUser(n){ var u = S.users.filter(function(x){ return sameName(x.name, n); })[0]; return u ? u.username : ''; }
 function fullNamesOn(){ return lGet('pio_names') === 'full'; }
 function shortName(u){
   u = typeof u === 'string' ? userOf(u) : u; if (!u || !u.name) return '';
@@ -396,7 +396,7 @@ function toStatusPill(t){ return '<span class="pill ' + (t.status === 'Prepared'
 function toDaysModal(t){
   var hol = function(d){ return typeof holidayOn === 'function' && holidayOn(d); };
   var days = []; for (var d = t.dateFrom; d <= (t.dateTo || t.dateFrom); d = addDays(d, 1)){ days.push(d); if (days.length > 31) break; }
-  var people = (t.names || []).map(function(n, i){ var u = S.users.filter(function(x){ return x.name.toUpperCase() === n; })[0]; return u || null; }).filter(Boolean);
+  var people = (t.names || []).map(function(n, i){ var u = S.users.filter(function(x){ return sameName(x.name, n); })[0]; return u || null; }).filter(Boolean);
   var body = '<p class="hint" style="margin:0 0 10px">Preparing this day-off travel order takes offset days. Tick only the days each person is really off.</p>';
   var total = 0;
   people.forEach(function(u){
@@ -622,7 +622,7 @@ function evPeople(e, day){
     if (day && !(t.dateFrom <= day && t.dateTo >= day)) return;          // their travel order does not cover this day
     if (t.dateTo < e.date || t.dateFrom > e2) return;                     // or any day of the event
     (t.names || []).forEach(function(n, i){ if (seen[n]) return;
-    var u = (t.usernames || [])[i] || ((S.users.filter(function(x){ return x.name.toUpperCase() === n; })[0]) || {}).username || '';
+    var u = (t.usernames || [])[i] || ((S.users.filter(function(x){ return sameName(x.name, n); })[0]) || {}).username || '';
     // on a day off on that day (or on every day their order covers): not dispatched
     if (day ? (u && dayOffOn(u, day)) : evOffAll(u, t, e)) return;
     seen[n] = 1;
@@ -1245,7 +1245,7 @@ function pgIn(){ var m = document.querySelector('main'); if (!m) return; m.setAt
 function dayoffHint(t){
   if (t.toType !== 'dayoff') return '';
   var n = 0, d0 = t.dateFrom; for (; d0 <= t.dateTo; d0 = addDays(d0, 1)) n++;
-  var low = (t.names || []).map(function(nm){ var u = S.users.filter(function(x){ return x.name.toUpperCase() === nm; })[0]; return u && stats(u.username).avail < n - 1e-9 ? dispName(nm) + ' has only ' + fD(stats(u.username).avail) : ''; }).filter(Boolean);
+  var low = (t.names || []).map(function(nm){ var u = S.users.filter(function(x){ return sameName(x.name, nm); })[0]; return u && stats(u.username).avail < n - 1e-9 ? dispName(nm) + ' has only ' + fD(stats(u.username).avail) : ''; }).filter(Boolean);
   return '<div class="warn-note">' + ic('clock') + '<span>Day-off travel order: preparing it deducts ' + fD(n) + ' of offset from each person.' + (low.length ? ' Not enough offset: ' + low.map(esc).join('; ') + '. Those days are skipped unless you tick Deduct anyway.' : '') + '</span></div>' +
     (low.length && isAdmin() ? '<label class="check opt warnopt"><input type="checkbox" name="override" value="1"><span><b>Deduct anyway</b><small>Deduct every day even without enough offset. Their balance goes below zero; offsets they earn later pay it back.</small></span></label>' : '');
 }
@@ -1314,7 +1314,7 @@ function drawChips(){
   var box = document.getElementById('toChips'); if (!box) return;
   box.innerHTML = TO.names.map(function(n, i){ return '<span class="chip on">' + esc(n) + '<button type="button" data-act="toDrop" data-i="' + i + '" aria-label="Remove ' + esc(n) + '">' + ic('x') + '</button></span>'; }).join('');
   var from = (document.getElementById('tf') || {}).value, to = (document.getElementById('tt') || {}).value || from, warn = [];
-  TO.names.forEach(function(n){ var u = S.users.filter(function(x){ return x.name.toUpperCase() === n; })[0]; if (!u || !from) return;
+  TO.names.forEach(function(n){ var u = S.users.filter(function(x){ return sameName(x.name, n); })[0]; if (!u || !from) return;
     for (var d = from; d <= to; d = addDays(d, 1)){ var s = statusOn(u.username, d); if (s && !(s.kind === 'to' && s.ref.id === TO.id)){ warn.push(n + ' is ' + (s.kind === 'to' ? 'on another travel order (' + s.label + ')' : s.kind === 'leave' ? 'on leave' : 'on a day off') + ' on ' + fDate(d, { month:'short', day:'numeric' })); break; } } });
   document.getElementById('toWarn').innerHTML = warn.length ? '<div class="warn-note">' + ic('clock') + '<span>' + warn.map(esc).join('<br>') + '</span></div>' : '';
 }
@@ -1569,3 +1569,39 @@ function nfSwap(cur, html, f){
     next.querySelectorAll('.nrow, p').forEach(function(r, i){ r.animate([{ opacity: 0, transform: 'translateY(6px)' }, { opacity: 1, transform: 'none' }], { duration: 220, delay: Math.min(i, 8) * 28, easing: 'cubic-bezier(.22,1,.36,1)', fill: 'backwards' }); });
   });
 }
+
+/* ---------- day pop-up: step to the previous or next day ----------
+   ← and → on the keyboard, or the arrows beside the date. The window stays open; only its contents
+   slide over, in the direction of travel. */
+(function(){
+  var DP = dayPop;
+  dayPop = function(k, inPlace){
+    DP(k, inPlace);
+    var h = document.querySelector('#modal .modal.day-wide .panel-h'); if (!h || h.querySelector('.day-nav')) return;
+    var nav = document.createElement('div'); nav.className = 'day-nav'; nav.setAttribute('role', 'group'); nav.setAttribute('aria-label', 'Change day');
+    nav.innerHTML = '<button type="button" class="icon-btn" data-act="dayStep" data-n="-1" aria-label="Previous day" title="Previous day (← key)">' + ic('left') + '</button>' +
+      '<button type="button" class="icon-btn" data-act="dayStep" data-n="1" aria-label="Next day" title="Next day (→ key)">' + ic('right') + '</button>';
+    h.insertBefore(nav, h.querySelector('[data-act=close]'));
+  };
+})();
+function dayStep(n, fromKey){
+  if (!S.pop || !document.querySelector('#modal .modal.day-wide')) return;
+  var k = addDays(S.pop, n), d = pd(k);
+  S.selDay = k; S.cal = { y: d.getFullYear(), m: d.getMonth() };
+  dayPop(k);
+  var sc = document.querySelector('#modal .scrim'); if (sc) sc.classList.add('stay');   // no open animation: it is the same window
+  var stat = document.getElementById('dayLive'); if (!stat){ stat = document.createElement('p'); stat.id = 'dayLive'; stat.className = 'sr'; stat.setAttribute('aria-live', 'polite'); document.body.appendChild(stat); }
+  stat.textContent = fDate(k, { weekday:'long', month:'long', day:'numeric' });
+  var b = document.querySelector('#modal [data-act="dayStep"][data-n="' + n + '"]'); if (b && !fromKey) b.focus({ preventScroll: true });
+  var body = document.querySelector('#modal .panel-b'), t = document.getElementById('mt');
+  if (lessMotion() || !body || !body.animate) return;
+  var dx = n > 0 ? 18 : -18;
+  [body, t].forEach(function(el){ if (el) el.animate([{ opacity: 0, transform: 'translateX(' + dx + 'px)' }, { opacity: 1, transform: 'none' }], { duration: MOTION.inMs, easing: MOTION.easeOut }); });
+}
+document.addEventListener('click', function(ev){ var t = ev.target.closest('[data-act="dayStep"]'); if (t) dayStep(+t.dataset.n); });
+document.addEventListener('keydown', function(ev){
+  if ((ev.key !== 'ArrowLeft' && ev.key !== 'ArrowRight') || ev.altKey || ev.ctrlKey || ev.metaKey || ev.shiftKey) return;
+  if (!document.querySelector('#modal .modal.day-wide')) return;
+  var tg = ev.target; if (tg && (/^(INPUT|TEXTAREA|SELECT)$/.test(tg.tagName) || tg.isContentEditable)) return;
+  ev.preventDefault(); dayStep(ev.key === 'ArrowRight' ? 1 : -1, true);
+});

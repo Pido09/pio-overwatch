@@ -148,10 +148,15 @@ ICONS.news = '<path d="M4 5.5A1.5 1.5 0 0 1 5.5 4h10A1.5 1.5 0 0 1 17 5.5V19H6a2
 ICONS.copy = '<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/>';
 function ic(n){ return '<svg class="i" viewBox="0 0 24 24" aria-hidden="true">' + (ICONS[n] || ICONS.star) + '</svg>'; }
 
+/* Names on travel orders are typed by hand, so match them loosely: case, extra spaces, periods,
+   commas and accents (Ñ/N) do not matter. "JUAN D. DELA CRUZ" is the same person as "Juan D Dela  Cruz". */
+function nameKey(n){ return String(n || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[.,]/g, ' ').replace(/\s+/g, ' ').trim(); }
+function sameName(a, b){ var k = nameKey(a); return !!k && k === nameKey(b); }
+
 /* Staff lists are grouped by division, in the order the divisions are listed. */
 function divRank(id){ for (var i = 0; i < S.divisions.length; i++) if (S.divisions[i].id === id) return i; return 999; }
 function byDiv(a, b){ return divRank(a.division) - divRank(b.division) || a.name.localeCompare(b.name); }
-function sortNames(names){ return names.map(function(n, i){ var u = S.users.filter(function(x){ return x.name.toUpperCase() === n; })[0]; return { n: n, r: u ? divRank(u.division) : 1000, i: i }; }).sort(function(a, b){ return a.r - b.r || a.i - b.i; }).map(function(x){ return x.n; }); }
+function sortNames(names){ return names.map(function(n, i){ var u = S.users.filter(function(x){ return sameName(x.name, n); })[0]; return { n: n, r: u ? divRank(u.division) : 1000, i: i }; }).sort(function(a, b){ return a.r - b.r || a.i - b.i; }).map(function(x){ return x.n; }); }
 function divOf(id){ return S.divisions.filter(function(d){ return d.id === id; })[0]; }
 function fgFor(hex){ var n = parseInt(String(hex).slice(1), 16), r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255; return (0.299*r + 0.587*g + 0.114*b) / 255 > 0.62 ? '#0B2C6E' : '#FFFFFF'; }
 function divBadge(d, size){

@@ -282,7 +282,7 @@ document.addEventListener('submit', function(ev){
     if (!String(d.event || '').trim()) return bad(errId, 'Purpose is required.');
     if (!String(d.destination || '').trim()) return bad(errId, 'Location is required.');
     if (!TO.names.length) return bad(errId, 'Add at least one person.');
-    var names = TO.names.slice(), usernames = names.map(function(n){ var x = S.users.filter(function(u){ return u.name.toUpperCase() === n; })[0]; return x ? x.username : null; }).filter(Boolean);
+    var names = TO.names.slice(), usernames = names.map(function(n){ var x = S.users.filter(function(u){ return sameName(u.name, n); })[0]; return x ? x.username : null; }).filter(Boolean);
     var fields = { dateFrom: d.dateFrom, dateTo: d.dateTo || d.dateFrom, event: d.event.trim(), destination: (d.destination || '').trim(), names: names, usernames: usernames, toType: d.toType === 'dayoff' ? 'dayoff' : 'regular', eventId: d.eventId === '__new' ? '' : (d.eventId || ''), updatedBy: me, updatedAt: now, _saving: true };
     if (TO.id){ return bg('saveTO', d, { arr: 'travelOrders', id: TO.id, patch: fields }, 'Travel order saved', 'The travel order “' + fields.event + '”'); }
     var nt = Object.assign({ id: id, toNo: '', status: 'Filed', tev: '', createdBy: me, createdAt: now }, fields);
@@ -298,7 +298,7 @@ document.addEventListener('submit', function(ev){
     if (startTev){
       // Show the new TEVs right away; the server makes the real ones.
       var have = (S.tevs || []).filter(function(v){ return v.toId === tid; }).map(function(v){ return v.name; }), made = 0;
-      (tOld.names || []).forEach(function(n){ if (have.indexOf(n) >= 0) return; var u = S.users.filter(function(x){ return x.name.toUpperCase() === n; })[0];
+      (tOld.names || []).forEach(function(n){ if (have.indexOf(n) >= 0) return; var u = S.users.filter(function(x){ return sameName(x.name, n); })[0];
         S.tevs.push({ id: tmpId(), toId: tid, name: n, username: u ? u.username : '', status: 'To prepare', transpo: 0, food: 0, lodging: 0, other: 0, total: 0, _saving: true }); made++; });
       prepPrompt(tOld, !!(made || tOld.tev !== 'Yes'), d.status === 'Prepared' && !tOld.printedAt);
     }
@@ -913,7 +913,7 @@ var Mock = (function(){
   leaves.push({ id:'l1', username:'cvillanueva', type:'SL', dateFrom:today(), dateTo:today(), days:1, note:'', createdBy:'admin', createdAt:new Date().toISOString() },
               { id:'l2', username:'areyes', type:'WL', dateFrom:addDays(today(), 6), dateTo:addDays(today(), 6), days:1, note:'', createdBy:'admin', createdAt:new Date().toISOString() },
               { id:'l3', username:'admin', type:'SPL', dateFrom:addDays(today(), -20), dateTo:addDays(today(), -20), days:1, note:'', createdBy:'rmendoza', createdAt:new Date().toISOString() });
-  function linkTO(t){ t.usernames = t.names.map(function(n){ var u = users.filter(function(x){ return x.name.toUpperCase() === n; })[0]; return u ? u.username : null; }).filter(Boolean); }
+  function linkTO(t){ t.usernames = t.names.map(function(n){ var u = users.filter(function(x){ return sameName(x.name, n); })[0]; return u ? u.username : null; }).filter(Boolean); }
   var entries = [], activity = [], sessions = {}, n = 0;
   function off(days){ return addDays(today(), -days); }
   function add(u, type, days, cat, amt, ev, venue, status, end){ var at = new Date(Date.now() - days*864e5).toISOString();
@@ -958,7 +958,7 @@ var Mock = (function(){
     if (e.type === 'USE'){
       var end = e.date; for (var k = 1; k < Math.ceil(e.days); k++) end = addDays(end, 1);
       // a day-off travel order for this person already covering the date counts
-      if (tos.some(function(t){ return t.status !== 'Cancelled' && t.toType === 'dayoff' && t.names.indexOf(nm) >= 0 && t.dateFrom <= e.date && t.dateTo >= e.date; })) return;
+      if (tos.some(function(t){ return t.status !== 'Cancelled' && t.toType === 'dayoff' && (t.names || []).some(function(x){ return sameName(x, nm); }) && t.dateFrom <= e.date && t.dateTo >= e.date; })) return;
       var id2 = 't' + nid(); e.autoToId = id2;
       tos.push({ id: id2, toNo: '', status: 'Filed', tev: '', createdBy: me.username, createdAt: now, usernames: [u.username], dateFrom: e.date, dateTo: end, event: 'Day off (offset use)', destination: 'Day off', names: [nm], toType: 'dayoff', offsetDone: true, useEntryId: e.id, eventId: '', auto: true, updatedBy: me.username, updatedAt: now });
       log(me, 'Started a day-off travel order for an approved weekday day off', e.username, e.date);
@@ -995,10 +995,21 @@ function yes(v){ return v === true || v === 'on' || v === '1' || v === 'true'; }
     return b;
   }
   function ok(me, d){ lastWrite = Date.now(); return { ok:true, data:d === undefined ? true : d, fresh: data(me) }; }
-  function earn(p){
+  /* weekdays of an event (Saturdays and Sundays need a travel order, so a dispatch order only covers these) */
+  function wkDays(d1, d2){ var out = []; for (var d = d1; d && d <= (d2 || d1) && out.length < 62; d = addDays(d, 1)){ var w = new Date(d + 'T00:00:00').getDay(); if (w !== 0 && w !== 6) out.push(d); } return out; }
+  /* a dispatch order that runs over a weekend: everyone is dispatched on the weekdays only */
+  function fitDispatch(ev){
+    if (ev.kind !== 'tasking') return; var all = [], wd = wkDays(ev.date, ev.dateTo);
+    for (var d = ev.date; d <= (ev.dateTo || ev.date) && all.length < 62; d = addDays(d, 1)) all.push(d);
+    if (wd.length === all.length) return;
+    var ad = ev.assignDays || {}, out = {};
+    (ev.assigned || []).forEach(function(u){ out[u] = (ad[u] && ad[u].length ? ad[u] : all).filter(function(d){ return wd.indexOf(d) >= 0; }); });
+    if (Object.keys(out).length) ev.assignDays = out; else delete ev.assignDays;
+  }
+  function earn(p, who){
     if (!String(p.event||'').trim()) throw 'Event name is required.';
     var isTO = p.category === 'Travel order';
-    if (isTO){ var tt = tos.filter(function(t){ return t.id === p.toId && t.status !== 'Cancelled' && t.dateFrom <= p.date && t.dateTo >= p.date; })[0]; if (!tt) throw 'Pick the travel order you were on that day.'; if (!p.notInPayroll) throw 'Confirm that this travel order day is not charged to payroll.'; }
+    if (isTO){ var tt = tos.filter(function(t){ return t.id === p.toId && t.status !== 'Cancelled' && t.toType !== 'dayoff' && t.dateFrom <= p.date && t.dateTo >= p.date; })[0]; if (!tt) throw 'Pick the travel order you were on that day.'; var wu = who && find(who); if (wu && !(tt.names || []).some(function(n){ return sameName(n, wu.name); })) throw wu.name + ' is not on that travel order. Add the name to the travel order first.'; if (!p.notInPayroll) throw 'Confirm that this travel order day is not charged to payroll.'; }
     if (!String(p.venue||'').trim()) throw 'Venue is required.';
     if (!p.date || p.date > today()) throw 'You cannot log an offset for a future date.';
     if (!isTO && !p.noTravelOrder) throw 'Confirm that this work was not under a travel order.';
@@ -1027,14 +1038,14 @@ function yes(v){ return v === true || v === 'on' || v === '1' || v === 'true'; }
     if (a === 'logout'){ delete sessions[tok]; return { ok:true }; }
     if (a === 'data') return { ok:true, data: data(me) };
     if (a === 'logEarn'){
-      var who = adm && p.username ? p.username : me.username, f = earn(p);
+      var who = adm && p.username ? p.username : me.username, f = earn(p, who);
       if (entries.some(function(e){ return e.username === who && e.type === 'EARN' && e.date === f.date && e.category === f.category && e.status !== 'Rejected'; })) return fail('An offset for this date and type is already logged.');
       var auto = adm && (who !== me.username || others(me) === 0);
       entries.push(Object.assign({ id:'e' + nid(), username:who, type:'EARN', status: auto ? 'Confirmed' : 'Pending', note:'', createdBy:me.username, createdAt:now, reviewedBy: auto ? me.username : '', reviewedAt: auto ? now : '' }, f)); if (auto) autoTO(entries[entries.length - 1], me, now);
       log(me, auto ? 'Added a confirmed offset' : 'Logged an offset', who, f.event + ' · ' + f.date + ' · ' + f.days + ' day(s)'); return ok(me);
     }
     if (a === 'editEntry'){ var x = entries.filter(function(e){ return e.id === p.id; })[0]; if (!x || x.status !== 'Pending') return fail('Only entries waiting for review can be edited.'); if (!adm && x.username !== me.username) return fail('You can only edit your own entries.');
-      if (x.type === 'EARN') Object.assign(x, earn(p)); else { x.date = p.date; x.days = Number(p.days); } log(me, 'Edited an entry', x.username, x.date); return ok(me); }
+      if (x.type === 'EARN'){ var xf = earn(p, x.username); if (entries.some(function(e){ return e !== x && e.username === x.username && e.type === 'EARN' && e.date === xf.date && e.category === xf.category && e.status !== 'Rejected'; })) return fail('An offset for this date and type is already logged.'); Object.assign(x, xf); } else { x.date = p.date; x.days = Number(p.days); } log(me, 'Edited an entry', x.username, x.date); return ok(me); }
     if (a === 'requestUse'){ var held = entries.filter(function(e){ return e.username === me.username && e.type === 'USE' && e.status === 'Pending'; }).reduce(function(s,e){ return s + e.days; }, 0), early = yes(p.early), free = bal(me.username) - held + (early ? earnedNow(me.username) : 0), dd = Number(p.days);
       if (!(dd >= 0.5) || dd * 2 !== Math.round(dd * 2)) return fail('Days must be in half-day steps.'); if (dd > free + 1e-9) return fail('You have ' + fD(Math.max(free,0)) + ' available to request.' + (!early && earnedNow(me.username) ? ' Tick "Use offsets earned this month" to include this month’s.' : ''));
       var au = adm && others(me) === 0; entries.push({ id:'e' + nid(), username:me.username, type:'USE', date:p.date, category:'Used', days:dd, event:'', venue:'', endTime:'', status: au ? 'Confirmed' : 'Pending', note: early ? 'Uses offsets earned this month' : '', early: early, createdBy:me.username, createdAt:now, reviewedBy: au ? me.username : '', reviewedAt: au ? now : '' }); if (au) autoTO(entries[entries.length - 1], me, now);
@@ -1045,7 +1056,7 @@ function yes(v){ return v === true || v === 'on' || v === '1' || v === 'true'; }
        A task follows a template: a chain of steps, each with its own people (layout, caption, proofreading, posting...).
        Steps are done in order; who did each one (and any proofreading edits) is recorded. */
     /* ---------- Bantayog Publication: issues, articles, the editorial board's 1–5 scores, the leader's final lineup ---------- */
-    if (/^(setBoard|savePub|pubStage|deletePub|savePubItem|deletePubItem|pubUnskip|scorePub|pubPick|ensurePubMonth|pubAutoVote)$/.test(a)){
+    if (/^(setBoard|savePub|pubStage|deletePub|savePubItem|deletePubItem|pubUnskip|pubCompile|scorePub|pubPick|ensurePubMonth|pubAutoVote)$/.test(a)){
       var bantOf = function(u){ var dv = divisions.filter(function(x){ return x.id === u.division; })[0]; return !!(dv && /bantayog/i.test(dv.name + ' ' + (dv.short || ''))); };
       var pubMgr = adm || (me.role === 'scheduler' && bantOf(me)), onBoard = me.board === true;
       var dateOk = function(d){ return /^\d{4}-\d\d-\d\d$/.test(d || ''); };
@@ -1095,7 +1106,9 @@ function yes(v){ return v === true || v === 'on' || v === '1' || v === 'true'; }
         if (p.stage === 'final'){ pS.finalBy = me.username; pS.finalAt = now; } else { pS.finalBy = ''; pS.finalAt = ''; }
         log(me, p.stage === 'final' ? 'Locked a publication lineup' : p.stage === 'vote' ? 'Opened publication voting' : 'Reopened a publication for articles', '', pS.title); return ok(me);
       }
-      if (a === 'savePubItem' || a === 'deletePubItem' || a === 'pubPick' || a === 'pubUnskip'){
+      if (a === 'savePubItem' || a === 'deletePubItem' || a === 'pubPick' || a === 'pubUnskip' || a === 'pubCompile'){
+        // a post compiled into another article goes back where it came from when it is let go
+        var relK = function(x){ x.compileInto = ''; if (x.wasHeld){ x.skip = true; x.hold = 'comp'; x.wasHeld = false; } };
         var iX = p.id ? pubItems.filter(function(x){ return x.id === p.id; })[0] : null; if (p.id && !iX) return fail('That article was not found.');
         var iss = pubs.filter(function(x){ return x.id === (iX ? iX.issueId : p.issueId); })[0]; if (!iss) return fail('That issue was not found.');
         if (iss.stage === 'final') return fail('This lineup is locked. Reopen it to make changes.');
@@ -1106,12 +1119,29 @@ function yes(v){ return v === true || v === 'on' || v === '1' || v === 'true'; }
         }
         if (a === 'pubUnskip'){
           if (!(pubMgr || onBoard)) return fail('Only board members, the leader or an admin can bring a post back.');
-          iX.skip = false; iX.updatedBy = me.username; iX.updatedAt = now; return ok(me);
+          iX.skip = false; iX.hold = ''; iX.updatedBy = me.username; iX.updatedAt = now; return ok(me);
+        }
+        /* related posts compiled into one article: they are scored and picked as that article */
+        if (a === 'pubCompile'){
+          if (!(pubMgr || onBoard)) return fail('Only board members, the leader or an admin can compile articles.');
+          if (iX.skip) return fail('Bring this post back first.');
+          if (iX.compileInto) return fail('This post is already compiled into another article. Separate it first.');
+          var cW = (Array.isArray(p.with) ? p.with : []).map(String).filter(function(id, i, arr){ return id !== iX.id && arr.indexOf(id) === i; }).slice(0, 30);
+          var cK = cW.map(function(id){ return pubItems.filter(function(x){ return x.id === id && x.issueId === iX.issueId && !x._del; })[0]; });
+          if (cK.some(function(x){ return !x; })) return fail('Some of those posts are no longer in this issue.');
+          pubItems.forEach(function(x){ if (x.compileInto === iX.id && cW.indexOf(x.id) < 0) relK(x); });
+          cK.forEach(function(k){
+            pubItems.forEach(function(x){ if (x.compileInto === k.id) x.compileInto = iX.id; });   // its own group comes along
+            if (k.compileInto !== iX.id){ if (k.skip && k.hold === 'comp') k.wasHeld = true; k.compileInto = iX.id; k.skip = false; k.hold = ''; k.pick = ''; k.updatedBy = me.username; k.updatedAt = now; }
+          });
+          iX.updatedBy = me.username; iX.updatedAt = now;
+          log(me, cK.length ? 'Compiled related posts into an article' : 'Separated compiled posts', '', iX.title + (cK.length ? ' · ' + (cK.length + 1) + ' posts' : '')); return ok(me, { n: cK.length });
         }
         if (a === 'deletePubItem'){
+          pubItems.forEach(function(x){ if (x.compileInto === iX.id) relK(x); }); iX.compileInto = ''; iX.wasHeld = false;
           if (iX.fbId){   // from the Facebook Page: set aside as "not news" instead of deleting
             if (!(pubMgr || onBoard)) return fail('Only board members, the leader or an admin can skip a post.');
-            iX.skip = true; iX.pick = ''; iX.updatedBy = me.username; iX.updatedAt = now;   // scores stay, so bringing it back keeps them
+            iX.skip = true; iX.hold = ''; iX.pick = ''; iX.updatedBy = me.username; iX.updatedAt = now;   // scores stay, so bringing it back keeps them
             log(me, 'Skipped a Facebook post for the publication', '', iX.title); return ok(me);
           }
           if (!(pubMgr || (iX.addedBy === me.username && iss.stage === 'collect'))) return fail('Only the person who added it (while collecting), the leader or an admin can remove it.');
@@ -1128,7 +1158,7 @@ function yes(v){ return v === true || v === 'on' || v === '1' || v === 'true'; }
         var fbId = String(p.fbId || '').replace(/[^0-9_]/g, '').slice(0, 60);
         if (fbId && pubItems.some(function(x){ return x.issueId === iss.id && x.fbId === fbId; })) return fail('That post is already in this issue.');
         if (aL && pubItems.some(function(x){ return x.issueId === iss.id && x.link && x.link === aL; })) return fail('That post is already in this issue.');
-        if (fbId) aF.fbId = fbId;
+        if (fbId){ aF.fbId = fbId; if (p.hold === 'comp'){ aF.skip = true; aF.hold = 'comp'; } }   // a short post kept for compiling
         var iN = Object.assign({ id: 'pi' + nid(), issueId: iss.id, pick: '', addedBy: me.username, addedAt: now }, aF); pubItems.push(iN);
         log(me, 'Added a publication article', '', aT); return ok(me, { id: iN.id });
       }
@@ -1255,9 +1285,9 @@ function yes(v){ return v === true || v === 'on' || v === '1' || v === 'true'; }
         if (ev2 < ev1) return fail('The end date is before the start date.');
         var evX = p.id ? events.filter(function(x){ return x.id === p.id; })[0] : null;
         if (p.id && !evX) return fail('That event was not found.');
-        var evF = { title: evT, venue: evV, date: ev1, dateTo: ev2, time: /^\d\d:\d\d$/.test(p.time || '') ? p.time : '', requester: String(p.requester || '').trim().slice(0, 120), needs: (Array.isArray(p.needs) ? p.needs : []).map(String).filter(Boolean).slice(0, 12), note: String(p.note || '').trim().slice(0, 400), timeEnd: /^\d\d:\d\d$/.test(p.timeEnd || '') ? p.timeEnd : '', kind: p.kind === 'tasking' && !(function(){ for (var d = ev1; d <= (ev2 || ev1); d = addDays(d, 1)){ var w = new Date(d + 'T00:00:00').getDay(); if (w === 0 || w === 6) return true; if (d > addDays(ev1, 31)) break; } return false; })() ? 'tasking' : 'travel', contact: String(p.contact || '').trim().slice(0, 120), needOther: String(p.needOther || '').trim().slice(0, 120), updatedBy: me.username, updatedAt: now };
+        var evF = { title: evT, venue: evV, date: ev1, dateTo: ev2, time: /^\d\d:\d\d$/.test(p.time || '') ? p.time : '', requester: String(p.requester || '').trim().slice(0, 120), needs: (Array.isArray(p.needs) ? p.needs : []).map(String).filter(Boolean).slice(0, 12), note: String(p.note || '').trim().slice(0, 400), timeEnd: /^\d\d:\d\d$/.test(p.timeEnd || '') ? p.timeEnd : '', kind: p.kind === 'tasking' && wkDays(ev1, ev2).length ? 'tasking' : 'travel', contact: String(p.contact || '').trim().slice(0, 120), needOther: String(p.needOther || '').trim().slice(0, 120), updatedBy: me.username, updatedAt: now };
         if (evF.time && evF.timeEnd && ev1 === ev2 && evF.timeEnd <= evF.time) return fail('The end time is before the start time.');
-        if (evX){ Object.assign(evX, evF); if (!adm && evX.status === 'Confirmed'){ evX.status = 'Pending'; evX.confirmedBy = ''; evX.confirmedAt = ''; } log(me, 'Edited an event', evT, ev1); return ok(me, { id: evX.id }); }
+        if (evX){ Object.assign(evX, evF); fitDispatch(evX); if (!adm && evX.status === 'Confirmed'){ evX.status = 'Pending'; evX.confirmedBy = ''; evX.confirmedAt = ''; } log(me, 'Edited an event', evT, ev1); return ok(me, { id: evX.id }); }
         var evN = Object.assign({ id: 'ev' + nid(), status: adm ? 'Confirmed' : 'Pending', createdBy: me.username, createdAt: now, confirmedBy: adm ? me.username : '', confirmedAt: adm ? now : '' }, evF);
         // the person looked at the likely duplicates and said this one is different: do not flag that pair again
         var nd = String(p.notDupIds || '').split(',').filter(function(x){ return x && events.some(function(y){ return y.id === x; }); });
@@ -1272,6 +1302,8 @@ function yes(v){ return v === true || v === 'on' || v === '1' || v === 'true'; }
         var adOut = {}, adE2 = evO.dateTo || evO.date;
         evW.forEach(function(u){ var ds = (Array.isArray(adIn[u]) ? adIn[u] : []).map(String).filter(function(d, i, arr){ return /^\d{4}-\d\d-\d\d$/.test(d) && d >= evO.date && d <= adE2 && arr.indexOf(d) === i; }).sort(); if (ds.length) adOut[u] = ds; });
         if (Object.keys(adOut).length) evO.assignDays = adOut; else delete evO.assignDays;
+        if (evO.kind === 'tasking'){ fitDispatch(evO); var wkOnly = evW.filter(function(u){ return evO.assignDays && evO.assignDays[u] && !evO.assignDays[u].length; });
+          if (wkOnly.length) return fail((find(wkOnly[0]) || {}).name + ' is only picked for weekend days. Weekend days need a travel order.'); }
         log(me, 'Updated a dispatch order', evO.title, evW.length + ' person(s)'); return ok(me, { id: evO.id }); }
       if (a === 'rescheduleEvent'){
         var rd1 = String(p.date || ''), rd2 = String(p.dateTo || '') || rd1;
@@ -1368,7 +1400,7 @@ function yes(v){ return v === true || v === 'on' || v === '1' || v === 'true'; }
       var cut = 0; if (p.status === 'Prepared' && st2.toType === 'dayoff' && !st2.offsetDone && !st2.useEntryId){
         // the days to take: exactly the ones ticked when preparing (older apps send none: then every day, as before)
         var pick = null; try { pick = p.dayoffDays != null ? JSON.parse(p.dayoffDays) : null; } catch(e9){ pick = null; }
-        st2.names.forEach(function(nm3){ var u3 = users.filter(function(x){ return x.name.toUpperCase() === nm3; })[0]; if (!u3) return;
+        st2.names.forEach(function(nm3){ var u3 = users.filter(function(x){ return sameName(x.name, nm3); })[0]; if (!u3) return;
           for (var dd = st2.dateFrom; dd <= st2.dateTo; dd = addDays(dd, 1)){
             if (pick && pick.indexOf(u3.username + '|' + dd) < 0) continue;
             var had = entries.filter(function(e){ return e.username === u3.username && e.type === 'USE' && e.date === dd && e.status !== 'Rejected' && !e._del; })[0];
@@ -1377,7 +1409,7 @@ function yes(v){ return v === true || v === 'on' || v === '1' || v === 'true'; }
             if (had){ had.status = 'Confirmed'; had.toId = st2.id; had.fromRequest = true; had.reviewedBy = me.username; had.reviewedAt = now; cut += had.days; continue; }   // their own request
             entries.push({ id:'e' + nid(), username:u3.username, type:'USE', date:dd, category:'Used', days:1, event:'', venue:'', endTime:'', toId:st2.id, status:'Confirmed', note:'Day-off travel order', createdBy:me.username, createdAt:now, reviewedBy:me.username, reviewedAt:now }); cut++; } });
         st2.offsetDone = true; st2.offsetDays = cut; log(me, 'Deducted offset for a day-off travel order', st2.event, cut + ' day(s)'); }
-      var made = 0; if (p.tev === 'Yes' && p.status !== 'Cancelled') st2.names.forEach(function(nm2){ if (tevs.some(function(v){ return v.toId === st2.id && v.name === nm2; })) return; var u2 = users.filter(function(x){ return x.name.toUpperCase() === nm2; })[0]; if (u2 && u2.empType === 'COS') return; tevs.push({ id:'v' + nid(), toId:st2.id, name:nm2, username:u2 ? u2.username : '', status:'To prepare', transpo:0, food:0, lodging:0, other:0, total:0, submittedOn:'', releasedOn:'', chequeNo:'', note:'' }); made++; });
+      var made = 0; if (p.tev === 'Yes' && p.status !== 'Cancelled') st2.names.forEach(function(nm2){ if (tevs.some(function(v){ return v.toId === st2.id && v.name === nm2; })) return; var u2 = users.filter(function(x){ return sameName(x.name, nm2); })[0]; if (u2 && u2.empType === 'COS') return; tevs.push({ id:'v' + nid(), toId:st2.id, name:nm2, username:u2 ? u2.username : '', status:'To prepare', transpo:0, food:0, lodging:0, other:0, total:0, submittedOn:'', releasedOn:'', chequeNo:'', note:'' }); made++; });
       return ok(me, { tevsMade: made, offsetUsed: cut }); }
     if (a === 'saveTEV'){ var am = function(k){ return Math.round((Number(p[k]) || 0) * 100) / 100; }, td3 = new Date().toISOString().slice(0,10);
       var vf = { status: p.status, transpo: am('transpo'), food: am('food'), lodging: am('lodging'), other: am('other'), chequeNo: p.chequeNo || '', note: p.note || '', submittedOn: p.submittedOn || (p.status !== 'To prepare' ? td3 : ''), releasedOn: p.releasedOn || (p.status === 'Claimed' ? td3 : '') };
@@ -1385,13 +1417,13 @@ function yes(v){ return v === true || v === 'on' || v === '1' || v === 'true'; }
       if (Array.isArray(p.days)) vf.days = p.days.map(function(d){ return { date: String(d.date), b: !!d.b, l: !!d.l, d: !!d.d, lodge: !!d.lodge, inc: !!d.inc }; });
       if (p.trip && p.toId0){ var tt0 = tos.filter(function(t){ return t.id === p.toId0; })[0]; if (tt0) tt0.trip = { scope: String(p.trip.scope || ''), far: !!p.trip.far, gov: !!p.trip.gov, dep: String(p.trip.dep || ''), arr: String(p.trip.arr || '') }; }
       if (p.id){ var ev2 = tevs.filter(function(v){ return v.id === p.id; })[0]; if (!ev2) return fail('TEV not found.'); if (ev2.status !== vf.status) vf.statusAt = now; Object.assign(ev2, vf); }
-      else { var tt = tos.filter(function(t){ return t.id === p.toId; })[0]; if (!tt) return fail('Pick a travel order.'); var u3 = users.filter(function(x){ return x.name.toUpperCase() === String(p.name).toUpperCase(); })[0]; tevs.push(Object.assign({ id:'v' + nid(), toId:tt.id, name:String(p.name).toUpperCase(), username:u3 ? u3.username : '' }, vf)); }
+      else { var tt = tos.filter(function(t){ return t.id === p.toId; })[0]; if (!tt) return fail('Pick a travel order.'); var u3 = users.filter(function(x){ return sameName(x.name, p.name); })[0]; tevs.push(Object.assign({ id:'v' + nid(), toId:tt.id, name:String(p.name).toUpperCase(), username:u3 ? u3.username : '' }, vf)); }
       log(me, p.id ? 'Updated a TEV' : 'Added a TEV', p.name || '', vf.status + ' · ₱' + vf.total); return ok(me); }
     if (a === 'setTEVStatus'){ var td4 = new Date().toISOString().slice(0,10), nn = 0; tevs.forEach(function(v){ if ((p.ids||[]).indexOf(v.id) < 0) return; if (v.status !== p.status) v.statusAt = now; v.status = p.status; if (!v.submittedOn) v.submittedOn = td4; if (p.status === 'Claimed' && !v.releasedOn) v.releasedOn = td4; nn++; }); log(me, 'Claimed TEVs', '', nn + ' TEV(s)'); return ok(me, { updated: nn }); }
     if (a === 'saveTevSetup'){ settings = Object.assign({}, settings, { tev: p.tev || {} }); log(me, 'Changed TEV rates and signatories', ''); return ok(me); }
     if (a === 'renameUser'){ if (!adm) return fail('Only admins can rename staff.'); var ru2 = find(p.username); if (!ru2) return fail('Employee not found.');
       var nn2 = String(p.name || '').replace(/\s+/g, ' ').trim().slice(0, 80); if (nn2.length < 2) return fail('Type the full name.');
-      if (users.some(function(x){ return x !== ru2 && x.name.toUpperCase() === nn2.toUpperCase(); })) return fail('Someone else already has that name.');
+      if (users.some(function(x){ return x !== ru2 && sameName(x.name, nn2); })) return fail('Someone else already has that name.');
       var o2 = ru2.name.toUpperCase(), n2 = nn2.toUpperCase(), fixed = 0; ru2.name = nn2;
       // travel orders and TEVs keep the name in capitals; fix those too
       tos.forEach(function(t){ var hit = false; t.names = (t.names || []).map(function(x){ if (x === o2){ hit = true; return n2; } return x; }); if (hit){ fixed++; linkTO(t); } });

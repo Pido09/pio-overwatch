@@ -4,7 +4,7 @@
    newest version and a few lines on what changed. When it differs from this page's APP_VER, a card offers
    a refresh. Checked when the app comes back to the front and every 10 minutes. Keep APP_VER, version.json
    and the cache name in sw.js the same when publishing. */
-var APP_VER = 'v113';
+var APP_VER = 'v114';
 (function(){
   var shown = null, last = 0;
   function check(force){
@@ -241,15 +241,17 @@ function evHalf(e){
   };
 })();
 function evWeekend(d1, d2){ if (!d1) return false; for (var d = d1; d <= (d2 || d1); d = addDays(d, 1)){ var w = pd(d).getDay(); if (w === 0 || w === 6) return true; if (d > addDays(d1, 31)) break; } return false; }
+function evAllWeekend(d1, d2){ if (!d1) return false; for (var d = d1; d <= (d2 || d1); d = addDays(d, 1)){ var w = pd(d).getDay(); if (w !== 0 && w !== 6) return false; if (d > addDays(d1, 31)) break; } return true; }
 function evKindSync(f){
   var g = function(n){ var x = f.querySelector('[name=' + n + ']'); return x ? x.value : ''; };
   var d = { date: g('date'), dateTo: g('dateTo'), time: g('time'), timeEnd: g('timeEnd') };
-  var wk = evWeekend(d.date, d.dateTo), disp = f.querySelector('input[name=kind][value=tasking]'), trav = f.querySelector('input[name=kind][value=travel]');
+  var wk = evAllWeekend(d.date, d.dateTo), part = !wk && evWeekend(d.date, d.dateTo), disp = f.querySelector('input[name=kind][value=tasking]'), trav = f.querySelector('input[name=kind][value=travel]');
   // rule: weekend events always need a travel order
   if (disp){ disp.disabled = wk; if (wk && disp.checked){ disp.checked = false; if (trav) trav.checked = true; } if (wk && trav && !trav.checked) trav.checked = true; }
   var h = document.getElementById('evKindHint'); if (!h) return;
   var half = evHalf(d), s = evSuggest(d), cur = (f.querySelector('input[name=kind]:checked') || {}).value;
   if (wk){ h.textContent = 'Weekend events always need a travel order.'; return; }
+  if (part && cur === 'tasking'){ h.textContent = 'This runs over a weekend. A dispatch order covers the weekdays only; anyone sent on Saturday or Sunday needs a travel order.'; return; }
   // a hint only: the person who knows the event decides
   // no guessing from the time of day: office hours alone do not make it a dispatch order
   h.textContent = 'Pick by where it is: a dispatch order only if it is on the Capitol grounds or nearby and staff can come back for the biometric. Anywhere else needs a travel order.' + (half ? ' ' + half + '.' : '');
@@ -614,6 +616,8 @@ function asDaysRender(f, e){
   box.innerHTML = '<div class="dsec">Which days?</div><p class="hint" style="margin:0 0 8px">Untick the days a person does not go. Days they are out are left off.</p>' + who.map(function(u){
     var x = userOf(u), had = e.assignDays && e.assignDays[u];
     return '<div class="ad-row"><b>' + esc(x ? x.name : u) + '</b><div class="ad-days">' + ds.map(function(d){
+      var wkd = evKind(e) === 'tasking' && [0, 6].indexOf(pd(d).getDay()) >= 0;
+      if (wkd) return '<label class="ad-day busy" title="Weekend days need a travel order"><input type="checkbox" data-ad="' + esc(u) + '" value="' + d + '" disabled><span>' + esc(fDate(d, { weekday: 'short', day: 'numeric' })) + '<small>Needs a travel order</small></span></label>';
       var b = busyOn(u, d, e.id), on = keep[u] && keep[u][d] != null ? keep[u][d] : had && had.length ? had.indexOf(d) >= 0 : (e.assigned || []).indexOf(u) >= 0 ? true : !(b && b.hard);
       return '<label class="ad-day' + (b && b.hard ? ' busy' : '') + '"' + (b ? ' title="' + esc(b.why) + '"' : '') + '><input type="checkbox" data-ad="' + esc(u) + '" value="' + d + '"' + (on ? ' checked' : '') + '><span>' + esc(fDate(d, { weekday: 'short', day: 'numeric' })) + (b ? '<small>' + esc(b.hard ? b.why : 'Also on another event') + '</small>' : '') + '</span></label>';
     }).join('') + '</div></div>';

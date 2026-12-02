@@ -1,6 +1,12 @@
 {
-  "ver": "v113",
+  "ver": "v114",
   "notes": [
-    "Everyone can change their own photo (staff saves no longer touch admin-only records)"
+    "Editing a staff offset now lists that person's travel orders, so it can be attached",
+    "Travel order names match even with extra spaces, periods or accents",
+    "An offset can only use a travel order the person is on, never a day-off one",
+    "Events that run over a weekend can be a dispatch order for their weekdays",
+    "Calendar day details: the left and right arrow keys (or the arrows by the date) go to the previous or next day",
+    "Publication: For compilation joins related posts into one article, scored and picked together",
+    "Short posts that look related to another post are kept under For compilation instead of left out"
   ]
 }
