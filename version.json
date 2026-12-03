@@ -1,7 +1,7 @@
 {
-  "ver": "v118",
+  "ver": "v119",
   "notes": [
-    "Back button goes back one step: closes a window, returns to the calendar day you came from, then to Home, instead of leaving the app",
-    "Phones and tablets: day window title keeps its arrows on one line, the main button sits last, event buttons line up in two columns, tabs fit, big amounts fit their tiles"
+    "No-shows can always be taken back: an Undo button on the Payroll check, and marked days stay in the list even if the person or day later came off the order",
+    "After saving no-shows from a calendar day, the day window comes back"
   ]
 }

@@ -117,6 +117,9 @@ function run(E, who, a, p){ const r = E.run(who, a, p); return r.ok ? 'ok' : (r.
   check('someone not on the order cannot be marked', run(E, 'adm', 'markNoShow', { kind: 'to', id: 'T1', list: [{ who: 'ZED', days: [D(-2)] }] }) !== 'ok');
   check('a no-show day earns no offset', /not reporting/.test(run(E, 'adm', 'logEarn', { username: 'bob', category: 'Travel order', toId: 'T1', date: D(-2), event: 'Coverage', venue: 'Labo', notInPayroll: true, days: 1 })) && run(E, 'adm', 'logEarn', { username: 'bob', category: 'Travel order', toId: 'T1', date: D(-1), event: 'Coverage', venue: 'Labo', notInPayroll: true, days: 1 }) === 'ok');
   check('a dispatch order no-show is kept by username', E.run('adm', 'markNoShow', { kind: 'ev', id: 'X', list: [{ who: 'bob', days: [D(-2)] }] }).ok && G.noShowDays(E.dump().events[0], 'bob')[0] === D(-2));
+  E.run('adm', 'markNoShow', { kind: 'ev', id: 'X', list: [{ who: 'bob', days: [D(-2)] }] });
+  E.run('adm', 'assignEvent', { id: 'X', users: [] });
+  check('a mark can be taken back after the person came off the order', E.run('adm', 'markNoShow', { kind: 'ev', id: 'X', list: [{ who: 'bob', days: [] }] }).ok && !G.noShowDays(E.dump().events[0], 'bob').length);
   check('clearing the days removes the mark', E.run('adm', 'markNoShow', { kind: 'to', id: 'T1', list: [{ who: 'BOB CRUZ', days: [] }] }).ok && !G.noShowDays(to(), 'BOB CRUZ').length);
 })();
 

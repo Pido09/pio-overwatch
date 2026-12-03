@@ -1035,6 +1035,8 @@ function yes(v){ return v === true || v === 'on' || v === '1' || v === 'true'; }
     var td = today(), out = [], L = Array.isArray(p.list) ? p.list : [];
     for (var i = 0; i < L.length; i++){
       var w = String((L[i] || {}).who || ''), d = (Array.isArray(L[i].days) ? L[i].days : []).map(String).filter(function(x, j, arr){ return /^\d{4}-\d\d-\d\d$/.test(x) && arr.indexOf(x) === j; }).sort();
+      // taking a mark away is always allowed, even if the person or the day has since come off the order
+      if (!d.length && (r.noShow || []).some(function(x){ return x.who === w; })){ out.push({ who: w, days: [] }); continue; }
       if (e ? (r.assigned || []).indexOf(w) < 0 : (r.names || []).indexOf(w) < 0) return 'That person is not on this order.';
       var ad = e && r.assignDays && r.assignDays[w];
       if (d.some(function(x){ return x < (e ? r.date : r.dateFrom) || x > (e ? r.dateTo || r.date : r.dateTo) || (ad && ad.length && ad.indexOf(x) < 0); })) return 'Pick only days this person was on the order.';
