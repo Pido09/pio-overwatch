@@ -294,7 +294,15 @@ function tabFade(el){
   el.classList.toggle('fade-l', max > 1 && el.scrollLeft > 1);
   el.classList.toggle('fade-r', max > 1 && el.scrollLeft < max - 1);
 }
-function tabFades(root){ (root || document).querySelectorAll('.tabs').forEach(tabFade); }
+function tabFades(root){ (root || document).querySelectorAll('.tabs').forEach(tabFade); fitNums(root); }
+/* big numbers in tiles (like ₱247,900.00) shrink just enough to fit on one line instead of breaking */
+function fitNums(root){
+  (root || document).querySelectorAll('.tile .v').forEach(function(v){
+    v.style.fontSize = ''; if (v.scrollWidth <= v.clientWidth + 1) return;
+    var fs = parseFloat(getComputedStyle(v).fontSize), n = 0;
+    while (v.scrollWidth > v.clientWidth + 1 && fs > 14 && n++ < 14){ fs -= 1; v.style.fontSize = fs + 'px'; }
+  });
+}
 /* segmented tabs: the highlight glides from the old choice to the new one instead of jumping.
    Runs before the page redraws (capture), measures again on the next frame, and animates a stand-in. */
 document.addEventListener('click', function(ev){
@@ -1578,6 +1586,7 @@ function nfSwap(cur, html, f){
   var DP = dayPop;
   dayPop = function(k, inPlace){
     DP(k, inPlace);
+    if (document.querySelector('#modal .modal.day-wide')) NAV_M.dayUnder = '';
     var h = document.querySelector('#modal .modal.day-wide .panel-h'); if (!h || h.querySelector('.day-nav')) return;
     var nav = document.createElement('div'); nav.className = 'day-nav'; nav.setAttribute('role', 'group'); nav.setAttribute('aria-label', 'Change day');
     nav.innerHTML = '<button type="button" class="icon-btn" data-act="dayStep" data-n="-1" aria-label="Previous day" title="Previous day (← key)">' + ic('left') + '</button>' +

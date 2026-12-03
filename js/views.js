@@ -768,8 +768,14 @@ function viewSettings(){
 
 /* ---------- sheets (modals) ---------- */
 var M = {}, lastFocus = null;
+/* Back button and pop-up windows: an open window has one step in the history, so the phone's Back closes it
+   (or, for a window opened from a day in the calendar, goes back to that day) instead of leaving the app. */
+var NAV_M = { on: false, ignore: false, popping: false, dayUnder: '' };
 function modal(title, body, foot, form){
-  if (!document.querySelector('#modal .scrim')) lastFocus = document.activeElement;
+  var had = document.querySelector('#modal .scrim');
+  if (!had) lastFocus = document.activeElement;
+  if (!had){ NAV_M.dayUnder = ''; if (!NAV_M.on && S.me){ try { history.pushState({ v: S.view, m: 1 }, '', location.hash); NAV_M.on = true; } catch(e){} } }
+  else if (document.querySelector('#modal .modal.day-wide') && S.pop) NAV_M.dayUnder = S.pop;   // dayPop clears it again when it is the day itself
   var tag = form ? 'form data-form="' + form + '"' : 'div';
   document.getElementById('modal').innerHTML = '<div class="scrim" data-act="closeScrim"><' + tag + ' class="modal" role="dialog" aria-modal="true" aria-labelledby="mt"><div class="panel-h"><h2 id="mt">' + title + '</h2><button type="button" class="icon-btn" data-act="close" aria-label="Close">' + ic('x') + '</button></div>' +
     '<div class="panel-b">' + body + '<p class="error" id="merr" role="alert"></p></div>' + (foot ? '<div class="modal-f">' + foot + '</div>' : '') + '</' + (form ? 'form' : 'div') + '></div>';
@@ -794,6 +800,8 @@ function modal(title, body, foot, form){
 function closeModal(){ if (typeof CROP !== 'undefined' && CROP){ try { URL.revokeObjectURL(CROP.url); } catch(e){} CROP = null; }
   var open = !!document.querySelector('#modal .scrim');
   document.getElementById('modal').innerHTML = ''; document.body.classList.remove('locked'); M = {};
+  // closed with X, Cancel, Escape or a tap outside: take back the window's history step, unless another window opened right away
+  if (open && NAV_M.on && !NAV_M.popping) setTimeout(function(){ if (!document.querySelector('#modal .scrim') && NAV_M.on){ NAV_M.on = false; NAV_M.ignore = true; NAV_M.dayUnder = ''; history.back(); } }, 0);
   if (open && lastFocus && document.body.contains(lastFocus)) lastFocus.focus();
   lastFocus = null;
 }

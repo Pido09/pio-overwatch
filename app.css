@@ -1885,3 +1885,27 @@ html .side .nav-grp.closing>summary.has-cur{background:linear-gradient(135deg,#1
 .pbub-av:hover .av{box-shadow:0 0 0 2px var(--red)}
 .pbub-av:focus-visible{outline:3px solid var(--brand-glow);outline-offset:2px}
 .ns-row.focus{border-left:3px solid var(--red);padding-left:10px}
+
+/* Buttons on phones and tablets: titles keep their controls on one line, the main button sits last and full width,
+   action buttons line up in even columns, and big amounts stay inside their tiles */
+.tile{min-width:0}
+.modal-f:has(>.btn:nth-child(3))>.btn-primary{order:9}
+@media (max-width:640px){
+  .modal>.panel-h{flex-wrap:nowrap;gap:6px}
+  .modal>.panel-h h2{flex:1 1 auto;min-width:0;font-size:15.5px;line-height:1.25}
+  .modal>.panel-h .icon-btn,.modal>.panel-h .day-nav{flex:none}
+  .modal-f{gap:8px;padding:12px 14px calc(12px + env(safe-area-inset-bottom))}
+  .modal-f>.btn{flex:1 1 auto;justify-content:center;min-height:44px}
+  .modal-f:has(>.btn:nth-child(3))>.btn-primary{order:9;flex-basis:100%}
+  .dcard .acts-row,.evd .acts-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  .dcard .acts-row>.btn,.evd .acts-row>.btn{justify-content:center;min-height:44px;width:100%;white-space:normal;text-align:center}
+  .dcard .acts-row>.btn-rm{grid-column:1/-1}
+  .tabs{display:flex;width:100%}
+  .tabs button{flex:1 0 auto;padding:7px 8px;font-size:12.5px}
+  li.tev-grp{flex-wrap:wrap;row-gap:8px}
+  .dside .pp .pill{max-width:100%;white-space:normal;height:auto;min-height:26px;padding-top:3px;padding-bottom:3px;line-height:1.3}
+}
+@media (min-width:641px) and (max-width:1024px){
+  .modal-f>.btn{min-height:42px}
+  .dcard .acts-row>.btn{min-height:42px}
+}

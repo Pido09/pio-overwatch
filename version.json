@@ -1,6 +1,7 @@
 {
-  "ver": "v117",
+  "ver": "v118",
   "notes": [
-    "Tap a person's picture on an event card to mark (or report) that they did not report for work"
+    "Back button goes back one step: closes a window, returns to the calendar day you came from, then to Home, instead of leaving the app",
+    "Phones and tablets: day window title keeps its arrows on one line, the main button sits last, event buttons line up in two columns, tabs fit, big amounts fit their tiles"
   ]
 }

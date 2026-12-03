@@ -4,7 +4,7 @@
    newest version and a few lines on what changed. When it differs from this page's APP_VER, a card offers
    a refresh. Checked when the app comes back to the front and every 10 minutes. Keep APP_VER, version.json
    and the cache name in sw.js the same when publishing. */
-var APP_VER = 'v117';
+var APP_VER = 'v118';
 (function(){
   var shown = null, last = 0;
   function check(force){
@@ -109,8 +109,14 @@ function navSync(){
   if (!NAV.init){
     NAV.init = true;
     var want = location.hash.slice(1);
-    if (want && want !== S.view && navViews().indexOf(want) >= 0){ S.view = want; history.replaceState({ v: want }, '', '#' + want); render(); return; }
-    history.replaceState({ v: S.view }, '', h); return;
+    // the first page opened sits on top of Home, so Back goes Home before it leaves the app
+    var home = navItems()[0][0];
+    var moved = !!(want && want !== S.view && navViews().indexOf(want) >= 0);
+    if (moved){ S.view = want; h = '#' + want; }
+    if (S.view !== home){ history.replaceState({ v: home }, '', '#' + home); history.pushState({ v: S.view }, '', h); }
+    else history.replaceState({ v: S.view }, '', h);
+    if (moved) render();
+    return;
   }
   if (NAV.fromPop){ NAV.fromPop = false; return; }
   if (location.hash !== h){
@@ -120,8 +126,12 @@ function navSync(){
 }
 window.addEventListener('popstate', function(){
   if (!S.me) return;
+  if (NAV_M.ignore){ NAV_M.ignore = false; return; }       // the step of a window closed with X or Cancel
   if (document.querySelector('#modal .scrim')){            // Back closes an open window first
-    closeModal(); history.pushState({ v: S.view }, '', '#' + S.view); return;
+    var back = !document.querySelector('#modal .modal.day-wide') && NAV_M.dayUnder;
+    NAV_M.popping = true; closeModal(); NAV_M.popping = false; NAV_M.on = false;
+    if (back){ dayPop(back); }                              // a window opened from a day goes back to that day
+    return;
   }
   var v = location.hash.slice(1);
   if (v && v !== S.view && navViews().indexOf(v) >= 0){ NAV.fromPop = true; S.view = v; S.selDay = null; render(); window.scrollTo(0, 0); }
