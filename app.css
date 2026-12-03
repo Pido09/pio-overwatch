@@ -1909,3 +1909,9 @@ html .side .nav-grp.closing>summary.has-cur{background:linear-gradient(135deg,#1
   .modal-f>.btn{min-height:42px}
   .dcard .acts-row>.btn{min-height:42px}
 }
+
+/* Undo on a no-show in the calendar: a small link-like button under the person's name, a comfortable tap area */
+.pbub-t small .ns-undo{display:inline-flex;align-items:center;gap:3px;margin-left:6px;padding:0 2px;border:0;background:none;color:var(--brand-strong);font:inherit;font-weight:700;cursor:pointer;position:relative;touch-action:manipulation;text-decoration:underline;text-underline-offset:2px}
+.pbub-t small .ns-undo::after{content:"";position:absolute;inset:-12px -8px}
+.pbub-t small .ns-undo svg.i{width:12px;height:12px}
+.pbub-t small .ns-undo:focus-visible{outline:3px solid var(--brand-glow);outline-offset:2px;border-radius:4px}

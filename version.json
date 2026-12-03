@@ -1,7 +1,6 @@
 {
-  "ver": "v119",
+  "ver": "v120",
   "notes": [
-    "No-shows can always be taken back: an Undo button on the Payroll check, and marked days stay in the list even if the person or day later came off the order",
-    "After saving no-shows from a calendar day, the day window comes back"
+    "Undo a no-show right on the calendar: an Undo link under the person's name on the event card"
   ]
 }

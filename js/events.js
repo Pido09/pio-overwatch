@@ -843,7 +843,7 @@ function assignModal(id){
 function evCard(e){
   var st = evState(e), cs = canSched(), adm = isAdmin(), tasking = evKind(e) === 'tasking', ppl = evPeople(e, evDayFor(e)), mine = evMine(e, S.me.username), ts = evLinked(e);
   var row = function(k, v){ return '<dt>' + k + '</dt><dd>' + v + '</dd>'; };
-  var people = ppl.length ? '<div class="pp pbubs">' + ppl.map(function(p){ var ns = evNoShow(e, p), nw = ns.length ? [] : evNoShow(e, p, true), nsOn = nsTargets(e).length > 0; return personBubble(p.u, p.name, { avAct: nsOn ? 'data-act="nsEv" data-id="' + esc(e.id) + '" data-who="' + esc(p.u || p.name) + '"' : '', avLab: (isAdmin() ? 'Mark ' : 'Report ') + p.name + ' as not reporting for work', cls: ns.length ? 'noshow' : nw.length ? 'nswait' : p.st === 'To prepare' || p.st === 'Assigned' ? 'wait' : p.st ? 'ok' : '', sub: esc(ns.length ? 'Did not report · ' + nsDays(ns) : nw.length ? 'Reported absent · waiting' : [p.st, p.part].filter(Boolean).join(' · ')), tip: ns.length ? 'Did not report for work: ' + nsDays(ns) : nw.length ? 'Reported as not reporting for work (' + nsDays(nw) + '). An admin has not confirmed it yet.' : [p.st, p.part].filter(Boolean).join(' · ') }); }).join('') + '</div>' : (e.status === 'Cancelled' ? '<span class="hint">None</span>' : st === 'dayoff' ? '<span class="hint">No one needed: this event only carries a day-off travel order</span>' : '<span class="pill e-need">No one dispatched yet</span>');
+  var people = ppl.length ? '<div class="pp pbubs">' + ppl.map(function(p){ var ns = evNoShow(e, p), nw = ns.length ? [] : evNoShow(e, p, true), nsOn = nsTargets(e).length > 0; return personBubble(p.u, p.name, { avAct: nsOn ? 'data-act="nsEv" data-id="' + esc(e.id) + '" data-who="' + esc(p.u || p.name) + '"' : '', avLab: (isAdmin() ? 'Mark ' : 'Report ') + p.name + ' as not reporting for work', cls: ns.length ? 'noshow' : nw.length ? 'nswait' : p.st === 'To prepare' || p.st === 'Assigned' ? 'wait' : p.st ? 'ok' : '', sub: ns.length ? esc('Did not report · ' + nsDays(ns)) + nsUndoBtns(e, p) : esc(nw.length ? 'Reported absent · waiting' : [p.st, p.part].filter(Boolean).join(' · ')), tip: ns.length ? 'Did not report for work: ' + nsDays(ns) : nw.length ? 'Reported as not reporting for work (' + nsDays(nw) + '). An admin has not confirmed it yet.' : [p.st, p.part].filter(Boolean).join(' · ') }); }).join('') + '</div>' : (e.status === 'Cancelled' ? '<span class="hint">None</span>' : st === 'dayoff' ? '<span class="hint">No one needed: this event only carries a day-off travel order</span>' : '<span class="pill e-need">No one dispatched yet</span>');
   // people whose day-off travel order names this event: shown apart, never as dispatched
   var offN = []; evOffsetTOs(e).forEach(function(t){ (t.names || []).forEach(function(n){ if (offN.indexOf(n) < 0) offN.push(n); }); });
   if (offN.length) people += '<div class="hint" style="margin-top:6px">' + ic('plane') + ' Day off only, not dispatched: ' + offN.map(function(n){ return linkPerson(nameToUser(n), dispName(n)); }).join(', ') + '</div>';
@@ -1651,6 +1651,16 @@ function evNoShow(e, p, waiting){
     evLinked(e).forEach(function(t){ (t.names || []).forEach(function(n){ if (x ? sameName(n, x.name) : dispName(n) === p.name) add(waiting ? nsWaiting('to', t, n) : noShowDays(t, n)); }); }); }
   var d = evDayFor(e); return d ? out.filter(function(y){ return y === d; }) : out.sort();
 }
+/* admins take a no-show back right on the event card: one Undo per order the shown days are marked on */
+function nsUndoBtns(e, p){
+  if (!isAdmin()) return '';
+  var d = evDayFor(e), b = function(k, r, who){ var ds = noShowDays(r, who).filter(function(x){ return !d || x === d; }); if (!ds.length) return '';
+    return '<button type="button" class="ns-undo" data-act="nsUndo" data-k="' + k + '" data-id="' + esc(r.id) + '" data-who="' + esc(who) + '" data-days="' + esc(ds.join(',')) + '" aria-label="Undo: ' + esc(p.name + ' did report for work on ' + nsDays(ds)) + '">' + ic('undo') + 'Undo</button>'; };
+  if (evKind(e) === 'tasking') return p.u ? b('ev', e, p.u) : '';
+  var x = userOf(p.u), out = '';
+  evLinked(e).forEach(function(t){ (t.names || []).forEach(function(n){ if (x ? sameName(n, x.name) : dispName(n) === p.name) out += b('to', t, n); }); });
+  return out;
+}
 /* the people on an order and the working days each could have reported, up to today */
 function nsPeople(kind, r){
   var td = today(), out;
@@ -1688,7 +1698,8 @@ document.addEventListener('click', function(ev){ var t = ev.target.closest('[dat
   ev.stopPropagation(); var a = t.dataset.act;
   if (a === 'nsUndo'){ var ur = (t.dataset.k === 'ev' ? S.events : S.travelOrders).filter(function(x){ return x.id === t.dataset.id; })[0]; if (!ur) return;
     var gone = t.dataset.days.split(','), keep = noShowDays(ur, t.dataset.who).filter(function(d){ return gone.indexOf(d) < 0; });
-    busy(t, act('markNoShow', { kind: t.dataset.k, id: ur.id, list: [{ who: t.dataset.who, days: keep }] }, 'Taken back. ' + (t.dataset.k === 'ev' ? userName(t.dataset.who) : dispName(t.dataset.who)) + ' is no longer marked for those days.')); return; }
+    var inDay = S.pop && document.querySelector('#modal .modal.day-wide') ? S.pop : '';
+    busy(t, act('markNoShow', { kind: t.dataset.k, id: ur.id, list: [{ who: t.dataset.who, days: keep }] }, 'Taken back. ' + (t.dataset.k === 'ev' ? userName(t.dataset.who) : dispName(t.dataset.who)) + ' is no longer marked for those days.').then(function(r){ if (inDay && document.querySelector('#modal .modal.day-wide')) dayPop(inDay, true); return r; })); return; }
   if (a === 'nsBack'){ var dk = M.nsDay; closeModal(); if (dk) dayPop(dk); return; }
   if (a === 'nsOpen'){ var r = (t.dataset.k === 'ev' ? S.events : S.travelOrders).filter(function(x){ return x.id === t.dataset.id; })[0]; if (r) nsModal([{ k: t.dataset.k, r: r }]); return; }
   if (a === 'nsEv'){ var e = S.events.filter(function(x){ return x.id === t.dataset.id; })[0]; if (!e) return;
