@@ -1878,3 +1878,10 @@ html .side .nav-grp.closing>summary.has-cur{background:linear-gradient(135deg,#1
 .ns-rows li.wait{background:var(--gold-soft);border:1px dashed var(--gold)}
 .ns-rows li.wait .ns-d{color:var(--ink)}
 @media (max-width:560px){.ns-rows li{grid-template-columns:1fr}.ns-rows .ns-acts{grid-column:1;grid-row:auto;justify-content:flex-start;margin-top:6px}}
+
+/* event card: tap a person's picture to mark (or report) that they did not report for work */
+.pbub-av{display:inline-flex;padding:0;margin:0;border:0;background:none;border-radius:50%;cursor:pointer;flex:none;position:relative;touch-action:manipulation}
+.pbub-av::after{content:"";position:absolute;inset:-8px -3px -8px -8px}
+.pbub-av:hover .av{box-shadow:0 0 0 2px var(--red)}
+.pbub-av:focus-visible{outline:3px solid var(--brand-glow);outline-offset:2px}
+.ns-row.focus{border-left:3px solid var(--red);padding-left:10px}

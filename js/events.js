@@ -382,7 +382,7 @@ function personBubble(username, fallbackName, opts){
   opts = opts || {}; var u = userOf(username) || { username: username || fallbackName, name: fallbackName || username };
   var lbl = shortName(u) || fallbackName || username, full = u.name || fallbackName || username;
   var name = isAdmin() && u.username && userOf(u.username) ? '<button type="button" class="lnk" data-person="' + esc(u.username) + '" aria-label="' + esc(full) + '">' + esc(lbl) + '</button>' : '<span aria-label="' + esc(full) + '">' + esc(lbl) + '</span>';
-  return '<span class="pbub ' + (opts.cls || '') + '" data-tip="' + esc(full + (opts.tip ? '\n' + opts.tip : '')) + '">' + avatarHtml(u, opts.size || 28) + '<span class="pbub-t">' + name + (opts.sub ? '<small>' + opts.sub + '</small>' : '') + '</span></span>';
+  return '<span class="pbub ' + (opts.cls || '') + '" data-tip="' + esc(full + (opts.tip ? '\n' + opts.tip : '')) + '">' + (opts.avAct ? '<button type="button" class="pbub-av" ' + opts.avAct + ' aria-label="' + esc(opts.avLab || full) + '" title="' + esc(opts.avLab || full) + '">' + avatarHtml(u, opts.size || 28) + '</button>' : avatarHtml(u, opts.size || 28)) + '<span class="pbub-t">' + name + (opts.sub ? '<small>' + opts.sub + '</small>' : '') + '</span></span>';
 }
 document.addEventListener('click', function(ev){ var t = ev.target.closest('[data-act="nameMode"]'); if (!t) return;
   lSet('pio_names', fullNamesOn() ? null : 'full'); render(); if (S.pop && document.querySelector('#modal .dcard, #modal .dsec')) dayPop(S.pop, true); });
@@ -835,7 +835,7 @@ function assignModal(id){
 function evCard(e){
   var st = evState(e), cs = canSched(), adm = isAdmin(), tasking = evKind(e) === 'tasking', ppl = evPeople(e, evDayFor(e)), mine = evMine(e, S.me.username), ts = evLinked(e);
   var row = function(k, v){ return '<dt>' + k + '</dt><dd>' + v + '</dd>'; };
-  var people = ppl.length ? '<div class="pp pbubs">' + ppl.map(function(p){ var ns = evNoShow(e, p), nw = ns.length ? [] : evNoShow(e, p, true); return personBubble(p.u, p.name, { cls: ns.length ? 'noshow' : nw.length ? 'nswait' : p.st === 'To prepare' || p.st === 'Assigned' ? 'wait' : p.st ? 'ok' : '', sub: esc(ns.length ? 'Did not report · ' + nsDays(ns) : nw.length ? 'Reported absent · waiting' : [p.st, p.part].filter(Boolean).join(' · ')), tip: ns.length ? 'Did not report for work: ' + nsDays(ns) : nw.length ? 'Reported as not reporting for work (' + nsDays(nw) + '). An admin has not confirmed it yet.' : [p.st, p.part].filter(Boolean).join(' · ') }); }).join('') + '</div>' : (e.status === 'Cancelled' ? '<span class="hint">None</span>' : st === 'dayoff' ? '<span class="hint">No one needed: this event only carries a day-off travel order</span>' : '<span class="pill e-need">No one dispatched yet</span>');
+  var people = ppl.length ? '<div class="pp pbubs">' + ppl.map(function(p){ var ns = evNoShow(e, p), nw = ns.length ? [] : evNoShow(e, p, true), nsOn = nsTargets(e).length > 0; return personBubble(p.u, p.name, { avAct: nsOn ? 'data-act="nsEv" data-id="' + esc(e.id) + '" data-who="' + esc(p.u || p.name) + '"' : '', avLab: (isAdmin() ? 'Mark ' : 'Report ') + p.name + ' as not reporting for work', cls: ns.length ? 'noshow' : nw.length ? 'nswait' : p.st === 'To prepare' || p.st === 'Assigned' ? 'wait' : p.st ? 'ok' : '', sub: esc(ns.length ? 'Did not report · ' + nsDays(ns) : nw.length ? 'Reported absent · waiting' : [p.st, p.part].filter(Boolean).join(' · ')), tip: ns.length ? 'Did not report for work: ' + nsDays(ns) : nw.length ? 'Reported as not reporting for work (' + nsDays(nw) + '). An admin has not confirmed it yet.' : [p.st, p.part].filter(Boolean).join(' · ') }); }).join('') + '</div>' : (e.status === 'Cancelled' ? '<span class="hint">None</span>' : st === 'dayoff' ? '<span class="hint">No one needed: this event only carries a day-off travel order</span>' : '<span class="pill e-need">No one dispatched yet</span>');
   // people whose day-off travel order names this event: shown apart, never as dispatched
   var offN = []; evOffsetTOs(e).forEach(function(t){ (t.names || []).forEach(function(n){ if (offN.indexOf(n) < 0) offN.push(n); }); });
   if (offN.length) people += '<div class="hint" style="margin-top:6px">' + ic('plane') + ' Day off only, not dispatched: ' + offN.map(function(n){ return linkPerson(nameToUser(n), dispName(n)); }).join(', ') + '</div>';
@@ -1649,7 +1649,7 @@ function nsPeople(kind, r){
     return { who: u, name: x ? x.name : u, days: ds }; });
   return sortNames(r.names).map(function(n){ var ds = []; for (var d = r.dateFrom; d <= r.dateTo && d <= td && ds.length < 62; d = addDays(d, 1)) ds.push(d); return { who: n, name: dispName(n), days: ds }; });
 }
-function nsModal(targets){
+function nsModal(targets, focus){
   targets = targets.filter(function(x){ return nsCan(x.k, x.r); }); if (!targets.length) return toast('That order cannot be marked yet.');
   var adm = isAdmin(), first = targets[0].r;
   M = { nsT: targets.map(function(x){ return { k: x.k, id: x.r.id }; }), nsDay: !!(S.pop && document.querySelector('#modal .modal.day-wide')) ? S.pop : '' };
@@ -1659,9 +1659,10 @@ function nsModal(targets){
          : '<div class="info-note" style="margin:0 0 10px">' + ic('shield') + '<span>Tap the days a person <b>did not report for work</b>. An admin confirms it before it counts.</span></div>') +
     targets.map(function(tg, ti){ var r = tg.r;
       return (targets.length > 1 ? '<div class="dsec">' + esc(sortNames(r.names).map(dispName).slice(0, 2).join(', ') + (r.names.length > 2 ? ' +' + (r.names.length - 2) : '')) + ' · ' + esc(fRange(r.dateFrom, r.dateTo, { month: 'short', day: 'numeric' })) + '</div>' : '') +
-        nsPeople(tg.k, r).map(function(p){ var on = noShowDays(r, p.who), wt = nsWaiting(tg.k, r, p.who);
-          return '<fieldset class="ad-row ns-row"><legend><b>' + esc(p.name) + '</b></legend><div class="ad-days">' + (p.days.length ? p.days.map(function(d){
-            var done = on.indexOf(d) >= 0, rep = wt.indexOf(d) >= 0, lock = !adm && done, chk = done || (!adm && rep);
+        nsPeople(tg.k, r).map(function(p){ var on = noShowDays(r, p.who), wt = nsWaiting(tg.k, r, p.who), fx = focus && focus.who && (tg.k === 'ev' ? p.who === focus.who : (userOf(focus.who) ? sameName(p.who, userOf(focus.who).name) : dispName(p.who) === focus.who));
+          var pick = fx ? (focus.day && p.days.indexOf(focus.day) >= 0 ? focus.day : p.days.length === 1 ? p.days[0] : '') : '';
+          return '<fieldset class="ad-row ns-row' + (fx ? ' focus' : '') + '"><legend><b>' + esc(p.name) + '</b></legend><div class="ad-days">' + (p.days.length ? p.days.map(function(d){
+            var done = on.indexOf(d) >= 0, rep = wt.indexOf(d) >= 0, lock = !adm && done, chk = done || (!adm && rep) || d === pick;   // tapping a face ticks that person's day
             return '<label class="ad-day ns-day' + (rep && adm && !done ? ' rep' : '') + '"><input type="checkbox" data-ns="' + ti + '|' + esc(p.who) + '" value="' + d + '"' + (chk ? ' checked' : '') + (lock ? ' disabled' : '') + '><span>' + esc(fDate(d, { weekday: 'short', month: 'short', day: 'numeric' })) +
               '<small class="ns-y">' + (lock ? 'Confirmed' : adm ? 'Did not report' : 'Not there') + '</small><small class="ns-n">' + (rep && adm ? 'Reported absent' : 'Reported for work') + '</small></span></label>'; }).join('') : '<span class="hint">No working days on this order yet.</span>') + '</div></fieldset>'; }).join(''); }).join('') +
     '<div class="field" style="margin-top:12px"><label for="nsWhy">Note <span class="hint">(optional)</span></label><input class="input" id="nsWhy" maxlength="200" value="' + esc(adm ? why : '') + '" placeholder="For example: did not come, no word sent"></div><p class="err" id="merr" role="alert"></p>';
@@ -1671,7 +1672,11 @@ document.addEventListener('click', function(ev){ var t = ev.target.closest('[dat
   ev.stopPropagation(); var a = t.dataset.act;
   if (a === 'nsBack'){ var dk = M.nsDay; closeModal(); if (dk) dayPop(dk); return; }
   if (a === 'nsOpen'){ var r = (t.dataset.k === 'ev' ? S.events : S.travelOrders).filter(function(x){ return x.id === t.dataset.id; })[0]; if (r) nsModal([{ k: t.dataset.k, r: r }]); return; }
-  if (a === 'nsEv'){ var e = S.events.filter(function(x){ return x.id === t.dataset.id; })[0]; if (e) nsModal(nsTargets(e)); return; }
+  if (a === 'nsEv'){ var e = S.events.filter(function(x){ return x.id === t.dataset.id; })[0]; if (!e) return;
+    var fDay = S.pop && document.querySelector('#modal .modal.day-wide') ? S.pop : evDayFor(e);
+    nsModal(nsTargets(e), t.dataset.who ? { who: t.dataset.who, day: fDay } : null);
+    var fs = document.querySelector('#modal .ns-row.focus'); if (fs){ fs.scrollIntoView({ block: 'center' }); var fi = fs.querySelector('input:not(:disabled)'); if (fi) fi.focus({ preventScroll: true }); }
+    return; }
   if (a === 'nsRev'){ var okk = t.dataset.ok === '1'; busy(t, act('reviewNoShow', { id: t.dataset.id, ok: okk }, okk ? 'Confirmed. The order is held back on payroll day.' : 'Report set aside')); return; }
   S.nsPer = addDays(+t.dataset.d > 0 ? nsPeriod(S.nsPer).e : nsPeriod(S.nsPer).s, +t.dataset.d > 0 ? 1 : -1); render(); }, true);
 document.addEventListener('submit', function(ev){
