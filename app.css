@@ -1961,3 +1961,13 @@ html .side .nav-grp.closing>summary.has-cur{background:linear-gradient(135deg,#1
 .ns-tools .to-nav b{min-width:9em;text-align:center}
 .ns-all{font-size:14px;color:var(--ink-2)}
 @media (max-width:640px){.ns-tools .tabs{width:100%}.ns-tools .to-nav{width:100%;justify-content:space-between}}
+
+/* ---------- smoother on phones: the background glows stay still (a moving layer under frosted cards
+   made the phone redraw every blur on every frame), cards drop the blur on phones and blur less on laptops ---------- */
+.band::before,.pfx::before,#splash::before,body::before{animation:none!important;will-change:auto!important}
+:root{--glass-blur:saturate(1.3) blur(10px)}
+@media (max-width:1100px){
+  .panel,.mine{background:var(--surface)!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+  .panel .panel{background:transparent!important}
+  .modal>.panel-h,.modal>.modal-f{background:var(--surface)!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+}

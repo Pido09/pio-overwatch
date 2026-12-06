@@ -1,7 +1,7 @@
 {
-  "ver": "v123",
+  "ver": "v124",
   "notes": [
-    "Travel orders: a Did not report tile for admins. Like the other tiles it opens the Payroll check in place of the list",
-    "Did not report can be shown by Month (the default), Week or All dates, with arrows to step back and forward"
+    "Smoother on phones: the background glows stay still, so the phone no longer redraws every frosted card all the time",
+    "Cards are solid on phones and tablets and blur less on laptops"
   ]
 }
