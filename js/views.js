@@ -797,8 +797,26 @@ function modal(title, body, foot, form){
     else { s0.md.style.transform = ''; setTimeout(function(){ s0.md.style.transition = ''; }, 300); } };
   document.addEventListener('pointerup', end); document.addEventListener('pointercancel', end);
 })();
+/* a closing window eases away instead of vanishing: a copy of it fades out underneath while the app carries on
+   (nothing waits for it, so a window opened right after is never held up) */
+function modalGhost(){
+  var sc = document.querySelector('#modal .scrim'); if (!sc) return;
+  if ((typeof lessMotion === 'function' && lessMotion()) || !sc.animate) return;
+  var old = document.getElementById('modalGhost'); if (old) old.remove();
+  var g = document.createElement('div'); g.id = 'modalGhost'; g.setAttribute('aria-hidden', 'true'); g.inert = true;
+  var c = sc.cloneNode(true); c.removeAttribute('data-act'); c.classList.add('stay');
+  var m0 = sc.querySelector('.modal'), m1 = c.querySelector('.modal');
+  if (m0 && m1){ m1.removeAttribute('role'); m1.removeAttribute('aria-modal'); m1.querySelectorAll('[id]').forEach(function(x){ x.removeAttribute('id'); }); }
+  g.appendChild(c); document.body.appendChild(g);
+  if (m0 && m1) m1.scrollTop = m0.scrollTop;
+  var sheet = window.innerWidth <= 640, ease = 'cubic-bezier(.22,1,.36,1)';
+  c.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 200, easing: ease, fill: 'forwards' });
+  var a = m1 ? m1.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: sheet ? 'translateY(28px)' : 'translateY(8px) scale(.98)' }], { duration: sheet ? 220 : 170, easing: ease, fill: 'forwards' }) : null;
+  setTimeout(function(){ g.remove(); }, 240);
+}
 function closeModal(){ if (typeof CROP !== 'undefined' && CROP){ try { URL.revokeObjectURL(CROP.url); } catch(e){} CROP = null; }
   var open = !!document.querySelector('#modal .scrim');
+  modalGhost();
   document.getElementById('modal').innerHTML = ''; document.body.classList.remove('locked'); M = {};
   // closed with X, Cancel, Escape or a tap outside: take back the window's history step, unless another window opened right away
   if (open && NAV_M.on && !NAV_M.popping) setTimeout(function(){ if (!document.querySelector('#modal .scrim') && NAV_M.on){ NAV_M.on = false; NAV_M.ignore = true; NAV_M.dayUnder = ''; history.back(); } }, 0);

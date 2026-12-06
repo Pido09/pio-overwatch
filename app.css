@@ -1915,3 +1915,33 @@ html .side .nav-grp.closing>summary.has-cur{background:linear-gradient(135deg,#1
 .pbub-t small .ns-undo::after{content:"";position:absolute;inset:-12px -8px}
 .pbub-t small .ns-undo svg.i{width:12px;height:12px}
 .pbub-t small .ns-undo:focus-visible{outline:3px solid var(--brand-glow);outline-offset:2px;border-radius:4px}
+
+/* ---------- motion polish (v122): one press, one ease, softer comings and goings ----------
+   Press: every button sinks to 96% while held. State colours ease instead of snapping.
+   Closing windows fade away (see modalGhost in views.js), the message toast rises and sinks,
+   and cards that open let their new parts rise in. Turned off with Reduce motion. */
+:root{--ease-out:cubic-bezier(.22,1,.36,1)}
+.btn:active:not(:disabled),.icon-btn:active:not(:disabled),.chip:active,.pick:active,.pcnt:active,.qa-p:active,.tk-next:active,.pb-sc:active,.pb-go:active,.pb-all:active,.crew:active,.pfx-go:active,.ns-undo:active,.pbub-av:active{transform:scale(.96)}
+.icon-btn,.chip,.pick,.pcnt,.qa-p,.pb-sc,.ns-undo,.pbub-av,.tabbar button{transition-property:background-color,border-color,color,box-shadow,transform;transition-duration:.18s,.18s,.18s,.22s,.15s;transition-timing-function:var(--ease-out)}
+.tabbar button:active{transform:scale(.96)}
+.tabbar button svg.i{transition:transform .25s var(--ease-out)}
+.tabbar button[aria-current="page"] svg.i{transform:translateY(-1px)}
+.ad-day span{transition:background-color .18s var(--ease-out),border-color .18s var(--ease-out),color .18s var(--ease-out),transform .15s var(--ease-out)}
+.ad-day:active span{transform:scale(.96)}
+.ad-day input:checked+span{animation:tick .26s var(--ease-out)}
+@keyframes tick{40%{transform:scale(1.04)}}
+/* the toast */
+.toast{width:max-content;opacity:0;transform:translate(-50%,10px) scale(.98);transition:opacity .2s var(--ease-out),transform .26s var(--ease-out);pointer-events:none}
+.toast.in{opacity:1;transform:translate(-50%,0);pointer-events:auto}
+/* closing windows: the fading copy sits under any window that opens next */
+@media print{#modalGhost{display:none!important}}
+#modalGhost{position:fixed;inset:0;z-index:49;pointer-events:none}
+#modalGhost .scrim{z-index:auto}
+/* cards that open: the new parts rise in */
+.to-card.open .to-names,.to-card.open .to-acts,.to-card.open .to-body>.row-btns,li.tevmem:not(.shut),.acct-m:not([hidden]){animation:rise .26s var(--ease-out) both}
+.to-chev,.acct-s>svg.i{transition:transform .25s var(--ease-out)}
+@media (prefers-reduced-motion:reduce){
+  .btn:active:not(:disabled),.icon-btn:active:not(:disabled),.chip:active,.pick:active,.pcnt:active,.qa-p:active,.tk-next:active,.pb-sc:active,.pb-go:active,.pb-all:active,.crew:active,.pfx-go:active,.ns-undo:active,.pbub-av:active,.tabbar button:active,.ad-day:active span{transform:none}
+  .ad-day input:checked+span,.to-card.open .to-names,.to-card.open .to-acts,.to-card.open .to-body>.row-btns,li.tevmem:not(.shut),.acct-m:not([hidden]){animation:none}
+  .toast{transition:opacity .15s linear;transform:translateX(-50%)}
+}

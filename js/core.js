@@ -164,7 +164,11 @@ function divBadge(d, size){
   return '<span class="dbadge" style="--dc:' + esc(d.color) + ';--dfg:' + fgFor(d.color) + ';width:' + size + 'px;height:' + size + 'px;border-radius:' + Math.round(size/4) + 'px">' + (d.logo ? '<img src="' + esc(d.logo) + '" alt="">' : ic(d.icon)) + '</span>';
 }
 function divChip(id){ var d = divOf(id); return d ? '<span class="dchip" style="--dc:' + esc(d.color) + '"><i></i>' + esc(d.short || d.name) + '</span>' : '<span class="dchip hint">No division</span>'; }
-function toast(msg){ var t = document.getElementById('toast'); t.textContent = msg; t.hidden = false; clearTimeout(toast._t); toast._t = setTimeout(function(){ t.hidden = true; }, 3000); }
+/* the message rises in, waits, then sinks away (the hidden attribute is set once it has faded) */
+function toast(msg){ var t = document.getElementById('toast'); t.textContent = msg; clearTimeout(toast._t); clearTimeout(toast._h);
+  if (t.hidden){ t.hidden = false; void t.offsetWidth; }
+  t.classList.add('in');
+  toast._t = setTimeout(function(){ t.classList.remove('in'); toast._h = setTimeout(function(){ if (!t.classList.contains('in')) t.hidden = true; }, 220); }, 3000); }
 
 /* ---------- server ---------- */
 /* task templates: the steps each kind of work goes through, and the skill each step needs.

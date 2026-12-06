@@ -1,6 +1,6 @@
 {
-  "ver": "v121",
+  "ver": "v122",
   "notes": [
-    "Opens faster on slow phone data: the app's files open from the phone's saved copy instead of being checked online every time, and a slow connection no longer holds up the first screen"
+    "Smoother feel: windows ease away when closed, the message at the bottom rises in and sinks away, every button gives the same soft press, ticked days and opening cards animate gently"
   ]
 }
