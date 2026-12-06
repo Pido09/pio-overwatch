@@ -1,6 +1,6 @@
 {
-  "ver": "v120",
+  "ver": "v121",
   "notes": [
-    "Undo a no-show right on the calendar: an Undo link under the person's name on the event card"
+    "Opens faster on slow phone data: the app's files open from the phone's saved copy instead of being checked online every time, and a slow connection no longer holds up the first screen"
   ]
 }

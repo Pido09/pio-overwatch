@@ -1,27 +1,55 @@
-// PIO Offset Tracker service worker.
-// Always asks GitHub for the newest files first (skipping the browser cache), so updates show up
-// on the next refresh. The saved copy is used only when offline. Data calls to Apps Script are never cached.
-var CACHE = 'pio-offsets-v120';
+// PIO Overwatch service worker. Opens fast on slow phone data:
+// - files with a version in their link (js/app.js?v=v120, app.css?v=v120) never change, so the saved copy is used at once;
+// - the page itself is asked from GitHub first, but if the network is slow the saved page opens after 2.5 seconds
+//   (the newer page is still saved for next time);
+// - other files (firebase.js, pictures) open from the saved copy and are refreshed quietly in the background.
+// version.json (the update check) always goes to the network. Data calls to Firebase are never cached.
+var CACHE = 'pio-offsets-v121';
 var SHELL = ['./', 'index.html', 'app.css', 'js/core.js', 'js/views.js', 'js/events.js', 'js/documents.js', 'js/data.js', 'js/tasks.js', 'js/pub.js', 'js/push.js', 'js/app.js', 'config.js', 'pio-logo.webp', 'pio-digital.webp', 'capitol.webp', 'icon-192.png', 'icon-maskable-192.png', 'apple-touch-icon.png', 'badge-96.png', 'manifest.webmanifest'];
 
+var LIBS = 'pio-libs';   // big files that rarely change (firebase.js, pictures): kept across updates
 self.addEventListener('install', function (e) {
   e.waitUntil(caches.open(CACHE).then(function (c) {
-    return c.addAll(SHELL.map(function (u) { return new Request(u, { cache: 'reload' }); }));
+    // the page asks for app.css and the js files with ?v= and the version, so save them under that exact link
+    var ver = CACHE.replace('pio-offsets-', '');
+    return c.addAll(SHELL.map(function (u) { return new Request(/^(app\.css|js\/.+\.js)$/.test(u) ? u + '?v=' + ver : u, { cache: 'reload' }); }));
   }).then(function () { return self.skipWaiting(); }));
 });
 self.addEventListener('activate', function (e) {
   e.waitUntil(caches.keys().then(function (keys) {
-    return Promise.all(keys.filter(function (k) { return k !== CACHE; }).map(function (k) { return caches.delete(k); }));
+    return Promise.all(keys.filter(function (k) { return k !== CACHE && k !== LIBS; }).map(function (k) { return caches.delete(k); }));
   }).then(function () { return self.clients.claim(); }));
 });
+function save(name, req, res){ if (res && res.ok && res.type === 'basic'){ var copy = res.clone(); caches.open(name).then(function (c) { c.put(req, copy); }); } return res; }
 self.addEventListener('fetch', function (e) {
-  var url = new URL(e.request.url);
-  if (e.request.method !== 'GET' || url.origin !== location.origin) return;
-  e.respondWith(fetch(e.request, { cache: 'no-cache' }).then(function (res) {
-    var copy = res.clone();
-    caches.open(CACHE).then(function (c) { c.put(e.request, copy); });
-    return res;
-  }).catch(function () { return caches.match(e.request, { ignoreSearch: true }); }));
+  var req = e.request, url = new URL(req.url);
+  if (req.method !== 'GET' || url.origin !== location.origin) return;
+  var path = url.pathname.split('/').pop();
+  if (path === 'version.json') return;                                         // the update check: always fresh
+  // a file with its version in the link: the saved copy, or download it once
+  if (/[?&]v=/.test(url.search)){
+    e.respondWith(caches.match(req).then(function (hit) { return hit || fetch(req).then(function (res) { return save(CACHE, req, res); }); }));
+    return;
+  }
+  // the page: network first, but do not keep a slow phone waiting
+  if (req.mode === 'navigate' || path === '' || path === 'index.html'){
+    var net = fetch(req, { cache: 'no-cache' }).then(function (res) { return save(CACHE, req, res); });
+    e.waitUntil(net.catch(function () {}));
+    e.respondWith(new Promise(function (resolve) {
+      var done = false, use = function (r) { if (!done && r){ done = true; resolve(r); } };
+      var late = function () { caches.match(req, { ignoreSearch: true }).then(function (hit) { if (hit) use(hit); else net.then(use, function () { use(Response.error()); }); }); };
+      var t = setTimeout(late, 2500);
+      net.then(function (r) { clearTimeout(t); use(r); }, function () { clearTimeout(t); late(); });
+    }));
+    return;
+  }
+  // everything else: the saved copy at once, refreshed in the background
+  var cacheName = /^(firebase\.js|jszip\.min\.js|.*\.(webp|png|jpg|docx))$/.test(path) ? LIBS : CACHE;
+  e.respondWith(caches.match(req, { ignoreSearch: true }).then(function (hit) {
+    var fresh = fetch(req, { cache: 'no-cache' }).then(function (res) { return save(cacheName, req, res); });
+    if (hit){ e.waitUntil(fresh.catch(function () {})); return hit; }
+    return fresh;
+  }));
 });
 
 /* phone alerts sent by the alerts worker (push-worker/), even when the app is closed */
