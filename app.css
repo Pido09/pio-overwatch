@@ -1945,3 +1945,19 @@ html .side .nav-grp.closing>summary.has-cur{background:linear-gradient(135deg,#1
   .ad-day input:checked+span,.to-card.open .to-names,.to-card.open .to-acts,.to-card.open .to-body>.row-btns,li.tevmem:not(.shut),.acct-m:not([hidden]){animation:none}
   .toast{transition:opacity .15s linear;transform:translateX(-50%)}
 }
+
+/* the "Did not report" tile (admins): a sixth tile on Travel orders; six fit as one row on wide screens, 2 × 3 below */
+.tiles.five.six{grid-template-columns:repeat(6,minmax(0,1fr))}
+@media (max-width:1280px){.tiles.five.six{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media (max-width:640px){.tiles.five.six{grid-template-columns:repeat(3,minmax(0,1fr))!important}}
+.tiles .tile.ns-tile.bad[aria-pressed="true"]{border-color:color-mix(in srgb,var(--red) 60%,var(--line));box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--red) 60%,transparent)}
+.tile.ns-tile.bad .v{color:var(--red)}
+.ns-panel{animation:rise .26s var(--ease-out,ease-out) both}
+@media (prefers-reduced-motion:reduce){.ns-panel{animation:none}}
+
+/* the Did not report filter row: Month / Pay period / All, then the dates */
+.ns-tools{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px}
+.ns-panel .panel-h.ns-tools>div.tabs{display:inline-flex;flex-direction:row;flex:0 1 auto;gap:2px}
+.ns-tools .to-nav b{min-width:9em;text-align:center}
+.ns-all{font-size:14px;color:var(--ink-2)}
+@media (max-width:640px){.ns-tools .tabs{width:100%}.ns-tools .to-nav{width:100%;justify-content:space-between}}

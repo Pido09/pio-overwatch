@@ -1,6 +1,7 @@
 {
-  "ver": "v122",
+  "ver": "v123",
   "notes": [
-    "Smoother feel: windows ease away when closed, the message at the bottom rises in and sinks away, every button gives the same soft press, ticked days and opening cards animate gently"
+    "Travel orders: a Did not report tile for admins. Like the other tiles it opens the Payroll check in place of the list",
+    "Did not report can be shown by Month (the default), Week or All dates, with arrows to step back and forward"
   ]
 }

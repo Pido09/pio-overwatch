@@ -1269,6 +1269,7 @@ function toRange(){
   return null;
 }
 function viewTravel(){
+  if (S.toFilter === 'noshow' && !isAdmin()) S.toFilter = 'upcoming';
   var f = S.toFilter || 'upcoming', td = today(), mine = S.toMine, rg = toRange();
   var dir = S.toSort || (f === 'past' ? 'desc' : 'asc');
   var list = S.travelOrders.filter(function(t){
@@ -1293,17 +1294,18 @@ function viewTravel(){
     ['Prepared', 'Prepared', 'check', tp ? tp + ' to print' : 'All printed', adm && tp ? 'warn' : ''],
     ['past', 'Past', 'clock', 'Already done', ''],
     ['Cancelled', 'Cancelled', 'x', 'Dropped events', '']
-  ].map(function(x){ return tile(x[1], String(cnt(x[0])), x[3], x[4], x[2], 'data-act="toTab" data-t="' + x[0] + '" aria-pressed="' + (f === x[0]) + '"'); }).join('') + '</div>';
+  ].map(function(x){ return tile(x[1], String(cnt(x[0])), x[3], x[4], x[2], 'data-act="toTab" data-t="' + x[0] + '" aria-pressed="' + (f === x[0]) + '"'); }).join('') + nsTile() + '</div>';
+  if (adm) tiles = tiles.replace('<div class="tiles five">', '<div class="tiles five six">');
   var lab = !rg ? 'All dates' : rg.p === 'month' ? fDate(rg.s, { month:'long', year:'numeric' }) : fRange(rg.s, rg.e, { month:'short', day:'numeric', year:'numeric' });
   return { eyebrow: 'Field work', title: 'Travel orders', sub: 'File, prepare and print travel orders.',
     actions: canFileTO() ? '<button class="btn btn-sun" data-act="toNew">' + ic('plus') + 'New travel order</button>' : '',
-    body: nsPanel() + tiles + '<section class="panel"><div class="panel-h"><b>' + esc(tabs.filter(function(x){ return x[0] === f; }).map(function(x){ return x[1].replace(/ \(.*$/, ''); })[0] || '') + '</b>' +
+    body: tiles + (f === 'noshow' ? nsPanel() : '<section class="panel"><div class="panel-h"><b>' + esc(tabs.filter(function(x){ return x[0] === f; }).map(function(x){ return x[1].replace(/ \(.*$/, ''); })[0] || '') + '</b>' +
       '<label class="keep" style="font-size:13.5px"><input type="checkbox" id="toMine"' + (mine ? ' checked' : '') + '>Only mine</label></div>' +
       '<div class="panel-h totools"><div class="to-per"><div class="tabs" role="group" aria-label="Period">' + per.map(function(x){ return '<button data-act="toPer" data-p="' + x[0] + '" aria-pressed="' + ((S.toPer || 'week') === x[0]) + '">' + x[1] + '</button>'; }).join('') + '</div>' +
       (rg ? '<div class="row-btns to-nav"><button type="button" class="icon-btn" data-act="toNav" data-d="-1" aria-label="Previous ' + rg.p + '">' + ic('left') + '</button><b>' + esc(lab) + '</b><button type="button" class="icon-btn" data-act="toNav" data-d="1" aria-label="Next ' + rg.p + '">' + ic('right') + '</button></div>' : '') + '</div>' +
       '<input class="input" id="toQ" type="search" value="' + esc(S.toQ || '') + '" placeholder="Search purpose, place or name" aria-label="Search travel orders">' +
       '<div class="to-opts"><button type="button" class="btn btn-sm btn-ghost" data-act="toAll" aria-pressed="' + !!S.toAllOpen + '">' + ic(S.toAllOpen ? 'minus' : 'plus') + (S.toAllOpen ? 'Close all' : 'Open all') + '</button>' + '<select class="input" id="toTy" aria-label="Type">' + [['all','All types'],['regular','Regular'],['dayoff','Day off']].map(function(o){ return '<option value="' + o[0] + '"' + ((S.toType || 'all') === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select>' + '<button class="btn btn-sm btn-ghost" data-act="toSort" aria-label="' + (dir === 'desc' ? 'Newest first. Change order' : 'Oldest first. Change order') + '">' + (dir === 'desc' ? 'Newest' : 'Oldest') + '<span class="to-sfx"> first</span></button></div></div>' +
-      (list.length ? '<ul class="list">' + list.map(toRow).join('') + '</ul>' : empty('route', 'No travel orders here', 'Try another period, type or tab.', (canFileTO() ? '<button class="btn btn-primary" data-act="toNew">' + ic('plus') + 'New travel order</button>' : ''))) + '</section>' };
+      (list.length ? '<ul class="list">' + list.map(toRow).join('') + '</ul>' : empty('route', 'No travel orders here', 'Try another period, type or tab.', (canFileTO() ? '<button class="btn btn-primary" data-act="toNew">' + ic('plus') + 'New travel order</button>' : ''))) + '</section>') };
 }
 var TO = { names: [] };
 function toModal(id, pre){
@@ -1708,7 +1710,9 @@ document.addEventListener('click', function(ev){ var t = ev.target.closest('[dat
     var fs = document.querySelector('#modal .ns-row.focus'); if (fs){ fs.scrollIntoView({ block: 'center' }); var fi = fs.querySelector('input:not(:disabled)'); if (fi) fi.focus({ preventScroll: true }); }
     return; }
   if (a === 'nsRev'){ var okk = t.dataset.ok === '1'; busy(t, act('reviewNoShow', { id: t.dataset.id, ok: okk }, okk ? 'Confirmed. The order is held back on payroll day.' : 'Report set aside')); return; }
-  S.nsPer = addDays(+t.dataset.d > 0 ? nsPeriod(S.nsPer).e : nsPeriod(S.nsPer).s, +t.dataset.d > 0 ? 1 : -1); render(); }, true);
+  S.nsPer = addDays(+t.dataset.d > 0 ? nsRange().e : nsRange().s, +t.dataset.d > 0 ? 1 : -1); render(); }, true);
+/* the Did not report filter: Month (default), Week or All */
+document.addEventListener('click', function(ev){ var t = ev.target.closest('[data-act="nsMode"]'); if (!t) return; S.nsMode = t.dataset.m; render(); });
 document.addEventListener('submit', function(ev){
   var f = ev.target.closest && ev.target.closest('form[data-form="noShow"]'); if (!f) return;
   ev.preventDefault(); ev.stopImmediatePropagation();
@@ -1723,6 +1727,34 @@ document.addEventListener('submit', function(ev){
   var back = M.nsDay;
   busy(f.querySelector('[type=submit]'), go.then(function(){ closeModal(); toast(adm ? (n ? n + (n === 1 ? ' person' : ' people') + ' marked as not reporting' : 'No one is marked now') : (n ? 'Sent. An admin will confirm it.' : 'Your report was taken back')); render(); if (back) dayPop(back); }), 'merr');
 }, true);
+/* the "Did not report" tile on Travel orders (admins): people marked this pay period, and staff reports waiting.
+   Like the other tiles it is a tab: it shows the Payroll check where the list of travel orders goes. */
+function nsWaitCount(){ return (S.nsReports || []).filter(function(x){ return x.status === 'Pending'; }).length; }
+function nsTile(){
+  if (!isAdmin()) return '';
+  var per = nsRange(), rows = nsInPeriod(per), ppl = {}, wait = nsWaitCount();
+  rows.forEach(function(o){ ppl[o.kind + '|' + o.x.who] = 1; });
+  var n = Object.keys(ppl).length, lab = nsRangeLab(per, true);
+  var sub = (n ? 'Hold back on payroll · ' : 'Everyone reported · ') + lab + (wait ? ' · ' + wait + ' to confirm' : '');
+  return tile('Did not report', String(n), esc(sub), n ? 'bad ns-tile' : wait ? 'warn ns-tile' : 'ns-tile', 'noshow',
+    'data-act="toTab" data-t="noshow" aria-pressed="' + ((S.toFilter || 'upcoming') === 'noshow') + '" aria-label="Did not report: ' + n + (n === 1 ? ' person' : ' people') + ', ' + esc(lab) + (wait ? ', ' + wait + ' reports to confirm' : '') + '. Show the payroll check"');
+}
+/* links that open Travel orders on a given tile (the bell's "reports to confirm") */
+document.addEventListener('click', function(ev){ var t = ev.target.closest('[data-tofilter]'); if (t) S.toFilter = t.dataset.tofilter; }, true);
+/* the dates the Did not report pane covers: a month (default), a week, or everything */
+function nsMode(){ return S.nsMode || 'month'; }
+function nsRange(){
+  var m = nsMode(), d = S.nsPer || today();
+  if (m === 'all') return { s: '0000-01-01', e: '9999-12-31', all: true };
+  if (m === 'week'){ var w0 = addDays(d, -((pd(d).getDay() + 6) % 7)); return { s: w0, e: addDays(w0, 6), week: true }; }   // Monday to Sunday, like the travel order list
+  var last = new Date(+d.slice(0, 4), +d.slice(5, 7), 0).getDate();
+  return { s: d.slice(0, 8) + '01', e: d.slice(0, 8) + String(last), month: true };
+}
+function nsRangeLab(per, short){
+  if (per.all) return 'All dates';
+  if (per.month) return fDate(per.s, { month: short ? 'short' : 'long', year: 'numeric' });
+  return fRange(per.s, per.e, { month: 'short', day: 'numeric', year: 'numeric' });
+}
 /* pay periods are half months: the 1st to the 15th, and the 16th to the end */
 function nsPeriod(d){
   d = d || today(); var ym = d.slice(0, 8), last = new Date(+d.slice(0, 4), +d.slice(5, 7), 0).getDate();
@@ -1738,10 +1770,12 @@ function nsOrderLink(kind, r){ return kind === 'to' ? linkTO(r) : '<button type=
 function nsWhoLabel(kind, who){ return kind === 'ev' ? linkPerson(who, (userOf(who) || {}).name || who) : linkPerson(nameToUser(who), dispName(who)); }
 function nsPanel(){
   if (!isAdmin()) return '';
-  var per = nsPeriod(S.nsPer), rows = nsInPeriod(per), lab = fRange(per.s, per.e, { month: 'short', day: 'numeric', year: 'numeric' });
+  var per = nsRange(), rows = nsInPeriod(per), lab = nsRangeLab(per), unit = per.month ? 'month' : 'week';
+  var modes = [['month', 'Month'], ['week', 'Week'], ['all', 'All']];
   var wait = (S.nsReports || []).filter(function(x){ return x.status === 'Pending'; }).map(function(x){ var r = (x.kind === 'ev' ? S.events : S.travelOrders).filter(function(y){ return y.id === x.orderId; })[0]; return r ? { x: x, r: r } : null; }).filter(Boolean);
-  return '<section class="panel ns-panel' + (rows.length || wait.length ? ' has' : '') + '" aria-labelledby="nsH"><div class="panel-h"><div><b id="nsH">' + ic('noshow') + 'Payroll check' + (rows.length ? ' · ' + rows.length + ' to hold back' : '') + '</b><span class="hint">' + (rows.length ? 'Do not give these orders on payroll day: the people did not report for work.' : 'No one on a travel order or dispatch order was marked as not reporting.') + '</span></div>' +
-    '<div class="row-btns to-nav"><button type="button" class="icon-btn" data-act="nsPer" data-d="-1" aria-label="Previous pay period">' + ic('left') + '</button><b>' + esc(lab) + '</b><button type="button" class="icon-btn" data-act="nsPer" data-d="1" aria-label="Next pay period">' + ic('right') + '</button></div></div>' +
+  return '<section class="panel ns-panel' + (rows.length || wait.length ? ' has' : '') + '" id="nsPanel" aria-labelledby="nsH"><div class="panel-h"><div><b id="nsH">' + ic('noshow') + 'Payroll check' + (rows.length ? ' · ' + rows.length + ' to hold back' : '') + '</b><span class="hint">' + (rows.length ? 'Do not give these orders on payroll day: the people did not report for work.' : 'No one on a travel order or dispatch order was marked as not reporting.') + '</span></div>' +
+    '</div><div class="panel-h ns-tools"><div class="tabs" role="group" aria-label="Show">' + modes.map(function(x){ return '<button type="button" data-act="nsMode" data-m="' + x[0] + '" aria-pressed="' + (nsMode() === x[0]) + '">' + x[1] + '</button>'; }).join('') + '</div>' +
+    (per.all ? '<b class="ns-all">All dates</b>' : '<div class="row-btns to-nav"><button type="button" class="icon-btn" data-act="nsPer" data-d="-1" aria-label="Previous ' + unit + '">' + ic('left') + '</button><b>' + esc(lab) + '</b><button type="button" class="icon-btn" data-act="nsPer" data-d="1" aria-label="Next ' + unit + '">' + ic('right') + '</button></div>') + '</div>' +
     (wait.length ? '<div class="ns-sub">' + ic('flag') + 'Reported by staff, waiting for you (' + wait.length + ')</div><ul class="ns-rows">' + wait.map(function(o){
       return '<li class="wait"><div class="ns-who">' + nsWhoLabel(o.x.kind, o.x.who) + '<span class="ns-d">' + ic('noshow') + 'Reported absent · ' + esc(nsDays(o.x.days)) + '</span></div>' +
         '<div class="ns-what">' + (o.x.kind === 'ev' ? 'Dispatch order' : 'Travel order') + ': ' + nsOrderLink(o.x.kind, o.r) + ' · reported by ' + esc(userName(o.x.username)) + (o.x.why ? ' · <i>' + esc(o.x.why) + '</i>' : '') + '</div>' +
