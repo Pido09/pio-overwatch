@@ -939,10 +939,18 @@ document.addEventListener('click', function(ev){ var t = ev.target.closest('[dat
   S.popSort = t.dataset.s; lSet('pio_popsort', S.popSort); dayPop(S.pop, true); });
 document.addEventListener('click', function(ev){ var t = ev.target.closest('[data-act="popF"]'); if (!t) return;
   S.popF = S.popF === t.dataset.f ? null : t.dataset.f; dayPop(S.pop, true); });
+function standaloneUpTOs(){
+  var td = today(), live = {};
+  S.events.forEach(function(e){ if (e.status !== 'Cancelled') live[e.id] = 1; });
+  return activeTOs().filter(function(t){ return t.dateTo >= td && !(t.eventId && live[t.eventId]) && !isOffsetTO(t); }).sort(function(a, b){ return a.dateFrom < b.dateFrom ? -1 : a.dateFrom > b.dateFrom ? 1 : 0; });
+}
 function evTileModal(f){
   var td = today(), up = S.events.filter(function(e){ return e.status !== 'Cancelled' && e.dateTo >= td; }).sort(evSort);
   var list = f === 'upcoming' ? up : up.filter(function(e){ return evState(e) === f; });
-  modal(f === 'upcoming' ? 'Upcoming events' : EV_LABEL[f], list.length ? '<ul class="evlist">' + list.map(evLine).join('') + '</ul>' : '<p class="hint" style="margin:0">Nothing here right now.</p>', '<button type="button" class="btn btn-ghost" data-act="close">Close</button>');
+  var tos = standaloneUpTOs().filter(function(t){ return f === 'upcoming' ? true : f === 'wait' ? t.status === 'Filed' : f === 'ok' ? t.status === 'Prepared' : false; });
+  var html = (list.length ? (tos.length ? '<div class="dsec" style="margin-top:0">Events · ' + list.length + '</div>' : '') + '<ul class="evlist">' + list.map(evLine).join('') + '</ul>' : '') +
+    (tos.length ? '<div class="dsec"' + (list.length ? '' : ' style="margin-top:0"') + '>Travel orders · ' + tos.length + '</div><ul class="list">' + tos.map(toMini).join('') + '</ul>' : '');
+  modal(f === 'upcoming' ? 'Upcoming on the calendar' : EV_LABEL[f], html || '<p class="hint" style="margin:0">Nothing here right now.</p>', '<button type="button" class="btn btn-ghost" data-act="close">Close</button>');
 }
 function calItems(mine){
   var me = S.me.username, adm = isAdmin(), items = [], live = {};
@@ -972,7 +980,8 @@ function calWeek(ws, items, m){
     var k = addDays(ws, c), d = pd(k), h = holidayOn(k), col = c, names = segs.filter(function(sg){ return sg.c0 <= col && sg.c1 >= col; }).map(function(sg){ return sg.it.t + (sg.it.gap && sg.it.gap.indexOf(k) >= 0 ? ' (no one on this day)' : ''); });
     var cls = 'mc-day' + (d.getMonth() !== m ? ' out' : '') + (h ? ' hol' : '') + (k === td ? ' today' : '');
     var aria = fDate(k, { weekday:'long', month:'long', day:'numeric' }) + (h ? ', ' + h.name : '') + (names.length ? ': ' + names.join('; ') : ', nothing scheduled');
-    cells += '<button type="button" class="' + cls + '" data-act="dayPop" data-d="' + k + '" aria-label="' + esc(aria) + '"><span class="mc-n">' + d.getDate() + '</span>' + (h ? '<span class="mc-hl">' + esc(h.name) + '</span>' : '') + (more[c] ? '<span class="mc-more">+' + more[c] + (narrow ? '' : ' more') + '</span>' : '') + '</button>';
+    var tip = names.length ? ' title="' + esc((h ? h.name + '\n' : '') + names.join('\n')) + '"' : (h ? ' title="' + esc(h.name) + '"' : '');
+    cells += '<button type="button" class="' + cls + '" data-act="dayPop" data-d="' + k + '" aria-label="' + esc(aria) + '"' + tip + '><span class="mc-n">' + d.getDate() + '</span>' + (h ? '<span class="mc-hl">' + esc(h.name) + '</span>' : '') + (more[c] ? '<span class="mc-more">+' + more[c] + (narrow ? '' : ' more') + '</span>' : '') + '</button>';
   }
   var bars = segs.filter(function(sg){ return sg.l < MAXL; }).map(function(sg){ var it = sg.it; return '<span class="mc-bar ' + it.cls + (it.un ? ' b-un' : '') + (it.mine ? ' b-mine' : '') + (sg.cl ? ' cl' : '') + (sg.cr ? ' cr' : '') + '" style="--c0:' + sg.c0 + ';--c1:' + sg.c1 + ';--l:' + sg.l + ';--il:' + (sg.cl ? 0 : 4) + 'px;--ir:' + (sg.cr ? 0 : 4) + 'px">' + (it.gap ? '<span class="mc-t">' + esc(it.t) + '</span>' : esc(it.t)) + gapMarks(it, sg, ws) + '</span>'; }).join('');
   return '<div class="mc-wk" style="--lanes:' + Math.max(1, Math.min(MAXL, ends.length)) + '"><div class="mc-days">' + cells + '</div><div class="mc-bars" aria-hidden="true">' + bars + '</div></div>';
@@ -987,25 +996,35 @@ function gapMarks(it, sg, ws){
 function dupNotice(){ if (!canSched()) return ''; var n = dupPairs().length; return n ? '<div class="dup-note"><span>' + ic('flag') + '<b>' + n + '</b> possible duplicate event' + (n > 1 ? 's' : '') + ' on the calendar</span><button type="button" class="btn btn-sm btn-ghost" data-act="dupReview">Review</button></div>' : ''; }
 function viewCalendar(){
   if (!S.cal){ var t0 = pd(today()); S.cal = { y: t0.getFullYear(), m: t0.getMonth() }; }
-  var y = S.cal.y, m = S.cal.m, first = new Date(y, m, 1), td = today(), cs = canSched();
+  var y = S.cal.y, m = S.cal.m, first = new Date(y, m, 1), td = today(), cs = canSched(), mName = first.toLocaleDateString('en-PH', { month:'long', year:'numeric' });
   var gs = ymd(new Date(y, m, 1 - first.getDay())), mEnd = ymd(new Date(y, m + 1, 0)), items = calItems(!!S.calMine), weeks = '';
   for (var w = 0; w < 6; w++){ var ws = addDays(gs, w * 7); if (ws > mEnd) break; weeks += calWeek(ws, items, m); }
   var up = S.events.filter(function(e){ return e.status !== 'Cancelled' && e.dateTo >= td; }).sort(evSort), cnt = { need: 0, wait: 0, ok: 0 };
   up.forEach(function(e){ var s = evState(e); if (cnt[s] != null) cnt[s]++; });
+  var upTO = standaloneUpTOs(), toWait = upTO.filter(function(t){ return t.status === 'Filed'; }).length, toOk = upTO.filter(function(t){ return t.status === 'Prepared'; }).length;
   var unconf = up.filter(function(e){ return e.status === 'Pending'; }).length, nx = up[0], nn = up.filter(function(e){ return evState(e) === 'need'; })[0];
+  var upSub = up.length && upTO.length ? up.length + (up.length === 1 ? ' event' : ' events') + ' · ' + upTO.length + (upTO.length === 1 ? ' travel order' : ' travel orders')
+    : upTO.length ? upTO.length + (upTO.length === 1 ? ' travel order' : ' travel orders')
+    : (nx ? 'Next: ' + evRelText(nx) : 'Nothing scheduled') + (cs && unconf ? ' · ' + unconf + ' unconfirmed' : '');
   var tiles = '<div class="tiles cal4" style="margin-bottom:16px">' + [
-    ['upcoming', 'Upcoming', 'cal', String(up.length), (nx ? 'Next: ' + evRelText(nx) : 'Nothing scheduled') + (cs && unconf ? ' · ' + unconf + ' unconfirmed' : ''), ''],
-    ['need', 'Incomplete', 'megaphone', String(cnt.need), cnt.need ? 'No place or people yet · next ' + evRelText(nn) : 'Nothing missing', cnt.need ? 'bad' : ''],
-    ['wait', 'Waiting for TO', 'clock', String(cnt.wait), 'People named, travel order not prepared', cnt.wait ? 'warn' : ''],
-    ['ok', 'Ready', 'check', String(cnt.ok), 'People assigned, papers done', 'ok']
+    ['upcoming', 'Upcoming', 'cal', String(up.length + upTO.length), upSub, ''],
+    ['need', 'Incomplete', 'megaphone', String(cnt.need), cnt.need ? 'No place or people yet · next ' + evRelText(nn) : 'No incomplete events', cnt.need ? 'bad' : ''],
+    ['wait', 'Waiting for TO', 'clock', String(cnt.wait + toWait), (cnt.wait + toWait) ? 'Travel order not yet prepared' : 'Nothing waiting for a TO', (cnt.wait + toWait) ? 'warn' : ''],
+    ['ok', 'Ready', 'check', String(cnt.ok + toOk), 'Assigned, papers prepared', 'ok']
   ].map(function(x){ return tile(x[1], x[3], x[4], x[5], x[2], 'data-act="evTile" data-f="' + x[0] + '"'); }).join('') + '</div>';
   var st = { to: 0, leave: 0, off: 0 }, act = S.users.filter(function(u){ return u.active; }); act.forEach(function(u){ var s = statusOn(u.username, td); if (s) st[s.kind === 'off' ? 'off' : s.kind]++; });
+  var navBar = '<div class="cal-top"><div class="row-btns cal-mnav"><button type="button" class="icon-btn" data-act="calPrev" aria-label="Previous month">' + ic('left') + '</button><b>' + esc(mName) + '</b><button type="button" class="icon-btn" data-act="calNext" aria-label="Next month">' + ic('right') + '</button><button type="button" class="btn btn-sm btn-ghost" data-act="calToday">Today</button></div>' +
+    '<div class="row-btns cal-rtools"><label class="keep" style="font-size:13.5px"><input type="checkbox" id="calMine"' + (S.calMine ? ' checked' : '') + '>Only mine</label><button type="button" class="chip cal-key-btn" data-act="calKey" aria-expanded="' + !!S.calKey + '">' + ic('flag') + 'Key</button></div></div>';
   var strip = '<div class="mcstrip"><span><b>' + (act.length - st.to - st.leave - st.off) + '</b> in the office today</span><span><b>' + st.to + '</b> on travel</span><span><b>' + (st.leave + st.off) + '</b> on leave or day off</span><button type="button" class="btn btn-sm btn-ghost" data-act="dayPop" data-d="' + td + '">See who</button></div>';
-  var legend = '<div class="legend lgscroll" style="padding:0"><b class="lgh">Events</b><span><i class="lg b-need"></i>! Incomplete</span><span><i class="lg b-wait"></i>… Waiting for TO</span><span><i class="lg b-ok"></i>✓ Ready</span><span class="lgsep" aria-hidden="true"></span><b class="lgh">People</b><span><i class="lg b-to"></i>Travel order (no event)</span><span><i class="lg b-lv"></i>Leave or day off</span><span class="lgsep" aria-hidden="true"></span><span><i class="lg b-un"></i>Not yet confirmed</span><span><i class="lg lg-gap"></i>No one that day</span><span>★ Yours</span></div>';
-  return { eyebrow: 'Calendar', title: first.toLocaleDateString('en-PH', { month:'long', year:'numeric' }), sub: 'Events, travel and days off. Tap a day for details.',
-    actions: '<button type="button" class="btn btn-glass" data-act="calPrev" aria-label="Previous month">' + ic('left') + '</button><button type="button" class="btn btn-glass" data-act="calToday">Today</button><button type="button" class="btn btn-glass" data-act="calNext" aria-label="Next month">' + ic('right') + '</button>' + (cs ? '<button type="button" class="btn btn-sun" data-act="evNew">' + ic('plus') + 'Add event</button>' : ''),
-    body: tiles + '<section class="panel"><div class="mcbar">' + strip + '<label class="keep" style="font-size:13.5px"><input type="checkbox" id="calMine"' + (S.calMine ? ' checked' : '') + '>Only mine</label></div>' + dupNotice() + '<div class="mcbar" style="padding-top:0">' + legend + '</div>' +
-      '<div class="mc"><div class="mc-dow">' + ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].map(function(d){ return '<div>' + d + '</div>'; }).join('') + '</div>' + weeks + '</div></section>' };
+  var legend = '<div class="cal-key-box' + (S.calKey ? ' open' : '') + '"><div class="legend" style="padding:0"><b class="lgh">Events</b><span><i class="lg b-need"></i>! Incomplete</span><span><i class="lg b-wait"></i>… Waiting for TO</span><span><i class="lg b-ok"></i>✓ Ready</span><span class="lgsep" aria-hidden="true"></span><b class="lgh">People</b><span><i class="lg b-to"></i>Travel order (no event)</span><span><i class="lg b-lv"></i>Leave or day off</span><span class="lgsep" aria-hidden="true"></span><span><i class="lg b-un"></i>Not yet confirmed</span><span><i class="lg lg-gap"></i>No one that day</span><span>★ Yours</span></div></div>';
+  var tdItems = items.filter(function(it){ return it.s <= td && it.e >= td; }), tdHol = holidayOn(td);
+  var mobAgenda = '<div class="cal-today"><div class="cal-today-h"><b>Today · ' + esc(fDate(td, { weekday:'short', month:'short', day:'numeric' })) + (tdHol ? ' · ' + esc(tdHol.name) : '') + '</b><button type="button" class="btn btn-sm btn-ghost" data-act="dayPop" data-d="' + td + '">Open day</button></div>' +
+    (tdItems.length ? '<ul class="cal-today-l">' + tdItems.map(function(it){ return '<li><button type="button" class="cal-td-row" data-act="dayPop" data-d="' + td + '"><i class="lg ' + it.cls + '"></i><span>' + esc(it.t) + '</span>' + ic('right') + '</button></li>'; }).join('') + '</ul>'
+      : '<p class="hint" style="margin:4px 0 0">Nothing scheduled on the calendar today. Tap any date above to see its details.</p>') + '</div>';
+  return { eyebrow: 'Calendar', title: mName, sub: 'Events, travel and days off. Tap a day for details.',
+    actions: cs ? '<button type="button" class="btn btn-sun" data-act="evNew">' + ic('plus') + 'Add event</button>' : '',
+    body: tiles + '<section class="panel">' + navBar + '<div class="mcbar" style="padding-top:0">' + strip + '</div>' + dupNotice() + legend +
+      '<div class="mc"><div class="mc-dow">' + ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].map(function(d){ return '<div>' + d + '</div>'; }).join('') + '</div>' + weeks + '</div>' + mobAgenda + '</section>' };
 }
 /* ----- Notifications ----- */
 function nGet(k){ try { return JSON.parse(lGet('pio_' + k + '_' + S.me.username) || '[]'); } catch(e){ return []; } }
@@ -1116,7 +1135,7 @@ function fieldCrew(){
   if (!crew.length) return '';
   var names = crew.map(function(u){ return shortName(u); });
   return '<button type="button" class="crew" data-act="dayPop" data-d="' + td + '" aria-label="' + esc(crew.length + ' in the field today: ' + names.join(', ') + '. Open today.') + '">' +
-    '<span class="crew-f">' + crew.slice(0, 5).map(function(u){ return avatarHtml(u, 28); }).join('') + (crew.length > 5 ? '<span class="crew-more">+' + (crew.length - 5) + '</span>' : '') + '</span>' +
+    '<span class="crew-f">' + crew.slice(0, 3).map(function(u){ return avatarHtml(u, 28); }).join('') + (crew.length > 3 ? '<span class="crew-more">+' + (crew.length - 3) + '</span>' : '') + '</span>' +
     '<span class="crew-t"><b>' + crew.length + '</b> in the field today</span></button>';
 }
 function monthStrip(){
@@ -1162,12 +1181,11 @@ function tripWhen(x){
 }
 function tripWith(us){
   if (!us.length) return '<span class="mt-with solo">Just you</span>';
-  return '<span class="mt-with"><span class="mt-faces">' + us.slice(0, 4).map(function(u){ return avatarHtml(userOf(u) || { username: u, name: u }, 26); }).join('') + '</span>' +
+  return '<span class="mt-with"><span class="mt-faces">' + us.slice(0, 2).map(function(u){ return avatarHtml(userOf(u) || { username: u, name: u }, 28); }).join('') + '</span>' +
     esc(us.slice(0, 2).map(function(u){ return firstName(u); }).join(', ') + (us.length > 2 ? ' +' + (us.length - 2) : '')) + '</span>';
 }
 function myTripsWidget(n){
   var L = myTrips();
-  setTimeout(countUp, 0);
   if (!L.length) return panel('Your dispatches', 'route', monthStrip() + '<div class="mt-empty"><span class="mt-ic">' + ic('route') + '</span><div><b>No dispatches coming up</b><span>When you are sent to an event, it shows here first.</span></div></div>', '', span(n) + ' mt-panel');
   var x = L[0], now = x.s1 <= today(), d = pd(x.d1);
   var hero = '<button type="button" class="mt-next' + (now ? ' now' : '') + '" data-act="dayPop" data-d="' + x.d1 + '" aria-label="' + esc(tripWhen(x) + ': ' + x.title) + '">' +
@@ -1297,14 +1315,16 @@ function viewTravel(){
   ].map(function(x){ return tile(x[1], String(cnt(x[0])), x[3], x[4], x[2], 'data-act="toTab" data-t="' + x[0] + '" aria-pressed="' + (f === x[0]) + '"'); }).join('') + nsTile() + '</div>';
   if (adm) tiles = tiles.replace('<div class="tiles five">', '<div class="tiles five six">');
   var lab = !rg ? 'All dates' : rg.p === 'month' ? fDate(rg.s, { month:'long', year:'numeric' }) : fRange(rg.s, rg.e, { month:'short', day:'numeric', year:'numeric' });
+  var fCnt = (S.toQ ? 1 : 0) + (S.toType && S.toType !== 'all' ? 1 : 0) + (S.toSort ? 1 : 0), fOpen = !!(S.toFOpen || S.toQ || (S.toType && S.toType !== 'all'));
   return { eyebrow: 'Field work', title: 'Travel orders', sub: 'File, prepare and print travel orders.',
     actions: canFileTO() ? '<button class="btn btn-sun" data-act="toNew">' + ic('plus') + 'New travel order</button>' : '',
     body: tiles + (f === 'noshow' ? nsPanel() : '<section class="panel"><div class="panel-h"><b>' + esc(tabs.filter(function(x){ return x[0] === f; }).map(function(x){ return x[1].replace(/ \(.*$/, ''); })[0] || '') + '</b>' +
-      '<label class="keep" style="font-size:13.5px"><input type="checkbox" id="toMine"' + (mine ? ' checked' : '') + '>Only mine</label></div>' +
+      '<div class="row-btns"><label class="keep" style="font-size:13.5px"><input type="checkbox" id="toMine"' + (mine ? ' checked' : '') + '>Only mine</label>' +
+      '<button type="button" class="btn btn-sm btn-ghost to-ftog" data-act="toFTog" aria-expanded="' + fOpen + '">' + ic('sliders') + 'Filter' + (fCnt ? ' <span class="nf-n">' + fCnt + '</span>' : '') + '</button></div></div>' +
       '<div class="panel-h totools"><div class="to-per"><div class="tabs" role="group" aria-label="Period">' + per.map(function(x){ return '<button data-act="toPer" data-p="' + x[0] + '" aria-pressed="' + ((S.toPer || 'week') === x[0]) + '">' + x[1] + '</button>'; }).join('') + '</div>' +
       (rg ? '<div class="row-btns to-nav"><button type="button" class="icon-btn" data-act="toNav" data-d="-1" aria-label="Previous ' + rg.p + '">' + ic('left') + '</button><b>' + esc(lab) + '</b><button type="button" class="icon-btn" data-act="toNav" data-d="1" aria-label="Next ' + rg.p + '">' + ic('right') + '</button></div>' : '') + '</div>' +
-      '<input class="input" id="toQ" type="search" value="' + esc(S.toQ || '') + '" placeholder="Search purpose, place or name" aria-label="Search travel orders">' +
-      '<div class="to-opts"><button type="button" class="btn btn-sm btn-ghost" data-act="toAll" aria-pressed="' + !!S.toAllOpen + '">' + ic(S.toAllOpen ? 'minus' : 'plus') + (S.toAllOpen ? 'Close all' : 'Open all') + '</button>' + '<select class="input" id="toTy" aria-label="Type">' + [['all','All types'],['regular','Regular'],['dayoff','Day off']].map(function(o){ return '<option value="' + o[0] + '"' + ((S.toType || 'all') === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select>' + '<button class="btn btn-sm btn-ghost" data-act="toSort" aria-label="' + (dir === 'desc' ? 'Newest first. Change order' : 'Oldest first. Change order') + '">' + (dir === 'desc' ? 'Newest' : 'Oldest') + '<span class="to-sfx"> first</span></button></div></div>' +
+      '<div class="to-more' + (fOpen ? ' open' : '') + '"><input class="input" id="toQ" type="search" value="' + esc(S.toQ || '') + '" placeholder="Search purpose, place or name" aria-label="Search travel orders">' +
+      '<div class="to-opts"><button type="button" class="btn btn-sm btn-ghost" data-act="toAll" aria-pressed="' + !!S.toAllOpen + '">' + ic(S.toAllOpen ? 'minus' : 'plus') + (S.toAllOpen ? 'Close all' : 'Open all') + '</button>' + '<select class="input" id="toTy" aria-label="Type">' + [['all','All types'],['regular','Regular'],['dayoff','Day off']].map(function(o){ return '<option value="' + o[0] + '"' + ((S.toType || 'all') === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select>' + '<button class="btn btn-sm btn-ghost" data-act="toSort" aria-label="' + (dir === 'desc' ? 'Newest first. Change order' : 'Oldest first. Change order') + '">' + (dir === 'desc' ? 'Newest' : 'Oldest') + '<span class="to-sfx"> first</span></button></div></div></div>' +
       (list.length ? '<ul class="list">' + list.map(toRow).join('') + '</ul>' : empty('route', 'No travel orders here', 'Try another period, type or tab.', (canFileTO() ? '<button class="btn btn-primary" data-act="toNew">' + ic('plus') + 'New travel order</button>' : ''))) + '</section>') };
 }
 var TO = { names: [] };
@@ -1474,8 +1494,10 @@ document.addEventListener('click', function(ev){
   else if (a === 'toPer'){ S.toPer = t.dataset.p; if (!S.toAnchor) S.toAnchor = today(); render(); }
   else if (a === 'toNav'){ var dv = Number(t.dataset.d), an = S.toAnchor || today(); if ((S.toPer || 'week') === 'week') S.toAnchor = addDays(an, 7 * dv); else { var dm = pd(an); S.toAnchor = ymd(new Date(dm.getFullYear(), dm.getMonth() + dv, 1)); } render(); }
   else if (a === 'toSort'){ var cur = S.toSort || (S.toFilter === 'past' ? 'desc' : 'asc'); S.toSort = cur === 'desc' ? 'asc' : 'desc'; render(); }
+  else if (a === 'toFTog'){ S.toFOpen = !S.toFOpen; render(); if (S.toFOpen){ var sq = document.getElementById('toQ'); if (sq) sq.focus(); } }
   else if (a === 'dayPop') dayPop(t.dataset.d);
   else if (a === 'evTile') evTileModal(t.dataset.f);
+  else if (a === 'calKey'){ S.calKey = !S.calKey; render(); }
   else if (a === 'evPick'){ var pe = S.events.filter(function(x){ return x.id === t.dataset.id; })[0]; if (pe){ closeModal(); dayPop(pe.date); } }
   else if (a === 'evAssign'){ closeModal(); assignModal(t.dataset.id); }
   else if (a === 'notifs') notifModal();

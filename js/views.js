@@ -196,7 +196,8 @@ function avColor(s){ var h = 0; s = String(s || ''); for (var i = 0; i < s.lengt
 function avatarHtml(u, size, cls){
   size = size || 36; var st = 'width:' + size + 'px;height:' + size + 'px';
   if (u && u.photo && /^data:image\//.test(u.photo)) return '<img class="av ' + (cls || '') + '" src="' + esc(u.photo) + '" alt="" style="' + st + '">';
-  return '<span class="av av-i ' + (cls || '') + '" style="' + st + ';background:' + avColor((u && (u.username || u.name)) || '') + ';font-size:' + Math.round(size * 0.36) + 'px" aria-hidden="true">' + esc(initials((u && u.name) || '?')) + '</span>';
+  var ini = initials((u && u.name) || '?'), txt = size < 28 ? ini.slice(0, 1) : ini, fs = Math.max(12, Math.round(size * 0.38));
+  return '<span class="av av-i ' + (cls || '') + '" style="' + st + ';background:' + avColor((u && (u.username || u.name)) || '') + ';font-size:' + fs + 'px" aria-hidden="true">' + esc(txt) + '</span>';
 }
 /* sign in like picking a profile: division, then your name, then your PIN */
 function profilesIn(dv){ return (S.profiles || []).filter(function(x){ return x.active !== false && (dv === '_' ? !S.divisions.some(function(d){ return d.id === x.division; }) : x.division === dv); }).sort(function(a, b){ return a.name.localeCompare(b.name); }); }
@@ -226,8 +227,7 @@ function viewPicker(){
       '<p class="pfx-hint">Forgot your PIN? Ask an admin to reset it.</p></form>';
   }
   return '<div class="pfx pfx-s' + step + intro + '"><header class="pfx-top"><img src="' + LOGO + '" alt="Provincial Information Office seal"><b>PIO Overwatch</b></header>' +
-    '<main class="pfx-main">' + body + '</main>' +
-    (step < 3 ? '<button type="button" class="pfx-alt" data-act="authManual">Sign in with your username</button>' : '') + '</div>';
+    '<main class="pfx-main">' + body + (step < 3 ? '<button type="button" class="pfx-alt" data-act="authManual">Sign in with your username</button>' : '') + '</main></div>';
 }
 /* moving between the steps: the picture you pick glides into place (where the browser can), everything else fades */
 document.addEventListener('click', function(ev){
@@ -353,11 +353,11 @@ function trendChart(data){
 /* ---------- dashboard widgets ---------- */
 var WIDGETS = {
   admin: [
-    ['mine', 'Your offset', 12], ['kpis', 'Summary tiles', 12], ['balances', 'Staff balances', 7], ['queue', 'Waiting for review', 5],
+    ['mine', 'Your offset', 12], ['kpis', 'Summary tiles', 12], ['balances', 'Staff balances', 7], ['queue', 'Needs you', 12],
     ['trend', 'Earned vs used chart', 7], ['divisions', 'Balances by division', 5], ['daysoff', 'Upcoming days off', 6], ['holidays', 'Upcoming holidays', 6], ['activity', 'Recent activity', 12]
   ],
   employee: [
-    ['hero', 'Balance card', 12], ['kpis', 'Summary tiles', 12], ['recent', 'Recent activity', 7], ['requests', 'My days off', 5], ['trend', 'My monthly chart', 7], ['holidays', 'Upcoming holidays', 5]
+    ['queue', 'Needs you', 12], ['hero', 'Balance card', 12], ['kpis', 'Summary tiles', 12], ['recent', 'Recent activity', 7], ['requests', 'My days off', 5], ['trend', 'My monthly chart', 7], ['holidays', 'Upcoming holidays', 5]
   ]
 };
 /* Admins see their own offset in the summary tiles, so the separate "Your offset" strip is not needed. */
@@ -366,16 +366,20 @@ function ensureComing(){ Object.keys(WIDGETS).forEach(function(k){ var L = WIDGE
     // "This week" (coverage + who is out per day) sits right after the summary, before Coming up
     if (!L.some(function(w){ return w[0] === 'week'; })) L.splice(at, 0, ['week', 'This week', 12]);
     if (!L.some(function(w){ return w[0] === 'mytrips'; })) L.unshift(['mytrips', 'Your dispatches', 12]);
-    if (!L.some(function(w){ return w[0] === 'mytasks'; })) L.splice(1, 0, ['mytasks', 'Your tasks', 12]); }); }
+    if (!L.some(function(w){ return w[0] === 'mytasks'; })) L.splice(1, 0, ['mytasks', 'Your tasks', 12]);
+    if (!L.some(function(w){ return w[0] === 'queue'; })) L.unshift(['queue', 'Needs you', 12]); }); }
 function widgetPrefs(){ ensureComing();
   var role = wRole(), all = WIDGETS[role].map(function(w){ return w[0]; }), saved = null;
   try { saved = JSON.parse(lGet('pio_w_' + role) || 'null'); } catch(e){}
   // Phones start with a shorter dashboard; everything can be turned back on in Customize.
-  // Admins start with what needs action (reviews, who's out, what's coming), then the reference panels.
-  if ((!saved || !saved.order) && role === 'admin'){ var first = ['mytrips','mytasks','kpis','queue','week','out','coming','tos','daysoff','tevsum','balances'];
+  // Admins start with what needs action ("Needs you", dispatches, tasks, summary, this week, who's out), then folded reference panels.
+  if ((!saved || !saved.order) && role === 'admin'){ var first = ['queue','mytrips','mytasks','kpis','week','out','coming','tos','daysoff','tevsum','balances'];
     all = all.slice().sort(function(a, b){ var i = first.indexOf(a), j = first.indexOf(b); return (i < 0 ? 99 : i) - (j < 0 ? 99 : j); }); }
+  else if (!saved || !saved.order){ var lead0 = ['queue','mytrips','mytasks'];
+    all = all.slice().sort(function(a, b){ var i = lead0.indexOf(a), j = lead0.indexOf(b); return (i < 0 && j < 0) ? 0 : (i < 0 ? 99 : i) - (j < 0 ? 99 : j); }); }
   if (!saved || !saved.order) return { order: all, hidden: window.innerWidth < 700 ? (role === 'admin' ? ['balances','trend','divisions','daysoff','holidays','activity'] : role === 'regular' ? ['trend','recent','hero','holidays'] : ['trend','holidays','recent']) : [] };
-  if (all.indexOf('mytrips') >= 0 && saved.order.indexOf('mytrips') < 0) saved.order.unshift('mytrips');
+  if (all.indexOf('queue') >= 0 && saved.order.indexOf('queue') < 0) saved.order.unshift('queue');
+  if (all.indexOf('mytrips') >= 0 && saved.order.indexOf('mytrips') < 0) saved.order.splice(saved.order[0] === 'queue' ? 1 : 0, 0, 'mytrips');
   if (all.indexOf('mytasks') >= 0 && saved.order.indexOf('mytasks') < 0) saved.order.splice(saved.order.indexOf('mytrips') + 1, 0, 'mytasks');
   all.forEach(function(id){ if (saved.order.indexOf(id) < 0) saved.order.push(id); });
   saved.order = saved.order.filter(function(id){ return all.indexOf(id) >= 0; });
@@ -386,7 +390,7 @@ function wRole(){ return isAdmin() ? 'admin' : hasLeaves() ? 'regular' : 'employ
 /* Folded panels show only their title bar. Admins start with the reference panels folded;
    opening or closing one is remembered on this device. */
 function wFolded(){ var role = wRole(), f = null; try { f = JSON.parse(lGet('pio_fold_' + role) || 'null'); } catch(e){}
-  return Array.isArray(f) ? f : role === 'admin' ? ['balances','trend','divisions','holidays','activity'] : []; }
+  return Array.isArray(f) ? f : role === 'admin' ? ['coming','tos','daysoff','tevsum','balances','trend','divisions','holidays','activity'] : []; }
 function foldable(html, id, folded){
   if (html.indexOf('<section class="panel ') !== 0) return html;
   return html.replace('<section class="panel ', '<section data-w="' + id + '" class="panel ' + (folded ? 'folded ' : ''))
@@ -432,10 +436,6 @@ function quip(){
   var lw = nextLongWeekend(), br = bridgeDay();
   var span = lw ? fDate(lw.start, { month:'short', day:'numeric' }) + '–' + fDate(lw.end, { month:'short', day:'numeric' }) : '';
   if (lw && lw.now) return 'Long weekend until ' + fDate(lw.end, { weekday:'long', month:'short', day:'numeric' }) + (lw.holiday ? ' (' + lw.holiday.name + ').' : '.');
-  if (isAdmin()){
-    var p = pending().filter(canReview).length;
-    if (p) return p + (p === 1 ? ' entry is' : ' entries are') + ' waiting for your review.';
-  }
   if (lw) return 'Long weekend ahead: ' + span + (lw.holiday ? ' (' + lw.holiday.name + ')' : '') + '.';
   var st = stats(S.me.username);
   if (br && st.free >= 1) return br.holiday.name + ' is on a ' + fDate(br.date, { weekday:'long' }) + '. A day off on ' + fDate(br.bridge, { weekday:'long', month:'short', day:'numeric' }) + ' makes a 4-day weekend.';
@@ -458,11 +458,7 @@ function viewDashboard(){
   items.forEach(function(it){ if (used + it.n > 12) closeRow(); row.push(it); used += it.n; if (used === 12) closeRow(); });
   closeRow();
   items.forEach(function(it){ html += foldable(W[it.id](it.n), it.id, it.f); });
-  var toReview = adm ? pending().filter(canReview).length : 0;
-  var actions = (adm
-      ? (toReview ? '<button class="btn btn-glass" data-go="log">' + ic('plus') + 'Add offset</button><button class="btn btn-sun" data-go="approvals">' + ic('check') + 'Review ' + toReview + '</button>'
-                  : '<button class="btn btn-sun" data-go="log">' + ic('plus') + 'Add offset</button>')
-      : (hasLeaves() ? '<button class="btn btn-glass" data-go="leaves">' + ic('plane') + 'My leaves</button>' : '') + '<button class="btn btn-sun" data-go="log">' + ic('plus') + 'Log offset</button>');
+  var actions = '<button class="btn btn-sun" data-go="log">' + ic('plus') + (adm ? 'Add offset' : 'Log offset') + '</button>';
   return { eyebrow: fDate(today(), { weekday:'long', month:'long', day:'numeric', year:'numeric' }),
     title: greeting() + ', ' + esc(S.me.name.split(' ')[0]) + '!',
     sub: (adm ? officeToday() + (S.dashDiv === 'all' ? '' : ' · ' + esc(divOf(S.dashDiv).short)) : (S.me.division ? divChip(S.me.division) + ' · ' : '') + (hasLeaves() ? esc(S.me.empType) + ' · vacation and sick leave grow by 1.25 days a month.' : esc(S.me.empType || 'JO') + ' · unused offsets carry over every month.')) + (function(){ var q = quip(); return q ? '<span class="quip">' + ic('flag') + '<span>' + esc(q) + '</span></span>' : ''; })() + fieldCrew(),
@@ -477,13 +473,37 @@ function officeToday(){
   return 'Today across the office: ' + ev.length + (ev.length === 1 ? ' event' : ' events') + (need ? ', ' + need + ' still ' + (need === 1 ? 'needs' : 'need') + ' people.' : ', all covered.');
 }
 function span(n){ return 'span-' + n; }
+/* One place at the top of Home for everything waiting on you: reviews, travel orders to prepare,
+   no-show reports, incomplete events and your turn on tasks. Hidden when you are all caught up. */
+function needsYouWidget(n){
+  var adm = isAdmin(), cs = typeof canSched === 'function' && canSched(), td = today();
+  var pend = adm ? pending() : [], rev = adm ? pend.filter(canReview) : [], otherRev = pend.length - rev.length;
+  var toPrep = adm ? (S.travelOrders || []).filter(function(t){ return t.status === 'Filed'; }).length : 0;
+  var nsw = adm ? (S.nsReports || []).filter(function(x){ return x.status === 'Pending'; }).length : 0;
+  var evNeed = cs ? (S.events || []).filter(function(e){ return e.status !== 'Cancelled' && (e.dateTo || e.date) >= td && e.date <= addDays(td, 14) && typeof evState === 'function' && evState(e) === 'need'; }).length : 0;
+  var turns = typeof tasksAll === 'function' && typeof myTurn === 'function' ? tasksAll().filter(myTurn).length : 0;
+  var tot = rev.length + toPrep + nsw + evNeed + turns;
+  if (!tot && !otherRev) return '';
+  var chips = [];
+  if (toPrep) chips.push('<button type="button" class="ny-chip warn" data-act="newsTO" data-t="Filed">' + ic('route') + '<span><b>' + toPrep + '</b> travel ' + (toPrep === 1 ? 'order' : 'orders') + ' to prepare</span>' + ic('right') + '</button>');
+  if (nsw) chips.push('<button type="button" class="ny-chip bad" data-act="newsTO" data-t="noshow">' + ic('flag') + '<span><b>' + nsw + '</b> no-show ' + (nsw === 1 ? 'report' : 'reports') + ' to confirm</span>' + ic('right') + '</button>');
+  if (evNeed) chips.push('<button type="button" class="ny-chip bad" data-act="evTile" data-f="need">' + ic('megaphone') + '<span><b>' + evNeed + '</b> incomplete ' + (evNeed === 1 ? 'event' : 'events') + '</span>' + ic('right') + '</button>');
+  if (turns) chips.push('<button type="button" class="ny-chip" data-go="tasks">' + ic('tick') + '<span><b>' + turns + '</b> task ' + (turns === 1 ? 'step' : 'steps') + ' waiting on you</span>' + ic('right') + '</button>');
+  var showRows = rev.length ? rev.slice(0, 3) : pend.slice(0, 2);
+  var body = (chips.length ? '<div class="ny-chips">' + chips.join('') + '</div>' : '') +
+    (showRows.length ? '<ul class="list">' + showRows.map(function(e){ return entryRow(e, { showName: true, review: true }); }).join('') + '</ul>' : '');
+  var headBtn = pend.length ? '<button class="btn btn-sm btn-ghost" data-go="approvals">' + (pend.length > showRows.length ? 'Review all ' + pend.length : 'Approvals') + '</button>' : '';
+  return panel('Needs you <span class="pill ' + (tot ? 'Pending' : 'off') + '">' + (tot || otherRev) + '</span>', 'bell', body, headBtn, span(n) + ' ny-panel');
+}
 function adminWidgets(staff){
-  var all = sumStats(staff), pend = pending(), m = curMonth(), td = today(), mine = stats(S.me.username);
+  var all = sumStats(staff), m = curMonth(), td = today(), mine = stats(S.me.username);
   var rows = staff.map(function(u){ return { u: u, s: stats(u.username) }; }).sort(function(a,b){ return byDiv(a.u, b.u); });
+  var stToday = { to: 0, off: 0 }; staff.forEach(function(u){ var s = typeof statusOn === 'function' && statusOn(u.username, td); if (s){ if (s.kind === 'to') stToday.to++; else stToday.off++; } });
+  var inOff = Math.max(0, staff.length - stToday.to - stToday.off);
   return {
     mine: function(n){ return '<button class="mine ' + span(n) + '" data-act="requestModal"><span class="k">Your offset</span><b>' + fD(mine.avail) + ' available</b><span class="hint">' + (mine.month ? '+' + fD(mine.month) + ' this month · ' : '') + (mine.pendN + mine.reqN ? (mine.pendN + mine.reqN) + ' waiting for another admin' : 'Nothing waiting') + '</span><span class="go">Use offset' + ic('right') + '</span></button>'; },
     kpis: function(n){ return '<div class="tiles ' + span(n) + '">' +
-      tile('To review', pend.length, pending('USE').length + ' day-off ' + (pending('USE').length === 1 ? 'request' : 'requests') + ' · ' + pending('EARN').length + ' offsets', pend.length ? 'warn' : '', 'clock', 'data-go="approvals"') +
+      tile('In office today', inOff + ' / ' + staff.length, (stToday.to ? stToday.to + ' on travel' : 'No one on travel') + (stToday.off ? ' · ' + stToday.off + ' off' : ''), '', 'users', 'data-act="dayPop" data-d="' + td + '"') +
       tile('Your offset', fD(mine.avail), (mine.month ? '+' + fD(mine.month) + ' this month · ' : '') + (mine.pendN + mine.reqN ? (mine.pendN + mine.reqN) + ' waiting for another admin' : 'Tap to use offset'), '', 'shield', 'data-act="requestModal"') +
       tile(mShort(m) + ' so far', '+' + fD(all.month), 'Usable on ' + closesOn(m), '', 'month', 'data-go="monthly"') +
       tile('Used in ' + mShort(m), fD(all.usedM), 'Days off taken in ' + mShort(m), '', 'plane', 'data-rec="type:USE"') + '</div>' + gapNote(); },
@@ -491,9 +511,7 @@ function adminWidgets(staff){
         rows.map(function(r){ return '<tr class="tap" data-grp="' + esc(r.u.division) + '" data-person="' + esc(r.u.username) + '" tabindex="0"><td><b>' + esc(r.u.name) + '</b><div class="hint">' + esc(r.u.empType) + '</div></td><td class="r num"><b>' + fD(r.s.avail) + '</b>' + (r.s.reqDays ? '<div class="hint">' + fD(r.s.reqDays) + ' requested</div>' : '') + '</td><td class="r num">' + (r.s.month ? '+' + fD(r.s.month) : '—') + '</td>' +
           '<td class="r"><button class="btn btn-sm btn-ghost" data-act="useModal" data-u="' + esc(r.u.username) + '"' + (r.s.avail > 0 && r.u.username !== S.me.username ? '' : ' disabled') + ' aria-label="Record offset use for ' + esc(r.u.name) + '">' + ic('minus') + 'Use</button></td></tr>'; }).join('') + '</tbody></table></div>'
         : empty('users', 'No staff here yet', 'Add employees in Staff, or pick another division.'), divSelect('dashDiv', S.dashDiv, 'Filter by division', true), span(n)); },
-    // shown only when something is waiting; the "To review" tile already says when nothing is
-    queue: function(n){ if (!pend.length) return ''; return panel('Waiting for review', 'clock', pend.length ? '<ul class="list">' + pend.slice(0, 4).map(function(e){ return entryRow(e, { showName: true, review: true }); }).join('') + '</ul>' : empty('check', 'All caught up', 'New offsets and day-off requests appear here.'),
-        pend.length > 4 ? '<button class="btn btn-sm btn-ghost" data-go="approvals">All ' + pend.length + '</button>' : '', span(n)); },
+    queue: needsYouWidget,
     trend: function(n){ return panel('Earned vs used, last 6 months', 'chart', trendChart(trendData(staff.map(function(u){ return u.username; }), 6)), '', span(n)); },
     divisions: function(n){
       var data = S.divisions.map(function(d){ var us = S.users.filter(function(u){ return u.active && u.division === d.id; }); return { d: d, n: us.length, v: sumStats(us).avail }; });
@@ -510,6 +528,7 @@ function adminWidgets(staff){
 function empWidgets(){
   var st = stats(S.me.username), m = curMonth(), td = today();
   return {
+    queue: needsYouWidget,
     hero: function(n){ return '<section class="hero ' + span(n) + '"><button class="hero-main" data-go="monthly"><span class="k">Available offset</span><span class="big">' + fD(st.avail) + '</span>' +
       '<span class="sub">' + (st.reqDays ? fD(st.reqDays) + ' requested · ' + fD(Math.max(st.free, 0)) + ' free to request' : 'Tap to see each month') + '</span></button>' +
       '<div class="hero-r"><button class="box" data-go="monthly"><span>' + fMonth(m) + ' so far</span><b>+' + fD(st.month) + '</b><span>Usable on ' + closesOn(m) + '</span></button>' +
@@ -595,9 +614,10 @@ function checkEarnForm(root, auto){
 }
 function viewLog(){
   var adm = isAdmin(), pre = S.prefill || {}; S.prefill = null;
+  var modeSwitch = '<div class="tabs log-switch" role="group" aria-label="Offset action"><button type="button" aria-pressed="true">' + ic('plus') + (adm ? 'Add offset' : 'Earn offset') + '</button><button type="button" data-act="requestModal" aria-pressed="false">' + ic('plane') + 'Use offset</button></div>';
   return { eyebrow: 'Offsets', title: adm ? 'Add an offset' : 'Log an offset', sub: adm ? 'Log your own extra work, or add one for a staff member who forgot.' : 'Log extra work beyond the ' + S.settings.workdays + '-day schedule. An admin confirms it before it counts.',
-    actions: '<button class="btn btn-glass" data-act="requestModal">' + ic('plane') + 'Use offset</button>',
-    body: '<div class="grid"><form class="panel panel-b stack span-7" data-form="earn" id="earnForm">' + earnFields({ username: pre.username }, adm) +
+    actions: '',
+    body: '<div class="grid"><form class="panel panel-b stack span-7" data-form="earn" id="earnForm">' + modeSwitch + earnFields({ username: pre.username }, adm) +
       '<p class="error" id="err" role="alert"></p><div><button class="btn btn-primary btn-lg" type="submit">' + ic('plus') + (adm ? 'Save offset' : 'Submit for confirmation') + '</button></div></form>' +
       panel('How offsets are counted', 'shield', '<div class="panel-b stack" style="font-size:14px;color:var(--ink-2)">' +
         [['month','The regular schedule is ' + S.settings.workdays + ' workdays a month. Days worked beyond it are offsets.'],

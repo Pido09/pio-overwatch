@@ -1,7 +1,8 @@
 {
-  "ver": "v124",
+  "ver": "v125",
   "notes": [
-    "Smoother on phones: the background glows stay still, so the phone no longer redraws every frosted card all the time",
-    "Cards are solid on phones and tablets and blur less on laptops"
+    "Clearer buttons, outlines, and labels in light and dark mode",
+    "Home now groups everything waiting on you into one Needs you box",
+    "Cleaner sign-in, Calendar, and Travel orders on phones"
   ]
 }

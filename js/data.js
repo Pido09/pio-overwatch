@@ -91,14 +91,6 @@ function newsItems(){
     if (l.username !== me || !after(l.createdAt) || l.createdBy === me || /^ADJ/.test(l.type)) return;
     out.push({ at: l.createdAt, k: 'add', ic: 'plane', go: 'data-go="leaves"', t: leaveName(l.type) + ' recorded: ' + fRange(l.dateFrom, l.dateTo, { month:'short', day:'numeric' }) });
   });
-  if (isAdmin()){
-    var nr = S.entries.filter(function(e){ return e.status === 'Pending' && after(e.createdAt) && e.createdBy !== me; }).length;
-    if (nr) out.push({ at: '9', k: 'add', ic: 'clock', go: 'data-go="approvals"', t: nr + ' new ' + (nr === 1 ? 'entry' : 'entries') + ' to review' });
-    var nsw = (S.nsReports || []).filter(function(x){ return x.status === 'Pending'; }).length;
-    if (nsw) out.push({ at: '9', k: 'add', ic: 'flag', go: 'data-go="travel" data-tofilter="noshow"', t: nsw + ' no-show report' + (nsw === 1 ? '' : 's') + ' to confirm' });
-    var nt = S.travelOrders.filter(function(t){ return t.status === 'Filed' && after(t.createdAt) && t.createdBy !== me; }).length;
-    if (nt) out.push({ at: '9', k: 'add', ic: 'route', go: 'data-act="newsTO" data-t="Filed"', t: nt + ' new travel order' + (nt === 1 ? '' : 's') + ' to prepare' });
-  }
   return out.sort(function(a, b){ return a.at < b.at ? 1 : -1; });
 }
 function newsStrip(){
@@ -893,7 +885,7 @@ var Mock = (function(){
   var divisions = [
     { id:'smpd', name:'Social Media and Production Division', short:'Social Media & Production', color:'#C8202A', icon:'camera', logo:'', order:1 },
     { id:'bantayog', name:'Bantayog Division', short:'Bantayog', color:'#0B2C6E', icon:'monument', logo:'', order:2 },
-    { id:'asd', name:'Admin and Support Division', short:'Admin & Support', color:'#FFFFFF', icon:'folder', logo:'', order:3 }
+    { id:'asd', name:'Admin and Support Division', short:'Admin & Support', color:'#16803A', icon:'folder', logo:'', order:3 }
   ];
   var users = [
     { username:'admin', name:'Maria Santos', role:'admin', division:'asd', pin:'1234', active:true, empType:'Regular' },

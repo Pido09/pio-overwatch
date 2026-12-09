@@ -61,7 +61,7 @@ function taskDue(t){
   if (n === 1) return { cls: 'soon', txt: 'Due tomorrow' };
   return { cls: '', txt: 'Due ' + fDate(t.due, n < 7 ? { weekday: 'long' } : { weekday: 'short', month: 'short', day: 'numeric' }) };
 }
-function faces(list, size, max){ max = max || 3; return list.slice(0, max).map(function(u){ return avatarHtml(userOf(u) || { username: u, name: u }, size); }).join('') + (list.length > max ? '<span class="tk-more" style="width:' + size + 'px;height:' + size + 'px">+' + (list.length - max) + '</span>' : ''); }
+function faces(list, size, max){ size = Math.max(size || 28, 22); max = max || 2; return list.slice(0, max).map(function(u){ return avatarHtml(userOf(u) || { username: u, name: u }, size); }).join('') + (list.length > max ? '<span class="tk-more" style="width:' + size + 'px;height:' + size + 'px">+' + (list.length - max) + '</span>' : ''); }
 function stepWho(t, s){ return s.who.length ? s.who.map(function(u){ return shortName(u) || u; }).join(', ') : s.type === 'proof' ? 'anyone but the writer' : 'anyone on the task'; }
 /* the progress bar: "Assigned" plus one part per step; the part just finished grows in */
 function taskBar(t, big){
@@ -80,12 +80,12 @@ function taskRow(t, opts){
     : '<span class="tk-check ro" aria-hidden="true">' + ic('tick') + '</span>';
   var from = t.createdBy && t.createdBy !== S.me.username && !(who.length === 1 && who[0] === t.createdBy) ? ' · from ' + esc(firstName(t.createdBy)) : '';
   var now = !one && !done && c ? '<span class="tk-prog">' + taskBar(t) + '<span class="tk-now' + (t.sentBack ? ' back' : '') + '">' + (t.sentBack ? 'Sent back: ' : 'Now: ') + '<b>' + esc(c.s.name) + '</b>' +
-    (c.s.who.length ? '<span class="tk-nf">' + faces(c.s.who, 18, 2) + '</span>' : ' · ' + esc(stepWho(t, c.s))) + '</span></span>' : '';
+    (c.s.who.length ? '<span class="tk-nf">' + faces(c.s.who, 22, 2) + '</span>' : ' · ' + esc(stepWho(t, c.s))) + '</span></span>' : '';
   return '<li class="row tk-row' + (done ? ' is-done' : '') + (myTurn(t) ? ' my-turn' : '') + '">' + lead +
     '<button type="button" class="tk-body" data-act="taskOpen" data-id="' + esc(t.id) + '"><span class="tk-t">' + esc(t.title) + '</span>' +
     '<span class="tk-m"><span class="tk-kind">' + ic(tpl.icon) + esc(t.template ? tpl.name : t.kind || 'Task') + '</span><span class="tk-due ' + due.cls + '">' + esc(due.txt) + '</span>' + from + '</span>' + now + '</button>' +
     (nx && !opts.noNext ? '<button type="button" class="tk-next t-' + nx.type + '" data-act="taskStep" data-step="done" data-id="' + esc(t.id) + '">' + ic(nx.icon) + '<span>' + esc(nx.label) + '</span></button>' : '') +
-    (opts.noFaces || (who.length === 1 && who[0] === S.me.username) ? '' : '<span class="tk-faces" data-tip="' + esc(who.map(userName).join('\n')) + '">' + faces(who, 26) + '</span>') + '</li>';
+    (opts.noFaces || (who.length === 1 && who[0] === S.me.username) ? '' : '<span class="tk-faces" data-tip="' + esc(who.map(userName).join('\n')) + '">' + faces(who, 28, 2) + '</span>') + '</li>';
 }
 
 /* ---------- the Tasks page ---------- */

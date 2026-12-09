@@ -4,7 +4,7 @@
    newest version and a few lines on what changed. When it differs from this page's APP_VER, a card offers
    a refresh. Checked when the app comes back to the front and every 10 minutes. Keep APP_VER, version.json
    and the cache name in sw.js the same when publishing. */
-var APP_VER = 'v124';
+var APP_VER = 'v125';
 (function(){
   var shown = null, last = 0;
   function check(force){
@@ -296,13 +296,13 @@ document.addEventListener('change', function(ev){
   st.textContent = '.sr-only{position:absolute!important;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}' +
     '#main:focus{outline:none}.table-wrap:focus-visible{outline:2px solid var(--brand);outline-offset:2px}' +
     '.to-card.flash{animation:flash 1.6s ease-out}@keyframes flash{0%,40%{background:var(--brand-soft)}100%{background:transparent}}' +
-    '.side-search kbd{margin-left:auto;font:600 11px inherit;border:1px solid rgba(255,255,255,.25);border-radius:6px;padding:1px 6px;opacity:.8}@media (pointer:coarse){.side-search kbd{display:none}}' +
+    '.side-search kbd{margin-left:auto;font:600 12px inherit;border:1px solid rgba(255,255,255,.25);border-radius:6px;padding:1px 6px;opacity:.8}@media (pointer:coarse){.side-search kbd{display:none}}' +
     '.sres .row{padding-block:10px}.sres .t{white-space:normal;overflow:visible}' +
-    // dark mode: the green button was too light for white text (3.2:1); this shade passes 4.5:1
-    '@media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .btn-primary{background:#1B7434}:root:not([data-theme="light"]) .btn-primary:hover{background:#16602B}}:root[data-theme="dark"] .btn-primary{background:#1B7434}:root[data-theme="dark"] .btn-primary:hover{background:#16602B}' +
+    // dark mode: primary button uses --brand-fill (passes 4.5:1 with white text)
+    '@media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .btn-primary{background:var(--brand-fill)}:root:not([data-theme="light"]) .btn-primary:hover{background:#16602B}}:root[data-theme="dark"] .btn-primary{background:var(--brand-fill)}:root[data-theme="dark"] .btn-primary:hover{background:#16602B}' +
     // phones and tablets: everything tappable at least 44px
-    // phones: four summary tiles become two rows so labels are not split mid-word; top bar title on one line
-    '@media (max-width:520px){.tiles.cal4{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}}.tile .k{word-break:normal;overflow-wrap:normal}' +
+    // phones: top bar title stays on one line
+    '.tile .k{word-break:normal;overflow-wrap:normal}' +
     '.topbar b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}' +
     // waiting tags sit in a one-line meta row that cuts off on phones; let that row wrap so the tag stays visible
     '.row .m:has(.age){white-space:normal;overflow:visible}' +
@@ -763,7 +763,7 @@ function inMyDiv(u){ var x = userOf(u); return !!x && !!S.me.division && x.divis
     var seg = '<div class="tabs calscope" role="group" aria-label="Show on the calendar">' + [['mine', 'Mine'], ['div', 'My division'], ['all', 'Everyone']].filter(function(o){ return o[0] !== 'div' || S.me.division; })
       .map(function(o){ return '<button type="button" data-act="calScope" data-s="' + o[0] + '" aria-pressed="' + (sc === o[0]) + '">' + o[1] + '</button>'; }).join('') + '</div>';
     v.body = v.body.replace(/<label class="keep" style="font-size:13.5px"><input type="checkbox" id="calMine"[^>]*>Only mine<\/label>/, seg);
-    if (canSkills()) v.actions = (v.actions || '') .replace('<button type="button" class="btn btn-sun" data-act="evNew">', '<button type="button" class="btn btn-glass" data-act="skillsModal">' + ic('users') + 'Staff skills</button><button type="button" class="btn btn-sun" data-act="evNew">');
+    if (canSkills()) v.body = v.body.replace('<div class="row-btns cal-rtools">', '<div class="row-btns cal-rtools"><button type="button" class="btn btn-sm btn-ghost" data-act="skillsModal">' + ic('users') + 'Staff skills</button>');
     return v;
   };
 })();
@@ -771,11 +771,11 @@ document.addEventListener('click', function(ev){ var t = ev.target.closest('[dat
 
 (function(){
   var st = document.createElement('style');
-  st.textContent = '.skchips{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}.skc{font-size:11.5px;font-weight:600;padding:1px 7px;border-radius:999px;background:var(--surface-2);color:var(--ink-2);border:1px solid var(--line)}' +
+  st.textContent = '.skchips{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}.skc{font-size:12px;font-weight:600;padding:1px 7px;border-radius:999px;background:var(--surface-2);color:var(--ink-2);border:1px solid var(--line)}' +
     '.is-busy{opacity:.7}.hint.busy{color:var(--red)}' +
     '.sugrow{display:grid;gap:6px;margin:8px 0}.sugrow>b{font-size:13px}.sugppl{display:flex;flex-wrap:wrap;gap:6px}' +
     '.sugp{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line-strong);background:var(--surface);color:var(--ink);border-radius:12px;padding:6px 10px;cursor:pointer;font:inherit;text-align:left;min-height:40px;transition:background .15s,transform .12s var(--ease-out,ease-out)}' +
-    '.sugp span{display:flex;flex-direction:column;line-height:1.2;font-weight:600;font-size:13.5px}.sugp small{font-weight:500;font-size:11.5px;color:var(--muted)}.sugp svg{width:16px;height:16px;flex:none}' +
+    '.sugp span{display:flex;flex-direction:column;line-height:1.2;font-weight:600;font-size:13.5px}.sugp small{font-weight:500;font-size:12px;color:var(--muted)}.sugp svg{width:16px;height:16px;flex:none}' +
     '.sugp.on{background:var(--brand-soft);border-color:var(--brand);color:var(--brand-strong)}.sugp.busy small{color:var(--red)}.sugp:active{transform:scale(.97)}' +
     '.tosug{margin-top:10px;padding:10px 12px;border:1px dashed var(--line-strong);border-radius:12px}' +
     '.skrow{border:0;padding:0;margin:0 0 10px}.skrow legend{font-weight:600;font-size:14px;margin-bottom:6px}.skgrid{display:flex;flex-wrap:wrap;gap:6px}' +
@@ -966,7 +966,7 @@ document.addEventListener('click', function(ev){
     '.kbar{grid-area:bar;height:5px;border-radius:99px;background:var(--surface-2);overflow:hidden}.kbar i{display:block;height:100%;background:var(--brand)}.kcard.low .kbar i{background:var(--red)}' +
     '.kitsum{padding:4px 18px 14px;font-size:14px}.kitsum b{font-variant-numeric:tabular-nums}' +
     '.ndays{display:grid}.nday{display:grid;grid-template-columns:64px 1fr;gap:12px;padding:12px 18px;border-top:1px solid var(--line)}.nday:first-child{border-top:0}' +
-    '.ndate{display:flex;flex-direction:column;align-items:center;justify-content:flex-start;border-radius:12px;background:var(--surface-2);padding:6px 4px;height:max-content}.ndate b{font:800 22px/1 var(--f-display,inherit)}.ndate span{font-size:12px;font-weight:700;text-transform:uppercase}.ndate small{font-size:11px;color:var(--muted)}.ndate.bad{background:var(--red-soft);color:var(--red)}' +
+    '.ndate{display:flex;flex-direction:column;align-items:center;justify-content:flex-start;border-radius:12px;background:var(--surface-2);padding:6px 4px;height:max-content}.ndate b{font:800 22px/1 var(--f-display,inherit)}.ndate span{font-size:12px;font-weight:700;text-transform:uppercase}.ndate small{font-size:12px;color:var(--muted)}.ndate.bad{background:var(--red-soft);color:var(--red)}' +
     '.nlist{display:grid;gap:8px;min-width:0}.nev{display:flex;gap:10px;align-items:flex-start;justify-content:space-between}.nev .grow{min-width:0}' +
     '.kitline{display:flex;align-items:center;gap:6px;font-size:13px;font-weight:600;color:var(--brand-strong);margin-top:4px;flex-wrap:wrap}.kitline svg{width:14px;height:14px}.kitline.none{color:var(--gold)}' +
     '.invgrp{display:flex;align-items:center;gap:10px;padding:14px 4px 6px;border-top:1px solid var(--line);margin-top:6px}.invgrp:first-child{border-top:0;margin-top:0}.invgrp .hint{margin-left:auto}' +
@@ -974,10 +974,10 @@ document.addEventListener('click', function(ev){
     '.kf{display:inline-flex;align-items:center;gap:5px;font-size:13px;font-weight:600;padding:4px 10px;border-radius:999px;border:1px dashed var(--line-strong);color:var(--muted)}.kf svg{width:14px;height:14px}.kf.on{border-style:solid;border-color:var(--brand);background:var(--brand-soft);color:var(--brand-strong)}' +
     '.kfp{font-weight:800;color:var(--muted)}.kfsum{margin-left:auto;font-size:12.5px;color:var(--muted)}' +
     '.kstep{border:1px solid var(--line);border-radius:14px;padding:10px 12px}.kstep-h{display:flex;align-items:center;gap:8px;margin-bottom:8px}.kstep-h .hint{margin-left:auto}.kstep-h .kic{width:26px;height:26px}' +
-    '.kn{display:grid;place-items:center;width:20px;height:20px;border-radius:50%;background:var(--ink);color:var(--surface);font-size:11px;font-weight:800}' +
+    '.kn{display:grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--ink);color:var(--surface);font-size:12px;font-weight:800}' +
     '.kjoin{text-align:center;font:800 18px/1 var(--f-display,inherit);color:var(--muted);margin:4px 0}' +
     '.kchips{display:flex;flex-wrap:wrap;gap:6px}.kchip{display:inline-flex;align-items:center;gap:8px;border:1px solid var(--line-strong);border-radius:12px;padding:8px 12px;cursor:pointer;font-size:13.5px;min-height:40px}' +
-    '.kchip span{display:flex;flex-direction:column;line-height:1.2;font-weight:600}.kchip small{font-weight:500;color:var(--muted);font-size:11.5px}.kchip:has(input:checked){background:var(--brand-soft);border-color:var(--brand);color:var(--brand-strong)}' +
+    '.kchip span{display:flex;flex-direction:column;line-height:1.2;font-weight:600}.kchip small{font-weight:500;color:var(--muted);font-size:12px}.kchip:has(input:checked){background:var(--brand-soft);border-color:var(--brand);color:var(--brand-strong)}' +
     '@media (max-width:640px){.kitrow{padding:12px 12px 4px}.kplus{display:none}.kcard{flex:1 1 calc(50% - 8px)}.nday{grid-template-columns:52px 1fr;padding:12px}.nev{flex-direction:column}}' +
     '@media (pointer:coarse){.kchip{min-height:44px}}';
   document.head.appendChild(st);
@@ -1114,10 +1114,9 @@ function dashMotion(force){
   if (lessMotion()) return;
   var g = document.querySelector('.grid.dash'); if (!g) return;
   var kids = [].slice.call(g.children);
-  kids.forEach(function(c, i){ c.style.setProperty('--i', Math.min(i, 8)); });
+  kids.forEach(function(c, i){ c.style.setProperty('--i', Math.min(i, 4)); });
   g.classList.add('rise-in');
-  setTimeout(function(){ g.classList.remove('rise-in'); }, 1200);
-  [].slice.call(g.querySelectorAll('.tile .v, .hero .big, .hero-r .box b')).forEach(function(el, i){ countTo(el, 180 + i * 70); });
+  setTimeout(function(){ g.classList.remove('rise-in'); }, 600);
 }
 (function(){ var R = render; render = function(){ R.apply(this, arguments); try { dashMotion(); } catch(e){} }; })();
 
