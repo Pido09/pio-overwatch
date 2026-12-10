@@ -4,7 +4,7 @@
 //   (the newer page is still saved for next time);
 // - other files (firebase.js, pictures) open from the saved copy and are refreshed quietly in the background.
 // version.json (the update check) always goes to the network. Data calls to Firebase are never cached.
-var CACHE = 'pio-offsets-v125';
+var CACHE = 'pio-offsets-v126';
 var SHELL = ['./', 'index.html', 'app.css', 'js/core.js', 'js/views.js', 'js/events.js', 'js/documents.js', 'js/data.js', 'js/tasks.js', 'js/pub.js', 'js/push.js', 'js/app.js', 'config.js', 'pio-logo.webp', 'pio-digital.webp', 'capitol.webp', 'icon-192.png', 'icon-maskable-192.png', 'apple-touch-icon.png', 'badge-96.png', 'manifest.webmanifest'];
 
 var LIBS = 'pio-libs';   // big files that rarely change (firebase.js, pictures): kept across updates

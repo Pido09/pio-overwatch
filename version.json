@@ -1,8 +1,8 @@
 {
-  "ver": "v125",
+  "ver": "v126",
   "notes": [
-    "Clearer buttons, outlines, and labels in light and dark mode",
-    "Home now groups everything waiting on you into one Needs you box",
-    "Cleaner sign-in, Calendar, and Travel orders on phones"
+    "Calmer Home: one Needs you box holds your updates and warnings, the folded boxes are one short list at the end, and box titles have no icons",
+    "Day-off requests can be cancelled with a clear Cancel request button (tap again to confirm); admins can cancel an approved day off that has not come yet",
+    "The yellow button on Home is now Use offset"
   ]
 }

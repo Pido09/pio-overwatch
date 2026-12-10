@@ -2018,3 +2018,38 @@ html .side .nav-grp.closing>summary.has-cur{background:linear-gradient(135deg,#1
   .panel .panel{background:transparent!important}
   .modal>.panel-h,.modal>.modal-f{background:var(--surface)!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
 }
+
+/* ---------- calmer screens: one box asks for attention, titles without icons, colour only where it means something ---------- */
+/* box titles: words only (icons stay on rows and buttons, where they help scanning) */
+.panel-h h2>svg.i,.panel-h h2>.fold-t>svg.i{display:none}
+/* softer edges: thinner lines inside boxes, no floating shadows */
+.panel{box-shadow:none!important}
+.panel-h{border-bottom-color:color-mix(in srgb,var(--line) 65%,transparent)}
+.row{border-top-color:color-mix(in srgb,var(--line) 65%,transparent)}
+/* "Needs you" looks like the other boxes; its count and the small coloured icons carry the urgency */
+.panel.ny-panel{border-color:color-mix(in srgb,var(--line) 70%,transparent);background:var(--glass,var(--surface))}
+.ny-chip.warn,.ny-chip.bad{background:var(--surface);border-color:var(--line)}
+.ny-news .ny-sub{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 18px 6px;border-top:1px solid color-mix(in srgb,var(--line) 65%,transparent);font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.ny-chips+.ny-news .ny-sub,.panel-h+.ny-news .ny-sub{border-top:0}
+.ny-news .ny-sub .btn{text-transform:none;letter-spacing:0}
+.ny-news .list .row:first-child{border-top:0}
+/* folded panels: one quiet list instead of a wall of title-only cards */
+.dash-more .panel-h{border-bottom:0;padding-bottom:4px}
+.more-l{list-style:none;margin:0;padding:4px 8px 10px;display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:2px 8px}
+.more-r{all:unset;box-sizing:border-box;cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;min-height:44px;padding:8px 10px;border-radius:10px;font-size:14.5px;font-weight:600;color:var(--ink-2);transition:background-color .15s ease-out,color .15s ease-out}
+.more-r svg.i{width:16px;height:16px;color:var(--muted);flex:none}
+.more-r:hover{background:var(--surface-2);color:var(--ink)}
+.more-r:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+/* task step buttons: neutral until the last step (posting), which stays green. Violet now only means travel. */
+.tk-next.s0,.tk-next.s1,.tk-next.t-work,.tk-next.t-proof{background:var(--surface-2);color:var(--ink);border-color:var(--line)}
+.tk-pipe-s.s0 .tk-pipe-n,.tk-pipe-s.s1 .tk-pipe-n,.tk-ed,.tk-capchg{color:var(--ink-2)}
+.rp-l li.proof svg.i{color:var(--muted)}
+.nk-task .nk-ic{background:var(--surface-2);color:var(--ink-2)}
+/* the greeting: one line under the name, and a shorter header on phones */
+.band .keep-sub{max-width:70ch}
+@media (max-width:640px){
+  .band{padding-top:16px;padding-bottom:18px;border-radius:0 0 22px 22px}
+  .band h1{font-size:20px}
+  .band .row-btns .btn{min-height:44px}
+  .more-l{grid-template-columns:1fr;padding:2px 6px 8px}
+}

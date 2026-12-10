@@ -79,7 +79,7 @@ document.addEventListener('click', function(ev){
     '<button type="button" class="btn btn-ghost" data-act="close">Cancel</button><button class="btn btn-primary" type="submit">Save PIN</button>', 'changePin');
   if (a === 'pinModal') return modal('Reset PIN for ' + esc(userName(t.dataset.u)), '<input type="hidden" name="username" value="' + esc(t.dataset.u) + '"><div class="field"><label for="rp">New PIN</label><input class="input pin" id="rp" name="pin" inputmode="numeric" maxlength="4" required><span class="hint">They will be signed out on all devices. Tell them the new PIN in person.</span></div>',
     '<button type="button" class="btn btn-ghost" data-act="close">Cancel</button><button class="btn btn-primary" type="submit">Reset PIN</button>', 'resetPin');
-  if (a === 'del'){ busy(t, act('deleteEntry', { id: t.dataset.id }, 'Entry removed').then(closeModal), 'merr'); return; }
+  if (a === 'del'){ if (!sure(t, t.dataset.ask || 'Tap again to remove')) return; busy(t, act('deleteEntry', { id: t.dataset.id }, t.dataset.msg || 'Entry removed').then(closeModal), 'merr'); return; }
   if (a === 'startEntryTO'){ busy(t, act('startEntryTO', { id: t.dataset.id }, 'Travel order started. Prepare it in Travel orders.').then(closeModal), 'merr'); return; }
   if (a === 'review'){ var d = t.dataset.d, ovr = t.dataset.override === '1';
     if (ovr && t.dataset.sure !== '1'){ t.dataset.sure = '1'; t.innerHTML = ic('check') + 'Tap again to approve'; return; }   // a second tap confirms the override

@@ -100,9 +100,18 @@ function newsStrip(){
     '<ul class="list">' + show.map(function(x){ return '<li class="row tap" ' + x.go + ' tabindex="0"><span class="mark ak-' + x.k + '">' + ic(x.ic) + '</span><div class="body"><div class="t">' + esc(x.t) + '</div>' + (x.at.length > 2 ? '<div class="m">' + ago(x.at) + '</div>' : '') + '</div><span class="go-i">' + ic('right') + '</span></li>'; }).join('') + '</ul>' +
     (list.length > show.length ? '<div class="panel-b hint">and ' + (list.length - show.length) + ' more</div>' : '') + '</section>';
 }
+/* the same updates as rows at the end of "Needs you", so Home has one box asking for attention, not two */
+function newsBlock(){
+  var list = newsItems(); if (!list.length) return '';
+  var show = list.slice(0, 5);
+  return '<div class="ny-news"><div class="ny-sub"><span>Since your last visit</span><button class="btn btn-sm btn-ghost" data-act="newsDone">Got it</button></div>' +
+    '<ul class="list">' + show.map(function(x){ return '<li class="row tap" ' + x.go + ' tabindex="0"><span class="mark ak-' + x.k + '">' + ic(x.ic) + '</span><div class="body"><div class="t">' + esc(x.t) + '</div>' + (x.at.length > 2 ? '<div class="m">' + ago(x.at) + '</div>' : '') + '</div><span class="go-i">' + ic('right') + '</span></li>'; }).join('') + '</ul>' +
+    (list.length > show.length ? '<div class="panel-b hint">and ' + (list.length - show.length) + ' more</div>' : '') + '</div>';
+}
 (function(){
   var D = viewDashboard;
-  viewDashboard = function(){ var v = D(), n = newsStrip(); if (n) v.body = v.body.replace('<div class="grid dash">', '<div class="grid dash">' + n); return v; };
+  // only when "Needs you" is turned off in Customize: then the updates keep their own box
+  viewDashboard = function(){ var v = D(); if (v.body.indexOf('ny-panel') < 0){ var n = newsStrip(); if (n) v.body = v.body.replace('<div class="grid dash">', '<div class="grid dash">' + n); } return v; };
 })();
 document.addEventListener('click', function(ev){
   var t = ev.target.closest('[data-act]'); if (!t) return;
@@ -1082,7 +1091,7 @@ function yes(v){ return v === true || v === 'on' || v === '1' || v === 'true'; }
       if (!(dd >= 0.5) || dd * 2 !== Math.round(dd * 2)) return fail('Days must be in half-day steps.'); if (dd > free + 1e-9) return fail('You have ' + fD(Math.max(free,0)) + ' available to request.' + (!early && earnedNow(me.username) ? ' Tick "Use offsets earned this month" to include this month’s.' : ''));
       var au = adm && others(me) === 0; entries.push({ id:'e' + nid(), username:me.username, type:'USE', date:p.date, category:'Used', days:dd, event:'', venue:'', endTime:'', status: au ? 'Confirmed' : 'Pending', note: early ? 'Uses offsets earned this month' : '', early: early, createdBy:me.username, createdAt:now, reviewedBy: au ? me.username : '', reviewedAt: au ? now : '' }); if (au) autoTO(entries[entries.length - 1], me, now);
       log(me, 'Requested a day off', me.username, p.date + ' · ' + dd + ' day(s)' + (early ? ' · uses this month’s offsets' : '')); return ok(me); }
-    if (a === 'deleteEntry'){ var i = entries.findIndex(function(e){ return e.id === p.id; }); if (i < 0) return fail('Entry not found.'); var e = entries[i]; if (!adm && !(e.username === me.username && e.status === 'Pending')) return fail('You can only remove your own pending entries.'); entries.splice(i,1); log(me, 'Removed an entry', e.username, e.date + ' · ' + e.days + ' day(s)'); return ok(me); }
+    if (a === 'deleteEntry'){ var i = entries.findIndex(function(e){ return e.id === p.id; }); if (i < 0) return fail('Entry not found.'); var e = entries[i]; if (!adm && !(e.username === me.username && e.status === 'Pending')) return fail('You can only remove your own pending entries.'); entries.splice(i,1); log(me, e.type === 'USE' ? (e.status === 'Pending' ? 'Cancelled a day-off request' : 'Cancelled a day off') : 'Removed an entry', e.username, e.date + ' · ' + e.days + ' day(s)'); return ok(me); }
     if (a === 'changePin'){ if (p.oldPin !== me.pin) return fail('Current PIN is wrong.'); if (!/^\d{4}$/.test(p.newPin)) return fail('PIN must be exactly 4 digits.'); me.pin = p.newPin; log(me, 'Changed own PIN', me.username); return ok(me); }
     /* tasks: admins and division leaders give tasks to anyone; everyone may give themselves a task.
        A task follows a template: a chain of steps, each with its own people (layout, caption, proofreading, posting...).
