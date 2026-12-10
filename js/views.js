@@ -453,8 +453,10 @@ function viewDashboard(){
   var F = wFolded();
   // Folded panels no longer stand as a wall of title-only cards: they become one short list at the end ("More on Home").
   var all = P.order.filter(function(id){ return P.hidden.indexOf(id) < 0 && W[id] && W[id](widgetDef(id)[2]); });
-  var more = all.filter(function(id){ return F.indexOf(id) >= 0; });
-  var items = all.filter(function(id){ return F.indexOf(id) < 0; }).map(function(id){ return { id: id, f: false, n: widgetDef(id)[2] }; });
+  // Your own boxes (Needs you, dispatches, tasks, this week...) fold in place to just their title; reference boxes go to the list.
+  var PRIMARY = ['queue','mytrips','mytasks','week','out','kpis','hero','mine','requests','recent'];
+  var more = all.filter(function(id){ return F.indexOf(id) >= 0 && PRIMARY.indexOf(id) < 0; });
+  var items = all.filter(function(id){ return more.indexOf(id) < 0; }).map(function(id){ return { id: id, f: F.indexOf(id) >= 0, n: widgetDef(id)[2] }; });
   var row = [], used = 0;
   function closeRow(){ if (row.length && used < 12){ var grow = 12 - used, k = row.length; row.forEach(function(it, i){ var add = Math.floor(grow / k) + (i < grow % k ? 1 : 0); it.n += add; }); } row = []; used = 0; }
   items.forEach(function(it){ if (used + it.n > 12) closeRow(); row.push(it); used += it.n; if (used === 12) closeRow(); });

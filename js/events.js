@@ -843,7 +843,7 @@ function assignModal(id){
 function evCard(e){
   var st = evState(e), cs = canSched(), adm = isAdmin(), tasking = evKind(e) === 'tasking', ppl = evPeople(e, evDayFor(e)), mine = evMine(e, S.me.username), ts = evLinked(e);
   var row = function(k, v){ return '<dt>' + k + '</dt><dd>' + v + '</dd>'; };
-  var people = ppl.length ? '<div class="pp pbubs">' + ppl.map(function(p){ var ns = evNoShow(e, p), nw = ns.length ? [] : evNoShow(e, p, true), nsOn = nsTargets(e).length > 0; return personBubble(p.u, p.name, { avAct: nsOn ? 'data-act="nsEv" data-id="' + esc(e.id) + '" data-who="' + esc(p.u || p.name) + '"' : '', avLab: (isAdmin() ? 'Mark ' : 'Report ') + p.name + ' as not reporting for work', cls: ns.length ? 'noshow' : nw.length ? 'nswait' : p.st === 'To prepare' || p.st === 'Assigned' ? 'wait' : p.st ? 'ok' : '', sub: ns.length ? esc('Did not report · ' + nsDays(ns)) + nsUndoBtns(e, p) : esc(nw.length ? 'Reported absent · waiting' : [p.st, p.part].filter(Boolean).join(' · ')), tip: ns.length ? 'Did not report for work: ' + nsDays(ns) : nw.length ? 'Reported as not reporting for work (' + nsDays(nw) + '). An admin has not confirmed it yet.' : [p.st, p.part].filter(Boolean).join(' · ') }); }).join('') + '</div>' : (e.status === 'Cancelled' ? '<span class="hint">None</span>' : st === 'dayoff' ? '<span class="hint">No one needed: this event only carries a day-off travel order</span>' : '<span class="pill e-need">No one dispatched yet</span>');
+  var people = ppl.length ? '<div class="pp pbubs">' + ppl.map(function(p){ var ns = evNoShow(e, p), nw = ns.length ? [] : evNoShow(e, p, true), nsOn = nsTargets(e).length > 0; return personBubble(p.u, p.name, { avAct: nsOn ? 'data-act="nsEv" data-id="' + esc(e.id) + '" data-who="' + esc(p.u || p.name) + '"' : '', avLab: (isAdmin() ? 'Mark ' : 'Report ') + p.name + ' as not reporting for work', cls: ns.length ? 'noshow' : nw.length ? 'nswait' : p.st === 'To prepare' || p.st === 'Assigned' ? 'wait' : p.st ? 'ok' : '', sub: ns.length ? esc('Did not report · ' + nsDays(ns)) + nsUndoBtns(e, p) : esc(nw.length ? 'Reported absent · waiting' : [p.st, p.part].filter(Boolean).join(' · ')), tip: ns.length ? 'Did not report for work: ' + nsDays(ns) : nw.length ? 'Reported as not reporting for work (' + nsDays(nw) + '). An admin has not confirmed it yet.' : [p.st, p.part].filter(Boolean).join(' · ') }); }).join('') + '</div>' : (e.status === 'Cancelled' ? '<span class="hint">None</span>' : st === 'dayoff' ? '<span class="hint">No one needed: this event only carries a day-off travel order</span>' : '<span class="hint">No one yet</span>');
   // people whose day-off travel order names this event: shown apart, never as dispatched
   var offN = []; evOffsetTOs(e).forEach(function(t){ (t.names || []).forEach(function(n){ if (offN.indexOf(n) < 0) offN.push(n); }); });
   if (offN.length) people += '<div class="hint" style="margin-top:6px">' + ic('plane') + ' Day off only, not dispatched: ' + offN.map(function(n){ return linkPerson(nameToUser(n), dispName(n)); }).join(', ') + '</div>';
@@ -869,12 +869,13 @@ function evCard(e){
     (cs && e.status !== 'Cancelled' && evDupes(e, 0.55).length ? '<button type="button" class="pill e-wait dup-chip" data-act="dupReview">' + ic('flag') + 'Possible duplicate</button>' : '') + '</h4><dl>' +
     (e.status === 'Cancelled' ? row('Removed', 'Cancelled' + (e.removeNote ? ' · ' + esc(e.removeNote) : '') + (e.updatedBy ? ' <span class="hint">by ' + esc(firstName(e.updatedBy)) + '</span>' : '')) : '') +
     ((e.moves || []).length ? row('Moved', (function(m){ var f = function(x){ return String(x).split(' to ').map(function(d){ return fDate(d, { month: 'short', day: 'numeric' }); }).join('–'); }; return 'From ' + esc(f(m.from)) + ' to ' + esc(f(m.to)) + (m.note ? ' · ' + esc(m.note) : ''); })(e.moves.slice(-1)[0])) :'') +
-    row('Date', esc(evDates(e))) + (evTimes(e) ? row('Time', esc(evTimes(e))) : '') + row('Place', e.venue ? esc(e.venue) : '<span class="pill e-need">Not set yet</span>') +
+    // inside a day window the title already says the day and the left column the start time: repeat them only when they add something
+    ((!EV_DAY || (e.dateTo || e.date) !== e.date) ? row('Date', esc(evDates(e))) : '') + (evTimes(e) && (!EV_DAY || /[–-]/.test(evTimes(e))) ? row('Time', esc(evTimes(e))) : '') + row('Place', e.venue ? esc(e.venue) : '<span class="pill e-need">Not set yet</span>') +
     row('Sent by', tasking ? 'Dispatch order <span class="hint">(within the Capitol)</span>' : 'Travel order') + row('Dispatched', people) +
     row('Needed', evNeedsText(e).length ? evNeedsText(e).map(function(n){ return '<span class="pill off">' + esc(n) + '</span>'; }).join(' ') : '<span class="hint">Not specified</span>') +
     (e.requester ? row('Requested by', esc(e.requester)) : '') + (e.contact ? row('Contact', esc(e.contact)) : '') + (e.note ? row('Notes', esc(e.note)) : '') +
     (gear.length ? row('Gear', esc(gear.map(function(i){ return i.name; }).join(', '))) : '') +
-    row('Status', e.status === 'Confirmed' ? 'Confirmed' + (e.confirmedBy ? ' by ' + esc(firstName(e.confirmedBy)) : '') : e.status === 'Pending' ? 'Waiting for an admin to confirm' : 'Cancelled') + '</dl>' +
+    (e.status === 'Confirmed' && e.confirmedBy ? row('Confirmed by', esc(firstName(e.confirmedBy))) : '') + '</dl>' +
     (acts ? '<div class="acts-row">' + acts + '</div>' : '') + '</article>';
 }
 function evLine(e){
@@ -898,13 +899,19 @@ function dayPop(k, inPlace){
     nameToggle() + '<div class="tabs" role="group" aria-label="Sort events">' + [['need', 'Needs people first'], ['ok', 'Ready first'], ['time', 'By time']].map(function(x){ return '<button type="button" data-act="popSort" data-s="' + x[0] + '" aria-pressed="' + (popSort === x[0]) + '">' + x[1] + '</button>'; }).join('') + '</div></div>' : '';
   var away = []; S.users.filter(function(u){ return u.active; }).forEach(function(u){ var s = statusOn(u.username, k); if (s) away.push({ u: u, s: s }); });
   var ents = S.entries.filter(function(e){ return e.date === k && e.status !== 'Rejected' && (adm || e.username === S.me.username); });
+  // travel orders without an event on the calendar (they show as violet bars in the month) are listed here too
+  var live = {}; S.events.forEach(function(e){ if (e.status !== 'Cancelled') live[e.id] = 1; });
+  var trips = activeTOs().filter(function(t){ return t.dateFrom <= k && t.dateTo >= k && !(t.eventId && live[t.eventId]) && !isOffsetTO(t); });
+  var tripsHtml = trips.length ? '<div class="dsec">Trips <span class="hint">· ' + trips.length + '</span></div><ul class="list dtrips">' + trips.map(toMini).join('') + '</ul>' : '';
   var body = (h ? '<div class="info-note">' + ic('flag') + '<span>' + esc(h.name) + ' · ' + esc(h.kind) + ' holiday</span></div>' : '') +
-    '<div class="dlay"><div class="dmain"><div class="dsec">Events' + (total ? ' <span class="hint">· ' + (popF ? evs.length + ' of ' + total : total) + '</span>' : '') + '</div>' + sortBar + (evs.length ? '<div class="agenda">' + (EV_DAY = k, evs.map(function(e){ return agRow(e, k); }).join('') + (EV_DAY = '')) + '</div>' : '<p class="hint" style="margin:0 0 8px">No events on this day.</p>') +
+    '<div class="dlay"><div class="dmain"><div class="dsec">Events' + (total ? ' <span class="hint">· ' + (popF ? evs.length + ' of ' + total : total) + '</span>' : '') + '</div>' + sortBar + (evs.length ? '<div class="agenda">' + (EV_DAY = k, evs.map(function(e){ return agRow(e, k); }).join('') + (EV_DAY = '')) + '</div>' : '<p class="hint" style="margin:0 0 8px">No events on this day' + (trips.length ? ', only trips.' : '.') + '</p>') + tripsHtml +
     '</div><aside class="dside"><div class="dsec">Out of the office</div>' + (away.length ? '<div class="pp">' + away.map(function(x){ return '<span class="pill st-' + (x.s.kind === 'to' ? 'to' : 'lv') + ' pill-av">' + avatarHtml(x.u, 20) + esc(shortName(x.u) || firstName(x.u.username)) + ' · ' + esc(x.s.kind === 'to' ? 'Travel: ' + x.s.label : x.s.label) + '</span>'; }).join('') + '</div>' : '<p class="hint" style="margin:0">Everyone is in.</p>') +
     (ents.length ? '<div class="dsec">Offsets</div><ul class="list">' + ents.map(function(e){ return entryRow(e, { showName: adm }); }).join('') + '</ul>' : '') + '</aside></div>';
-  var foot = '<button type="button" class="btn btn-ghost" data-act="close">Close</button>' + (cs ? '<button type="button" class="btn btn-primary" data-act="evNew" data-d="' + k + '">' + ic('plus') + 'Add event</button>' : '') +
-    (adm ? '<button type="button" class="btn btn-ghost" data-act="useModal" data-date="' + k + '">' + ic('minus') + 'Record use</button>' : '') +
+  // one main button; the offset actions for this day sit in a small "More" menu (the ✕ above closes the window)
+  var extra = (adm ? '<button type="button" class="btn btn-ghost" data-act="useModal" data-date="' + k + '">' + ic('minus') + 'Record use</button>' : '') +
     (future ? '<button type="button" class="btn btn-ghost" data-act="requestModal" data-date="' + k + '">' + ic('plane') + 'Use offset</button>' : '<button type="button" class="btn btn-ghost" data-act="logOn" data-date="' + k + '">' + ic('plus') + 'Log offset</button>');
+  var foot = cs ? '<details class="dmore"><summary class="btn btn-ghost">' + ic('menu') + 'More</summary><div class="dmore-m">' + extra + '</div></details>' +
+      '<button type="button" class="btn btn-primary" data-act="evNew" data-d="' + k + '">' + ic('plus') + 'Add event</button>' : extra;
   if (inPlace && document.querySelector('#modal .panel-b')) return popSwap(body);
   modal(fDate(k, { weekday:'long', month:'long', day:'numeric', year:'numeric' }), body, foot);
   var md = document.querySelector('#modal .modal'); if (md) md.classList.add('day-wide');
@@ -955,7 +962,7 @@ function evTileModal(f){
 function calItems(mine){
   var me = S.me.username, adm = isAdmin(), items = [], live = {};
   S.events.forEach(function(e){ if (e.status === 'Cancelled') return; live[e.id] = 1; var mm = evMine(e, me); if (mine && !mm) return; var st = evState(e); items.push({ s: e.date, e: e.dateTo, gap: evGaps(e), cls: 'b-' + st, t: e.title, un: e.status === 'Pending', mine: mm, pr: st === 'need' ? 0 : st === 'wait' ? 1 : 2 }); });
-  activeTOs().forEach(function(t){ if ((t.eventId && live[t.eventId]) || isOffsetTO(t)) return; var mm = (t.usernames || []).indexOf(me) >= 0; if (mine && !mm) return; items.push({ s: t.dateFrom, e: t.dateTo, cls: 'b-to', t: 'TO · ' + t.event, mine: mm, pr: 3 }); });
+  activeTOs().forEach(function(t){ if ((t.eventId && live[t.eventId]) || isOffsetTO(t)) return; var mm = (t.usernames || []).indexOf(me) >= 0; if (mine && !mm) return; items.push({ s: t.dateFrom, e: t.dateTo, cls: 'b-to', t: t.event, mine: mm, pr: 3 }); });
   S.leaves.forEach(function(l){ if (/^ADJ/.test(l.type)) return; var mm = l.username === me; if (mine && !mm) return; items.push({ s: l.dateFrom, e: l.dateTo, cls: 'b-lv', t: (adm && !mm ? firstName(l.username) + ' · ' : '') + leaveName(l.type), mine: mm, pr: 4 }); });
   S.entries.forEach(function(e){ if (e.type !== 'USE' || e.status === 'Rejected') return; var mm = e.username === me; if (mine && !mm) return; items.push({ s: e.date, e: e.date, cls: 'b-lv', t: (adm && !mm ? firstName(e.username) + ' · ' : '') + 'Day off', un: e.status === 'Pending', mine: mm, pr: 4 }); });
   if (!adm) S.board.forEach(function(b){ if (b.username === me || mine) return; items.push({ s: b.from, e: b.to, cls: 'b-lv', t: firstName(b.username) + ' · ' + (b.kind === 'leave' ? 'On leave' : 'Day off'), pr: 4 }); });
@@ -997,7 +1004,7 @@ function dupNotice(){ if (!canSched()) return ''; var n = dupPairs().length; ret
 function viewCalendar(){
   if (!S.cal){ var t0 = pd(today()); S.cal = { y: t0.getFullYear(), m: t0.getMonth() }; }
   var y = S.cal.y, m = S.cal.m, first = new Date(y, m, 1), td = today(), cs = canSched(), mName = first.toLocaleDateString('en-PH', { month:'long', year:'numeric' });
-  var gs = ymd(new Date(y, m, 1 - first.getDay())), mEnd = ymd(new Date(y, m + 1, 0)), items = calItems(!!S.calMine), weeks = '';
+  var gs = ymd(new Date(y, m, 1 - (first.getDay() + 6) % 7)), mEnd = ymd(new Date(y, m + 1, 0)), items = calItems(!!S.calMine), weeks = '';
   for (var w = 0; w < 6; w++){ var ws = addDays(gs, w * 7); if (ws > mEnd) break; weeks += calWeek(ws, items, m); }
   var up = S.events.filter(function(e){ return e.status !== 'Cancelled' && e.dateTo >= td; }).sort(evSort), cnt = { need: 0, wait: 0, ok: 0 };
   up.forEach(function(e){ var s = evState(e); if (cnt[s] != null) cnt[s]++; });
@@ -1015,16 +1022,16 @@ function viewCalendar(){
   var st = { to: 0, leave: 0, off: 0 }, act = S.users.filter(function(u){ return u.active; }); act.forEach(function(u){ var s = statusOn(u.username, td); if (s) st[s.kind === 'off' ? 'off' : s.kind]++; });
   var navBar = '<div class="cal-top"><div class="row-btns cal-mnav"><button type="button" class="icon-btn" data-act="calPrev" aria-label="Previous month">' + ic('left') + '</button><b>' + esc(mName) + '</b><button type="button" class="icon-btn" data-act="calNext" aria-label="Next month">' + ic('right') + '</button><button type="button" class="btn btn-sm btn-ghost" data-act="calToday">Today</button></div>' +
     '<div class="row-btns cal-rtools"><label class="keep" style="font-size:13.5px"><input type="checkbox" id="calMine"' + (S.calMine ? ' checked' : '') + '>Only mine</label><button type="button" class="chip cal-key-btn" data-act="calKey" aria-expanded="' + !!S.calKey + '">' + ic('flag') + 'Key</button></div></div>';
-  var strip = '<div class="mcstrip"><span><b>' + (act.length - st.to - st.leave - st.off) + '</b> in the office today</span><span><b>' + st.to + '</b> on travel</span><span><b>' + (st.leave + st.off) + '</b> on leave or day off</span><button type="button" class="btn btn-sm btn-ghost" data-act="dayPop" data-d="' + td + '">See who</button></div>';
   var legend = '<div class="cal-key-box' + (S.calKey ? ' open' : '') + '"><div class="legend" style="padding:0"><b class="lgh">Events</b><span><i class="lg b-need"></i>! Incomplete</span><span><i class="lg b-wait"></i>… Waiting for TO</span><span><i class="lg b-ok"></i>✓ Ready</span><span class="lgsep" aria-hidden="true"></span><b class="lgh">People</b><span><i class="lg b-to"></i>Travel order (no event)</span><span><i class="lg b-lv"></i>Leave or day off</span><span class="lgsep" aria-hidden="true"></span><span><i class="lg b-un"></i>Not yet confirmed</span><span><i class="lg lg-gap"></i>No one that day</span><span>★ Yours</span></div></div>';
   var tdItems = items.filter(function(it){ return it.s <= td && it.e >= td; }), tdHol = holidayOn(td);
   var mobAgenda = '<div class="cal-today"><div class="cal-today-h"><b>Today · ' + esc(fDate(td, { weekday:'short', month:'short', day:'numeric' })) + (tdHol ? ' · ' + esc(tdHol.name) : '') + '</b><button type="button" class="btn btn-sm btn-ghost" data-act="dayPop" data-d="' + td + '">Open day</button></div>' +
     (tdItems.length ? '<ul class="cal-today-l">' + tdItems.map(function(it){ return '<li><button type="button" class="cal-td-row" data-act="dayPop" data-d="' + td + '"><i class="lg ' + it.cls + '"></i><span>' + esc(it.t) + '</span>' + ic('right') + '</button></li>'; }).join('') + '</ul>'
       : '<p class="hint" style="margin:4px 0 0">Nothing scheduled on the calendar today. Tap any date above to see its details.</p>') + '</div>';
-  return { eyebrow: 'Calendar', title: mName, sub: 'Events, travel and days off. Tap a day for details.',
+  var inOff = act.length - st.to - st.leave - st.off;
+  return { eyebrow: 'Calendar', title: mName, sub: 'Today: ' + inOff + ' in the office · ' + st.to + ' on travel · ' + (st.leave + st.off) + ' on leave or day off. Tap a day for details.',
     actions: cs ? '<button type="button" class="btn btn-sun" data-act="evNew">' + ic('plus') + 'Add event</button>' : '',
-    body: tiles + '<section class="panel">' + navBar + '<div class="mcbar" style="padding-top:0">' + strip + '</div>' + dupNotice() + legend +
-      '<div class="mc"><div class="mc-dow">' + ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].map(function(d){ return '<div>' + d + '</div>'; }).join('') + '</div>' + weeks + '</div>' + mobAgenda + '</section>' };
+    body: tiles + '<section class="panel">' + navBar + dupNotice() + legend +
+      '<div class="mc"><div class="mc-dow">' + ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map(function(d){ return '<div>' + d + '</div>'; }).join('') + '</div>' + weeks + '</div>' + mobAgenda + '</section>' };
 }
 /* ----- Notifications ----- */
 function nGet(k){ try { return JSON.parse(lGet('pio_' + k + '_' + S.me.username) || '[]'); } catch(e){ return []; } }

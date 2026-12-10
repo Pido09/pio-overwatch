@@ -2053,3 +2053,60 @@ html .side .nav-grp.closing>summary.has-cur{background:linear-gradient(135deg,#1
   .band .row-btns .btn{min-height:44px}
   .more-l{grid-template-columns:1fr;padding:2px 6px 8px}
 }
+
+/* ---------- calmer calendar ---------- */
+/* the colour key sits behind its button on every screen size */
+.cal-key-btn{display:inline-flex}
+.cal-key-btn[aria-expanded="true"]{background:var(--brand-soft);border-color:var(--brand);color:var(--brand-strong);font-weight:700}
+.cal-key-box{display:none}.cal-key-box.open{display:block}
+.cal-key-box .legend{gap:8px 14px}
+@media (max-width:640px){
+  /* the toolbar wraps instead of cutting "My division" off; the four counts become a 2 × 2 grid */
+  .cal-rtools{flex-wrap:wrap}
+  .cal-rtools .calscope{flex:1 1 100%;order:3}
+  .cal-rtools .calscope button{flex:1}
+  .tiles.cal4{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));overflow:visible;margin:0 0 12px!important;padding:0}
+  .tiles.cal4 .tile{width:100%;border-radius:14px;justify-content:flex-start}
+}
+/* day window: trips listed with the events, and a small More menu for the offset buttons */
+.dtrips{margin:0 0 8px}
+.dtrips .row:first-child{border-top:0}
+.dmore{position:relative;margin-right:auto}
+.dmore>summary{list-style:none;cursor:pointer}
+.dmore>summary::-webkit-details-marker{display:none}
+.dmore[open]>summary{background:var(--surface-2)}
+.dmore-m{position:absolute;bottom:calc(100% + 6px);left:0;z-index:5;min-width:210px;display:grid;gap:4px;padding:6px;background:var(--surface);border:1px solid var(--line);border-radius:14px;box-shadow:0 16px 36px -14px rgba(0,0,0,.45)}
+.dmore-m .btn{width:100%;justify-content:flex-start}
+/* out-of-office names wrap instead of running past the window edge */
+.dside .pp .pill{max-width:100%;white-space:normal;height:auto;line-height:1.3;padding-top:3px;padding-bottom:3px}
+/* Remove stays apart from the other event buttons */
+.dcard .acts-row>.btn-rm{margin-left:auto}
+@media (max-width:640px){ .dcard .acts-row>.btn-rm{grid-column:1/-1;margin-top:6px;border-top:1px solid var(--line);border-radius:0 0 10px 10px} }
+
+/* ---------- one people list (Assign people, travel orders) ---------- */
+.ppk{margin:4px 0 8px}
+.ppk-top{position:sticky;top:0;z-index:3;display:grid;gap:8px;padding:8px 0 10px;background:var(--surface);border-bottom:1px solid color-mix(in srgb,var(--line) 65%,transparent)}
+.ppk-picked{display:flex;flex-wrap:wrap;align-items:center;gap:6px;min-height:32px}
+.ppk-pl{font-size:12px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--muted);margin-right:4px}
+.ppk-f{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding-bottom:2px}
+.ppk-f::-webkit-scrollbar{display:none}
+.ppk-f button{all:unset;box-sizing:border-box;flex:none;cursor:pointer;min-height:36px;padding:0 12px;display:inline-flex;align-items:center;border-radius:999px;border:1px solid var(--line);background:var(--surface);color:var(--ink-2);font-size:13px;font-weight:600;white-space:nowrap}
+.ppk-f button:hover{background:var(--surface-2)}
+.ppk-f button[aria-pressed="true"]{background:var(--brand-soft);border-color:var(--brand);color:var(--brand-strong)}
+.ppk-f button:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+.ppk-list{display:grid;gap:2px;padding-top:4px}
+.ppk-h{font-size:12px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--muted);padding:12px 10px 4px}
+.ppk-h[hidden],.ppk-row[hidden]{display:none}
+.ppk-row{display:flex;align-items:center;gap:12px;min-height:56px;padding:8px 10px;border-radius:12px;cursor:pointer;transition:background-color .15s ease-out}
+.ppk-row:hover{background:var(--surface-2)}
+.ppk-row:has(input:checked){background:var(--brand-soft)}
+.ppk-row input[type=checkbox]{order:9;flex:none;width:22px;height:22px;margin:0;accent-color:var(--brand)}
+.ppk-row .av{flex:none}
+.ppk-t{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.ppk-t b{font-size:14.5px;font-weight:650;color:var(--ink);overflow-wrap:anywhere}
+.ppk-t small{font-size:12.5px;color:var(--muted)}
+.ppk-st{flex:none;max-width:38%;text-align:right;font-size:12.5px;font-weight:600;line-height:1.3}
+.ppk-st.ok{color:var(--brand-strong)} .ppk-st.warn{color:var(--gold)} .ppk-st.bad{color:var(--red)}
+.ppk-row.is-busy .ppk-t,.ppk-row.is-busy .av{opacity:.55}
+.ppk-tools{margin-top:10px}
+@media (max-width:640px){ .ppk-row{gap:10px;padding:8px 6px} .ppk-st{max-width:34%} }

@@ -4,7 +4,7 @@
    newest version and a few lines on what changed. When it differs from this page's APP_VER, a card offers
    a refresh. Checked when the app comes back to the front and every 10 minutes. Keep APP_VER, version.json
    and the cache name in sw.js the same when publishing. */
-var APP_VER = 'v126';
+var APP_VER = 'v127';
 (function(){
   var shown = null, last = 0;
   function check(force){
@@ -751,7 +751,7 @@ function inMyDiv(u){ var x = userOf(u); return !!x && !!S.me.division && x.divis
     var keep = function(us, isEvent, e){ if (sc === 'all') return true; if (sc === 'mine') return us.indexOf(me) >= 0;
       return us.some(inMyDiv) || us.indexOf(me) >= 0 || (isEvent && canSched() && evState(e) === 'need') || (isEvent && e.createdBy && inMyDiv(e.createdBy)); };
     S.events.forEach(function(e){ if (e.status === 'Cancelled') return; live[e.id] = 1; var us = evPeople(e).map(function(p){ return p.u; }).filter(Boolean); if (!keep(us, true, e)) return; var st = evState(e); items.push({ s: e.date, e: e.dateTo, gap: evGaps(e), cls: 'b-' + st, t: e.title, un: e.status === 'Pending', mine: us.indexOf(me) >= 0, pr: st === 'need' ? 0 : st === 'wait' ? 1 : 2 }); });
-    activeTOs().forEach(function(t){ if ((t.eventId && live[t.eventId]) || isOffsetTO(t)) return; var us = t.usernames || []; if (!keep(us)) return; items.push({ s: t.dateFrom, e: t.dateTo, cls: 'b-to', t: 'TO · ' + t.event, mine: us.indexOf(me) >= 0, pr: 3 }); });
+    activeTOs().forEach(function(t){ if ((t.eventId && live[t.eventId]) || isOffsetTO(t)) return; var us = t.usernames || []; if (!keep(us)) return; items.push({ s: t.dateFrom, e: t.dateTo, cls: 'b-to', t: t.event, mine: us.indexOf(me) >= 0, pr: 3 }); });
     S.leaves.forEach(function(l){ if (/^ADJ/.test(l.type) || !keep([l.username])) return; var mm = l.username === me; items.push({ s: l.dateFrom, e: l.dateTo, cls: 'b-lv', t: (adm && !mm ? firstName(l.username) + ' · ' : '') + leaveName(l.type), mine: mm, pr: 4 }); });
     S.entries.forEach(function(e){ if (e.type !== 'USE' || e.status === 'Rejected' || !keep([e.username])) return; var mm = e.username === me; items.push({ s: e.date, e: e.date, cls: 'b-lv', t: (adm && !mm ? firstName(e.username) + ' · ' : '') + 'Day off', un: e.status === 'Pending', mine: mm, pr: 4 }); });
     if (!adm) S.board.forEach(function(b){ if (b.username === me || !keep([b.username])) return; items.push({ s: b.from, e: b.to, cls: 'b-lv', t: firstName(b.username) + ' · ' + (b.kind === 'leave' ? 'On leave' : 'Day off'), pr: 4 }); });
@@ -1140,3 +1140,115 @@ function loadSignIn(){
     return loadSignIn();
   }).catch(function(e){ document.getElementById('app').innerHTML = '<div class="loading"><p>' + esc(e.message) + '</p><button class="btn btn-primary" onclick="location.reload()">Try again</button></div>'; });
 })();
+
+/* =====================================================================
+   v127: one people list for "Assign people" and travel orders.
+   Each person appears once (not again under every suggestion), best fits first,
+   with search and filters, so a big office stays easy to pick from.
+   ===================================================================== */
+function ppkData(e, d1, d2){
+  var LM = loadMap(), fp = e ? fairPicks(e, LM) : [], fpWhy = {}, wantSk = [];
+  fp.forEach(function(p){ fpWhy[p.u.username] = p.why || ''; });
+  if (e) (e.needs || []).forEach(function(n){ if (NEED_SKILL[n]) wantSk = wantSk.concat(NEED_SKILL[n]); });
+  var busyFor = function(u){ if (e) return busyRange(u, e); if (!d1) return null; for (var d = d1, i = 0; d <= (d2 || d1) && i < 62; d = addDays(d, 1), i++){ var b = busyOn(u, d, ''); if (b) return b; } return null; };
+  return S.users.filter(function(u){ return u.active; }).map(function(u){
+    var b = busyFor(u.username), fit = wantSk.length && skillsOf(u).some(function(x){ return wantSk.indexOf(x) >= 0; });
+    var rank = b && b.hard ? 3 : fpWhy[u.username] != null ? 0 : fit ? 1 : 2;
+    return { u: u, busy: b, rank: rank, why: fpWhy[u.username] || '', load: LM[u.username] || { n: 0, last: '' } };
+  }).sort(function(a, b){ return a.rank - b.rank || a.load.n - b.load.n || byDiv(a.u, b.u) || (a.u.name < b.u.name ? -1 : 1); });
+}
+var PPK_HEAD = ['Suggested', 'Free, with the skill needed', 'Free', 'Not free on these days'];
+function ppkRows(data, input){
+  var last = -1;
+  return data.map(function(p){
+    var d = divOf(p.u.division), b = p.busy, head = p.rank !== last ? '<div class="ppk-h" data-rank="' + p.rank + '">' + PPK_HEAD[p.rank] + '</div>' : ''; last = p.rank;
+    var st = b ? '<small class="ppk-st ' + (b.hard ? 'bad' : 'warn') + '">' + esc(b.why) + '</small>' : '<small class="ppk-st ok">Free</small>';
+    return head + '<label class="ppk-row' + (b && b.hard ? ' is-busy' : '') + '" data-rank="' + p.rank + '" data-div="' + esc(p.u.division || '') + '" data-free="' + (b && b.hard ? 0 : 1) + '" data-q="' + esc([p.u.name, d ? (d.short || '') + ' ' + d.name : '', skillsOf(p.u).join(' ')].join(' ').toLowerCase()) + '">' +
+      input(p) + avatarHtml(p.u, 32) + '<span class="ppk-t"><b>' + esc(p.u.name) + '</b><small>' + esc([d ? (d.short || d.name) : 'No division'].concat(skillsOf(p.u).slice(0, 2)).join(' · ')) + '</small><small>' + esc(loadText(p.load)) + (p.rank === 0 && p.why ? ' · suggested for ' + esc(p.why) : '') + '</small></span>' + st + '</label>';
+  }).join('');
+}
+function ppkShell(rows, data, picked, tools){
+  var free = data.filter(function(p){ return !(p.busy && p.busy.hard); }).length;
+  var divs = S.divisions.filter(function(dv){ return data.some(function(p){ return p.u.division === dv.id; }); });
+  var f = [['all', 'Everyone · ' + data.length], ['free', 'Free · ' + free]].concat(divs.map(function(dv){ return ['div:' + dv.id, dv.short || dv.name]; }));
+  return '<div class="ppk" data-f="all"><div class="ppk-top">' + (picked ? '<div class="ppk-picked" aria-live="polite"></div>' : '') +
+    '<input class="input ppk-q" type="search" placeholder="Search a name, division or skill" autocomplete="off" aria-label="Search people">' +
+    '<div class="ppk-f" role="group" aria-label="Show">' + f.map(function(x, i){ return '<button type="button" data-act="ppkF" data-f="' + esc(x[0]) + '" aria-pressed="' + (i === 0) + '">' + esc(x[1]) + '</button>'; }).join('') + '</div></div>' +
+    '<div class="ppk-list">' + rows + '</div><p class="hint ppk-none" hidden>No one matches.</p>' + (tools || '') + '</div>';
+}
+function ppkApply(box){
+  var q = (box.querySelector('.ppk-q') || {}).value || '', f = box.dataset.f || 'all', words = q.trim().toLowerCase().split(/\s+/).filter(Boolean), any = false;
+  box.querySelectorAll('.ppk-row').forEach(function(r){
+    var on = r.querySelector('input:checked'), hit = words.every(function(w){ return r.dataset.q.indexOf(w) >= 0; }) &&
+      (f === 'all' || (f === 'free' && r.dataset.free === '1') || (f.indexOf('div:') === 0 && r.dataset.div === f.slice(4)));
+    r.hidden = !hit && !on; if (!r.hidden) any = true; });
+  box.querySelectorAll('.ppk-h').forEach(function(h){ var n = h.nextElementSibling, vis = false; while (n && !n.classList.contains('ppk-h')){ if (!n.hidden) vis = true; n = n.nextElementSibling; } h.hidden = !vis; });
+  var none = box.querySelector('.ppk-none'); if (none) none.hidden = any;
+}
+function ppkPicked(box){
+  var bar = box.querySelector('.ppk-picked'); if (!bar) return;
+  var on = [].slice.call(box.querySelectorAll('.ppk-row input:checked'));
+  bar.innerHTML = on.length ? '<span class="ppk-pl">Picked · ' + on.length + '</span>' + on.map(function(cb){ var u = userOf(cb.value); return '<span class="chip on">' + esc(u ? shortName(u) : cb.value) + '<button type="button" data-act="ppkDrop" data-u="' + esc(cb.value) + '" aria-label="Remove ' + esc(u ? u.name : cb.value) + '">' + ic('x') + '</button></span>'; }).join('')
+    : '<span class="ppk-pl">No one picked yet</span>';
+}
+document.addEventListener('input', function(ev){ if (!ev.target.classList || !ev.target.classList.contains('ppk-q')) return; ppkApply(ev.target.closest('.ppk')); });
+document.addEventListener('click', function(ev){
+  var t = ev.target.closest('[data-act="ppkF"]'); if (t){ var box = t.closest('.ppk'); box.dataset.f = t.dataset.f; box.querySelectorAll('[data-act="ppkF"]').forEach(function(b){ b.setAttribute('aria-pressed', String(b === t)); }); ppkApply(box); return; }
+  t = ev.target.closest('[data-act="ppkDrop"]'); if (t){ var cb = document.querySelector('#modal .ppk input[name=user][value="' + t.dataset.u + '"]'); if (cb){ cb.checked = false; cb.dispatchEvent(new Event('change', { bubbles: true })); } }
+});
+document.addEventListener('change', function(ev){ var box = ev.target.closest && ev.target.closest('.ppk'); if (!box) return; ppkPicked(box); });
+
+/* Assign people / dispatch order: the real checkboxes move into the single list, so saving works as before */
+(function(){
+  var AM = assignModal;
+  assignModal = function(id){
+    AM(id);
+    var e = S.events.filter(function(x){ return x.id === id; })[0], f = document.querySelector('#modal form[data-form="assignEvent"]'); if (!e || !f) return;
+    var pb = f.querySelector('.panel-b') || f, cbs = {};
+    f.querySelectorAll('input[name=user]').forEach(function(cb){ cbs[cb.value] = cb; });
+    var data = ppkData(e).filter(function(p){ return cbs[p.u.username]; });
+    var tools = '<div class="row-btns ppk-tools">' + (canSkills() ? '<button type="button" class="btn btn-sm btn-ghost" data-act="skillsModal">' + ic('users') + 'Staff skills</button>' : '') +
+      (inProd() ? '<button type="button" class="btn btn-sm btn-ghost" data-act="gearModal" data-id="' + esc(e.id) + '">' + ic('camera') + 'Equipment to bring</button>' : '') + '</div>';
+    var wrap = document.createElement('div');
+    wrap.innerHTML = ppkShell(ppkRows(data, function(p){ return '<span class="ppk-slot" data-u="' + esc(p.u.username) + '"></span>'; }), data, true, tools);
+    var box = wrap.firstChild;
+    box.querySelectorAll('.ppk-slot').forEach(function(s){ var cb = cbs[s.dataset.u]; if (cb) s.replaceWith(cb); });
+    // the old sections (suggestions, then everyone by division) go; the summary, day picker and note stay
+    [].slice.call(pb.children).forEach(function(c){ if (c.classList.contains('sumbox') || c.id === 'asDays' || c.classList.contains('info-note') || c.classList.contains('error') || c.tagName === 'INPUT') return; c.remove(); });
+    var sb = pb.querySelector('.sumbox'); if (sb && sb.nextSibling) pb.insertBefore(box, sb.nextSibling); else pb.insertBefore(box, pb.firstChild);
+    ppkPicked(box); ppkApply(box);
+  };
+})();
+
+/* Travel orders: the same list; ticking a person adds their name (typing a name still works for people outside the list) */
+function ppkToBuild(f){
+  var field = f.querySelector('#toChips'); field = field && field.closest('.field'); if (!field) return;
+  var old = field.querySelector('.ppk'); if (old) old.remove();
+  var sug = field.querySelector('.tosug'); if (sug) sug.remove();
+  var evIn = f.querySelector('input[name=eventId]:checked') || f.querySelector('input[type=hidden][name=eventId]');
+  var e = evIn && evIn.value && S.events.filter(function(x){ return x.id === evIn.value; })[0];
+  var d1 = (f.querySelector('#tf') || {}).value, d2 = (f.querySelector('#tt') || {}).value || d1;
+  var data = ppkData(e || null, d1, d2);
+  field.insertAdjacentHTML('beforeend', ppkShell(ppkRows(data, function(p){ var on = TO.names.some(function(n){ return sameName(n, p.u.name); }); return '<input type="checkbox" class="ppk-to" value="' + esc(p.u.username) + '" data-n="' + esc(p.u.name.toUpperCase()) + '"' + (on ? ' checked' : '') + '>'; }), data, false));
+  ppkApply(field.querySelector('.ppk'));
+}
+(function(){
+  var TM = toModal;
+  toModal = function(id, pre){
+    TM(id, pre);
+    var f = document.querySelector('#modal form[data-form="saveTO"]'); if (f) ppkToBuild(f);
+  };
+  // chips removed with their ✕ untick the person in the list too
+  var DC = drawChips;
+  drawChips = function(){ DC(); document.querySelectorAll('#modal .ppk-to').forEach(function(cb){ cb.checked = TO.names.some(function(n){ return sameName(n, cb.dataset.n); }); }); };
+})();
+document.addEventListener('change', function(ev){
+  var t = ev.target;
+  if (t.classList && t.classList.contains('ppk-to')){
+    var i = -1; TO.names.forEach(function(n, k){ if (sameName(n, t.dataset.n)) i = k; });
+    if (t.checked && i < 0) TO.names.push(t.dataset.n); else if (!t.checked && i >= 0) TO.names.splice(i, 1);
+    drawChips(); return; }
+  // new dates or another event: who is free changes
+  var f = t.closest && t.closest('#modal form[data-form="saveTO"]');
+  if (f && (t.id === 'tf' || t.id === 'tt' || t.name === 'eventId')) ppkToBuild(f);
+});

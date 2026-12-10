@@ -1,8 +1,8 @@
 {
-  "ver": "v126",
+  "ver": "v127",
   "notes": [
-    "Calmer Home: one Needs you box holds your updates and warnings, the folded boxes are one short list at the end, and box titles have no icons",
-    "Day-off requests can be cancelled with a clear Cancel request button (tap again to confirm); admins can cancel an approved day off that has not come yet",
-    "The yellow button on Home is now Use offset"
+    "Home: Needs you, Your dispatches and other main boxes fold in place",
+    "Calendar: key behind a button, office count in the header, Monday weeks, no TO prefix, trips in the day window, shorter event cards, More menu",
+    "Assign people and travel orders: one people list with search, Free and division filters, best fits first, picked people at the top"
   ]
 }
