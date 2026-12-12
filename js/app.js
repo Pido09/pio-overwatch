@@ -4,7 +4,7 @@
    newest version and a few lines on what changed. When it differs from this page's APP_VER, a card offers
    a refresh. Checked when the app comes back to the front and every 10 minutes. Keep APP_VER, version.json
    and the cache name in sw.js the same when publishing. */
-var APP_VER = 'v127';
+var APP_VER = 'v128';
 (function(){
   var shown = null, last = 0;
   function check(force){
@@ -558,64 +558,6 @@ function suggestFor(e){
   return out;
 }
 
-/* ---------- dispatch order: suggested people first, by what the event needs ---------- */
-(function(){
-  var AM = assignModal;
-  assignModal = function(id){
-    AM(id);
-    var e = S.events.filter(function(x){ return x.id === id; })[0], f = document.querySelector('#modal form[data-form="assignEvent"]'); if (!e || !f) return;
-    var cur = e.assigned || [];
-    // every person's box shows their skills and whether they are free
-    f.querySelectorAll('input[name=user]').forEach(function(cb){
-      var lab = cb.closest('label'), u = userOf(cb.value), b = busyRange(cb.value, e), sp = lab && lab.querySelector('span');
-      if (!sp) return;
-      sp.innerHTML = '<span class="as-who">' + avatarHtml(u || { username: cb.value, name: cb.value }, 30) + '<b title="' + esc(u ? u.name : cb.value) + '">' + esc(u ? shortName(u) : cb.value) + '</b></span>' + (b ? ' <small class="hint' + (b.hard ? ' busy' : '') + '">' + esc(b.why) + '</small>' : '') + skillChips(u);
-      if (b && b.hard) lab.classList.add('is-busy');
-    });
-    var sug = suggestFor(e), pb = f.querySelector('.panel-b') || f, sb = f.querySelector('.sumbox');
-    var LM = loadMap(), fp = fairPicks(e, LM);
-    var html = fp.length ? '<div class="dsec">Suggested · giving others a turn</div><p class="hint" style="margin:0 0 8px">Covers what the event needs, favouring people with fewer trips in the last 30 days.</p>' +
-      '<div class="sugppl fairppl">' + fp.map(function(p){ var on = cur.indexOf(p.u.username) >= 0;
-        return '<button type="button" class="sugp' + (on ? ' on' : '') + '" data-act="sugPick" data-u="' + esc(p.u.username) + '" aria-pressed="' + on + '">' + (on ? ic('check') : ic('plus')) + avatarHtml(p.u, 26) + '<span title="' + esc(p.u.name) + '">' + esc(shortName(p.u)) + '<small>' + (p.why ? esc(p.why) + ' · ' : '') + esc(loadText(p.load)) + '</small></span></button>'; }).join('') +
-      '</div><div class="row-btns" style="margin:8px 0 4px"><button type="button" class="btn btn-sm btn-ghost" data-act="fairAll">' + ic('users') + 'Pick all ' + fp.length + '</button></div>' : '';
-    if (sug.length){
-      html += '<div class="dsec">Suggested for what is needed</div>' + sug.map(function(g){
-        var list = g.people.length ? g.people.map(function(p){ var on = cur.indexOf(p.u.username) >= 0;
-          return '<button type="button" class="sugp' + (on ? ' on' : '') + (p.busy && p.busy.hard ? ' busy' : '') + '" data-act="sugPick" data-u="' + esc(p.u.username) + '" aria-pressed="' + on + '">' + (on ? ic('check') : ic('plus')) + avatarHtml(p.u, 26) + '<span title="' + esc(p.u.name) + '">' + esc(shortName(p.u)) + (p.busy ? '<small>' + esc(p.busy.why) + '</small>' : '<small>Free</small>') + '</span></button>'; }).join('')
-          : '<span class="hint">Nobody has the ' + esc(g.skills.join(' or ')) + ' skill yet. Add skills from <b>Staff skills</b>.</span>';
-        return '<div class="sugrow"><b>' + esc(g.need) + '</b><div class="sugppl">' + list + '</div></div>'; }).join('');
-    } else html += '<p class="hint" style="margin:8px 0 0">Tick what the event needs (Edit event) to get suggested people by skill.</p>';
-    html += '<div class="row-btns" style="margin-top:8px">' + (canSkills() ? '<button type="button" class="btn btn-sm btn-ghost" data-act="skillsModal">' + ic('users') + 'Staff skills</button>' : '') +
-      (inProd() ? '<button type="button" class="btn btn-sm btn-ghost" data-act="gearModal" data-id="' + esc(e.id) + '">' + ic('camera') + 'Equipment to bring</button>' : '') + '</div><div class="dsec dsec-row">Everyone, by division' + nameToggle() + '</div>' +
-      '<input class="input as-q" id="asQ" type="search" placeholder="Search name, skill or division" aria-label="Search people" autocomplete="off"><p class="hint as-none" hidden style="margin:8px 0 0">No one matches.</p>';
-    var box = document.createElement('div'); box.innerHTML = html;
-    if (sb && sb.nextSibling) pb.insertBefore(box, sb.nextSibling); else pb.insertBefore(box, pb.firstChild);
-    // each person in the full list also shows their recent trips
-    f.querySelectorAll('input[name=user]').forEach(function(cb){ var sp = cb.closest('label') && cb.closest('label').querySelector('span'); if (!sp) return;
-      var u = userOf(cb.value), dv = u && S.divisions.filter(function(x){ return x.id === u.division; })[0];
-      cb.closest('label').dataset.q = [u ? u.name : cb.value, skillsOf(u).join(' '), dv ? (dv.short || '') + ' ' + dv.name : ''].join(' ').toLowerCase();
-      sp.insertAdjacentHTML('beforeend', '<small class="hint as-load">' + esc(loadText(LM[cb.value])) + '</small>'); });
-  };
-})();
-document.addEventListener('click', function(ev){
-  var t = ev.target.closest('[data-act="sugPick"]'); if (!t) return;
-  var cb = document.querySelector('#modal input[name=user][value="' + t.dataset.u + '"]'); if (!cb) return;
-  cb.checked = !cb.checked; cb.dispatchEvent(new Event('change', { bubbles: true }));
-  document.querySelectorAll('#modal [data-act="sugPick"][data-u="' + t.dataset.u + '"]').forEach(function(b){ b.classList.toggle('on', cb.checked); b.setAttribute('aria-pressed', String(cb.checked)); b.querySelector('svg').outerHTML = ic(cb.checked ? 'check' : 'plus'); });
-});
-
-document.addEventListener('click', function(ev){ var t = ev.target.closest('[data-act="fairAll"]'); if (!t) return;
-  document.querySelectorAll('#modal .fairppl [data-act="sugPick"]').forEach(function(b){ if (b.getAttribute('aria-pressed') !== 'true') b.click(); }); });
-document.addEventListener('input', function(ev){ if (ev.target.id !== 'asQ') return;
-  var q = ev.target.value.trim().toLowerCase(), f = ev.target.closest('form'), any = false;
-  f.querySelectorAll('label.check').forEach(function(l){ var cb = l.querySelector('input[name=user]'); if (!cb || l.dataset.q == null) return;
-    var hit = !q || q.split(/\s+/).every(function(w){ return l.dataset.q.indexOf(w) >= 0; }); l.hidden = !hit && !cb.checked; if (hit) any = true; });
-  // hide a division heading when nobody under it matches
-  [].forEach.call(f.querySelectorAll('.dsec'), function(h){ var g = h.nextElementSibling;
-    if (g && g.querySelector && g.querySelector('input[name=user]')){ var vis = [].some.call(g.querySelectorAll('label.check'), function(l){ return !l.hidden; }); h.hidden = !vis; g.hidden = !vis; } });
-  var none = f.querySelector('.as-none'); if (none) none.hidden = any || !q;
-});
-
 /* ---------- multi-day events: which days each person goes ---------- */
 function asDaysRender(f, e){
   var box = f.querySelector('#asDays'); if (!box) return;
@@ -648,41 +590,32 @@ document.addEventListener('change', function(ev){
   var e = S.events.filter(function(x){ return x.id === M.id; })[0]; if (e && evDays(e).length > 1) asDaysRender(f, e);
 });
 
-/* ---------- travel order made from an event: suggested names to add ---------- */
-(function(){
-  var TM = toModal;
-  toModal = function(id, pre){
-    TM(id, pre);
-    var evId = (pre && pre.eventId) || (id && (toOf(id) || {}).eventId), e = evId && S.events.filter(function(x){ return x.id === evId; })[0];
-    var f = document.querySelector('#modal form[data-form="saveTO"]'); if (!e || !f) return;
-    var sug = suggestFor(e), LM = loadMap(), fp = fairPicks(e, LM); if (!sug.length && !fp.length) return;
-    var pick = f.querySelector('#toChips'); pick = pick && pick.closest('.field'); if (!pick) return;
-    var have = function(u){ return TO.names.indexOf(u.name.toUpperCase()) >= 0; };
-    var div = document.createElement('div'); div.className = 'tosug';
-    // giving others a turn: people who fit and have had fewer trips lately
-    div.innerHTML = (fp.length ? '<span class="label" style="margin:0 0 4px">Suggested · giving others a turn</span><p class="hint" style="margin:0 0 8px">Covers what the event needs, favouring people with fewer trips in the last 30 days.</p>' +
-      '<div class="sugppl fairto">' + fp.map(function(p){ var on = have(p.u); return '<button type="button" class="sugp' + (on ? ' on' : '') + '" data-act="toSug" data-n="' + esc(p.u.name.toUpperCase()) + '">' + ic(on ? 'check' : 'plus') + avatarHtml(p.u, 26) + '<span title="' + esc(p.u.name) + '">' + esc(shortName(p.u)) + '<small>' + (p.why ? esc(p.why) + ' · ' : '') + esc(loadText(p.load)) + '</small></span></button>'; }).join('') +
-      '</div><div class="row-btns" style="margin:8px 0 12px"><button type="button" class="btn btn-sm btn-ghost" data-act="toFairAll">' + ic('users') + 'Add all ' + fp.length + '</button></div>' : '') +
-      (sug.length ? '<span class="label" style="margin:0 0 6px">Suggested for what is needed</span>' : '') + sug.map(function(g){
-      return '<div class="sugrow"><b>' + esc(g.need) + '</b><div class="sugppl">' + (g.people.length ? g.people.map(function(p){ return '<button type="button" class="sugp' + (p.busy && p.busy.hard ? ' busy' : '') + '" data-act="toSug" data-n="' + esc(p.u.name.toUpperCase()) + '">' + ic('plus') + avatarHtml(p.u, 26) + '<span title="' + esc(p.u.name) + '">' + esc(shortName(p.u)) + '<small>' + esc(p.busy ? p.busy.why : 'Free') + ' · ' + esc(loadText(LM[p.u.username])) + '</small></span></button>'; }).join('') : '<span class="hint">Nobody has this skill yet.</span>') + '</div></div>'; }).join('');
-    pick.appendChild(div);
-  };
-})();
-document.addEventListener('click', function(ev){ var t = ev.target.closest('[data-act="toSug"]'); if (!t) return; addName(t.dataset.n);
-  // the same person may appear in several suggestion rows: mark them all
-  document.querySelectorAll('#modal [data-act="toSug"][data-n="' + t.dataset.n.replace(/"/g, '') + '"]').forEach(function(b){ b.classList.add('on'); var sv = b.querySelector('svg'); if (sv) sv.outerHTML = ic('check'); }); });
-document.addEventListener('click', function(ev){ var t = ev.target.closest('[data-act="toFairAll"]'); if (!t) return;
-  document.querySelectorAll('#modal .fairto [data-act="toSug"]:not(.on)').forEach(function(b){ b.click(); }); });
-
 /* ---------- staff skills (admins and division leaders) ---------- */
 function skillsModal(){
   var staff = S.users.filter(function(u){ return u.active; }).sort(byDiv), last = null;
-  modal('Staff skills', '<p class="hint" style="margin:0 0 8px">Tick what each person can do. Events then suggest free people with the skill they need. Saves as you tick.</p>' +
+  var divs = S.divisions.filter(function(dv){ return staff.some(function(u){ return u.division === dv.id; }); });
+  var f = [['all', 'Everyone · ' + staff.length], ['none', 'No skills yet']].concat(divs.map(function(dv){ return ['div:' + dv.id, dv.short || dv.name]; }));
+  modal('Staff skills', '<div class="ppk sk-ppk" data-f="all"><div class="ppk-top"><p class="hint" style="margin:0">Tick what each person can do. Events then suggest free people with the skill they need. Saves as you tick.</p>' +
+    '<input class="input sk-q" type="search" placeholder="Search a name, division or skill" autocomplete="off" aria-label="Search staff">' +
+    '<div class="ppk-f" role="group" aria-label="Show">' + f.map(function(x, i){ return '<button type="button" data-act="skF" data-f="' + esc(x[0]) + '" aria-pressed="' + (i === 0) + '">' + esc(x[1]) + '</button>'; }).join('') + '</div></div>' +
     staff.map(function(u){
-      var d = divOf(u.division), head = u.division !== last ? '<div class="dsec">' + esc(d ? d.name : 'No division') + '</div>' : ''; last = u.division;
-      return head + '<fieldset class="skrow"><legend>' + esc(u.name) + '</legend><div class="skgrid">' + SKILLS.map(function(k){ return '<label class="skopt"><input type="checkbox" data-skill-u="' + esc(u.username) + '" value="' + esc(k) + '"' + (skillsOf(u).indexOf(k) >= 0 ? ' checked' : '') + '><span>' + esc(k) + '</span></label>'; }).join('') + '</div></fieldset>';
-    }).join(''), '<button type="button" class="btn btn-primary" data-act="close">Done</button>');
+      var d = divOf(u.division), head = u.division !== last ? '<div class="dsec" data-div="' + esc(u.division || '') + '">' + esc(d ? d.name : 'No division') + '</div>' : ''; last = u.division;
+      return head + '<fieldset class="skrow" data-div="' + esc(u.division || '') + '" data-q="' + esc([u.name, d ? (d.short || '') + ' ' + d.name : ''].join(' ').toLowerCase()) + '"><legend>' + esc(u.name) + '</legend><div class="skgrid">' + SKILLS.map(function(k){ return '<label class="skopt"><input type="checkbox" data-skill-u="' + esc(u.username) + '" value="' + esc(k) + '"' + (skillsOf(u).indexOf(k) >= 0 ? ' checked' : '') + '><span>' + esc(k) + '</span></label>'; }).join('') + '</div></fieldset>';
+    }).join('') + '<p class="hint ppk-none" hidden>No one matches.</p></div>', '<button type="button" class="btn btn-primary" data-act="close">Done</button>');
 }
+/* the skills list: search and filters, so a big office is quick to go through */
+function skApply(box){
+  var words = ((box.querySelector('.sk-q') || {}).value || '').trim().toLowerCase().split(/\s+/).filter(Boolean), f = box.dataset.f || 'all', any = false;
+  box.querySelectorAll('.skrow').forEach(function(r){
+    var sk = [].map.call(r.querySelectorAll('input:checked'), function(i){ return i.value.toLowerCase(); }), q = r.dataset.q + ' ' + sk.join(' ');
+    var hit = words.every(function(w){ return q.indexOf(w) >= 0; }) && (f === 'all' || (f === 'none' && !sk.length) || (f.indexOf('div:') === 0 && r.dataset.div === f.slice(4)));
+    r.hidden = !hit; if (hit) any = true; });
+  box.querySelectorAll('.dsec[data-div]').forEach(function(h){ h.hidden = ![].some.call(box.querySelectorAll('.skrow'), function(r){ return !r.hidden && r.dataset.div === h.dataset.div; }); });
+  box.querySelector('.ppk-none').hidden = any;
+}
+document.addEventListener('input', function(ev){ if (ev.target.classList && ev.target.classList.contains('sk-q')) skApply(ev.target.closest('.sk-ppk')); });
+document.addEventListener('click', function(ev){ var t = ev.target.closest('[data-act="skF"]'); if (!t) return; var box = t.closest('.sk-ppk'); box.dataset.f = t.dataset.f;
+  box.querySelectorAll('[data-act="skF"]').forEach(function(b){ b.setAttribute('aria-pressed', String(b === t)); }); skApply(box); });
 document.addEventListener('change', function(ev){
   var u = ev.target.dataset && ev.target.dataset.skillU; if (!u) return;
   var list = Array.prototype.slice.call(document.querySelectorAll('#modal input[data-skill-u="' + u + '"]:checked')).map(function(x){ return x.value; });

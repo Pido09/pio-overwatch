@@ -132,7 +132,12 @@ service cloud.firestore {
       allow update: if stamped() && (isAdmin() || (isMember()
         && resource.data.username == myName() && resource.data.status == 'Pending'
         && request.resource.data.username == myName() && request.resource.data.status == 'Pending'
-        && request.resource.data.type == resource.data.type));
+        && request.resource.data.type == resource.data.type)
+        // or cancel (mark _del) their own approved day off before the day comes; nothing else changes
+        || (isMember() && resource.data.username == myName() && resource.data.type == 'USE'
+          && resource.data.status == 'Confirmed' && request.resource.data._del == true
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['_del', '_t'])
+          && timestamp.date(int(resource.data.date.split('-')[0]), int(resource.data.date.split('-')[1]), int(resource.data.date.split('-')[2])) > request.time));
     }
     match /leaves/{id} {
       allow read: if isAdmin() || (isMember() && resource.data.username == myName());

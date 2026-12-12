@@ -875,9 +875,12 @@ function entryModal(id){
       : tst === 'none' ? '<button type="button" class="btn btn-sm btn-ghost" data-act="startEntryTO" data-id="' + e.id + '">Start travel order</button>' : '<button type="button" class="btn btn-sm btn-ghost" data-go="travel">Open travel orders</button>') : '') + '</div>';
   if (e._saving){ modal(esc(e.event || 'Saving'), body + '<div class="info-note">' + ic('clock') + '<span>Still saving. You can open it again in a moment.</span></div>', '<button type="button" class="btn btn-ghost" data-act="close">Close</button>'); return; }
   // a day-off request can be cancelled by its owner while waiting; admins can also cancel an approved day off that has not come yet
-  var cxl = use && (pend || (adm && e.status === 'Confirmed' && e.date >= today()));
+  var ownCxl = use && mine && !adm && e.status === 'Confirmed' && e.date > today();
+  var cxl = use && (pend || (adm && e.status === 'Confirmed' && e.date >= today()) || ownCxl);
   var dLab = cxl ? (pend ? 'Cancel request' : 'Cancel day off') : 'Remove';
-  if (adm || (mine && pend)) foot += '<button type="button" class="btn btn-danger" data-act="del" data-id="' + e.id + '" data-msg="' + (cxl ? (pend ? 'Request cancelled' : 'Day off cancelled') : 'Entry removed') + '" data-ask="Tap again to ' + dLab.toLowerCase() + '" style="margin-right:auto">' + ic(cxl ? 'x' : 'trash') + dLab + '</button>';
+  // a day off that already has a travel order is cancelled by an admin, so the paper is cancelled too
+  if (ownCxl && eto) body += '<div class="info-note">' + ic('route') + '<span>To cancel this day off, ask an admin. Its travel order is already filed.</span></div>';
+  if (adm || (mine && pend) || (ownCxl && !eto)) foot += '<button type="button" class="btn btn-danger" data-act="del" data-id="' + e.id + '" data-msg="' + (cxl ? (pend ? 'Request cancelled' : 'Day off cancelled') : 'Entry removed') + '" data-ask="Tap again to ' + dLab.toLowerCase() + '" style="margin-right:auto">' + ic(cxl ? 'x' : 'trash') + dLab + '</button>';
   if (pend && (adm || mine)) foot += '<button type="button" class="btn btn-ghost" data-act="editEntry" data-id="' + e.id + '">' + ic('edit') + 'Edit</button>';
   if (pend && canReview(e)) foot += '<button type="button" class="btn btn-ghost" data-act="rejectModal" data-id="' + e.id + '">Reject</button><button type="button" class="btn btn-primary" data-act="review" data-id="' + e.id + '" data-d="Confirmed"' + (useShort(e) ? ' data-override="1"' : '') + '>' + ic('check') + (use ? (useShort(e) ? 'Approve anyway' : 'Approve') : 'Confirm') + '</button>';
   else if (pend && adm) foot += '<span class="hint" style="align-self:center">Another admin needs to review your own entry.</span>';

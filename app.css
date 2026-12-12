@@ -2110,3 +2110,5 @@ html .side .nav-grp.closing>summary.has-cur{background:linear-gradient(135deg,#1
 .ppk-row.is-busy .ppk-t,.ppk-row.is-busy .av{opacity:.55}
 .ppk-tools{margin-top:10px}
 @media (max-width:640px){ .ppk-row{gap:10px;padding:8px 6px} .ppk-st{max-width:34%} }
+
+.skrow[hidden],.sk-ppk .dsec[hidden]{display:none}

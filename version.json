@@ -1,8 +1,8 @@
 {
-  "ver": "v127",
+  "ver": "v128",
   "notes": [
-    "Home: Needs you, Your dispatches and other main boxes fold in place",
-    "Calendar: key behind a button, office count in the header, Monday weeks, no TO prefix, trips in the day window, shorter event cards, More menu",
-    "Assign people and travel orders: one people list with search, Free and division filters, best fits first, picked people at the top"
+    "Staff can cancel their own approved day off before it comes (unless its travel order is already filed)",
+    "Staff skills: search and filters by division or no skills yet",
+    "Assign people opens faster"
   ]
 }
