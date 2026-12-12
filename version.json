@@ -1,9 +1,8 @@
 {
-  "ver": "v129",
+  "ver": "v130",
   "notes": [
-    "Staff Home: one offset card with your balance, this month and your latest earns and uses",
-    "Phones: swipe a request right to approve, left to reject",
-    "Your year (and last month) at PIO: a short recap story with the PIO seal and animations",
-    "Less repeated text on Home"
+    "Your year at PIO: top places, most active day and earliest call time",
+    "Your PIO persona: Early Bird, Lone Wolf, Jack of All Trades and 18 more, picked from what stands out most",
+    "Bigger icons and new designs on every recap page"
   ]
 }

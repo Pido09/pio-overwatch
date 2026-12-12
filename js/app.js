@@ -4,7 +4,7 @@
    newest version and a few lines on what changed. When it differs from this page's APP_VER, a card offers
    a refresh. Checked when the app comes back to the front and every 10 minutes. Keep APP_VER, version.json
    and the cache name in sw.js the same when publishing. */
-var APP_VER = 'v129';
+var APP_VER = 'v130';
 (function(){
   var shown = null, last = 0;
   function check(force){
@@ -1274,35 +1274,61 @@ function wrapName(p){ return p.length === 4 ? p : dfmt({ month: 'long' }).format
 function wrapNext(p){ if (p.length === 4) return String(+p + 1); var y = +p.slice(0, 4), m = +p.slice(5) + 1; if (m > 12){ y++; m = 1; } return dfmt({ month: 'long' }).format(pd(y + '-' + (m < 10 ? '0' : '') + m + '-01')); }
 function wrapIn(d, p){ return (d || '').slice(0, p.length) === p; }
 function wrapData(u, p){
-  p = String(p); var me = userOf(u) || S.me, months = {}, partners = {}, trips = 0, events = 0, places = {};
-  var bump = function(d){ var k = d.slice(0, 7); months[k] = (months[k] || 0) + 1; };
+  p = String(p); var me = userOf(u) || S.me, months = {}, partners = {}, trips = 0, events = 0, places = {}, spots = {}, wk = [0, 0, 0, 0, 0, 0, 0], days = {}, early = null, solo = 0, earlyN = 0, lateN = 0, longest = 0;
+  var bump = function(d){ var k = d.slice(0, 7); months[k] = (months[k] || 0) + 1; wk[(pd(d).getDay() + 6) % 7]++; days[d] = (days[d] || 0) + 1; };
+  var spot = function(x){ x = String(x || '').split(',')[0].trim(); if (x) spots[x] = (spots[x] || 0) + 1; };
   (S.travelOrders || []).forEach(function(t){
     if (t.status === 'Cancelled' || t._del || isOffsetTO(t) || !wrapIn(t.dateFrom, p) || (t.usernames || []).indexOf(u) < 0) return;
-    trips++; bump(t.dateFrom); if (t.destination) places[t.destination.split(',')[0].trim()] = 1;
+    trips++; bump(t.dateFrom); if (t.destination){ places[t.destination.split(',')[0].trim()] = 1; spot(t.destination); }
+    if ((t.usernames || []).length === 1) solo++;
+    if (t.dateTo && t.dateTo > t.dateFrom) longest = Math.max(longest, Math.round((pd(t.dateTo) - pd(t.dateFrom)) / 864e5) + 1); else longest = Math.max(longest, 1);
     (t.usernames || []).forEach(function(o){ if (o !== u) partners[o] = (partners[o] || 0) + 1; });
   });
   (S.events || []).forEach(function(e){
     if (e.status === 'Cancelled' || !wrapIn(e.date, p)) return;
     if (!evDays(e).some(function(d){ return evMine(e, u, d); })) return;
-    events++; bump(e.date);
+    events++; bump(e.date); spot(e.venue);
+    if (e.time && (!early || e.time < early.time)) early = e;
+    if (e.time && e.time < '07:30') earlyN++;
+    if ((e.time && e.time >= '17:00') || (e.timeEnd && e.timeEnd >= '20:00')) lateN++;
   });
   var earned = 0, used = 0;
   S.entries.forEach(function(e){ if (e.username !== u || e.status !== 'Confirmed' || !wrapIn(e.date, p)) return; if (e.type === 'EARN') earned += e.days; else used += e.days; });
   var best = p.length === 4 ? Object.keys(months).sort(function(a, b){ return months[b] - months[a]; })[0] : '';
   var pal = Object.keys(partners).sort(function(a, b){ return partners[b] - partners[a]; })[0];
-  return { p: p, name: (me.name || '').split(' ')[0], me: me, trips: trips, events: events, best: best, bestN: best ? months[best] : 0, pal: pal ? userOf(pal) : null, palN: pal ? partners[pal] : 0,
+  var top = Object.keys(spots).sort(function(a, b){ return spots[b] - spots[a] || (a < b ? -1 : 1); }).slice(0, 5).map(function(k){ return [k, spots[k]]; });
+  var bigDay = Object.keys(days).sort(function(a, b){ return days[b] - days[a] || (a < b ? -1 : 1); })[0];
+  // task steps you finished, tasks you handed out, holidays you still worked, your offset balance now
+  var fin = 0, made = 0;
+  (S.tasks || []).forEach(function(t){
+    (t.steps || []).forEach(function(x){ if (x.doneBy === u && wrapIn(String(x.doneAt || ''), p)) fin++; });
+    if (t.createdBy === u && wrapIn(String(t.createdAt || ''), p) && (t.assignees || []).some(function(a){ return a !== u; })) made++;
+  });
+  var hol = {}; (S.holidays || []).forEach(function(h){ hol[h.date] = 1; });
+  var holN = Object.keys(days).filter(function(x){ return hol[x]; }).length;
+  var bal = 0; try { bal = stats(u).avail; } catch(e){}
+  return { fin: fin, made: made, holN: holN, longest: longest, bal: bal, mon: wk[0], spotsN: Object.keys(spots).length, solo: solo, earlyN: earlyN, lateN: lateN, pals: Object.keys(partners).length, months: Object.keys(months).length, skills: skillsOf(me).length,
+    top: top, wk: wk, bigDay: bigDay, bigDayN: bigDay ? days[bigDay] : 0, early: early,
+    p: p, name: (me.name || '').split(' ')[0], me: me, trips: trips, events: events, best: best, bestN: best ? months[best] : 0, pal: pal ? userOf(pal) : null, palN: pal ? partners[pal] : 0,
     places: Object.keys(places).length, earned: earned, used: used, skill: skillsOf(me)[0] || '' };
 }
 function wrapHas(d){ return !!(d.trips || d.events || d.earned || d.used); }
 /* each page: c colour set, f decoration, n the big number (counts up when it is a plain number), h headline, t line under it */
 function wrapSlides(d){
   var yr = d.p.length === 4, nm = wrapName(d.p), s = [];
-  s.push({ c: 'g', f: 'seal', k: yr ? d.p + ' in review' : 'Last month', h: 'Your ' + nm + '<br>at PIO', t: esc(d.name) + ', let’s look back at your ' + (yr ? 'year' : 'month') + '.' });
-  if (d.trips) s.push({ c: 'v', f: 'road', k: 'On the road', n: d.trips, h: d.trips === 1 ? 'trip' : 'trips', t: 'Travel orders with your name on them' + (d.places > 1 ? ', to <b>' + d.places + ' different places</b>.' : '.') });
-  if (d.events) s.push({ c: 'r', f: 'burst', k: 'On the ground', n: d.events, h: d.events === 1 ? 'event covered' : 'events covered', t: d.best ? 'Your busiest month was <b>' + fMonth(d.best) + '</b>, with ' + d.bestN + '.' : 'Every one of them made it to the people.' });
-  if (d.pal) s.push({ c: 'n', f: 'pair', k: 'Your partner in the field', av: avatarHtml(d.me, 76, 'wrap-av') + avatarHtml(d.pal, 76, 'wrap-av'), n: esc(d.pal.name.split(' ')[0]), h: 'went out with you most', t: 'Together ' + d.palN + (d.palN === 1 ? ' time.' : ' times.') });
-  if (d.earned || d.used) s.push({ c: 'o', f: 'rings', k: 'Time you earned', n: d.earned, frac: 1, h: d.earned === 1 ? 'offset day earned' : 'offset days earned', t: d.used ? 'You took <b>' + fD(d.used) + '</b> off. Rest is part of the work too.' : 'Remember to take your days off.' });
-  if (yr && d.skill) s.push({ c: 'p', f: 'stars', k: 'What you bring', n: esc(d.skill), h: 'your skill on file', t: 'Thank you for lending it to the office.' });
+  s.push({ c: 'g', f: 'seal', i: 'star', k: yr ? d.p + ' in review' : 'Last month', h: 'Your ' + nm + '<br>at PIO', t: esc(d.name) + ', let’s look back at your ' + (yr ? 'year' : 'month') + '.' });
+  if (d.trips) s.push({ c: 'v', f: 'road', i: 'plane', k: 'On the road', n: d.trips, h: d.trips === 1 ? 'trip' : 'trips', t: 'Travel orders with your name on them' + (d.places > 1 ? ', to <b>' + d.places + ' different places</b>.' : '.') });
+  if (d.top.length > 1) s.push({ c: 't', f: 'map', i: 'flag', k: 'Your top places', list: d.top });
+  if (d.events) s.push({ c: 'r', f: 'burst', i: 'camera', k: 'On the ground', n: d.events, h: d.events === 1 ? 'event covered' : 'events covered', t: d.best ? 'Your busiest month was <b>' + fMonth(d.best) + '</b>, with ' + d.bestN + '.' : 'Every one of them made it to the people.' });
+  if (d.trips + d.events >= 3){ var wi = d.wk.indexOf(Math.max.apply(null, d.wk)), wn = dfmt({ weekday: 'long' }).format(pd('2024-01-0' + (wi + 1)));
+    s.push({ c: 'y', f: 'week', i: 'cal', k: 'Your most active day', n: wn + 's', h: 'kept you the busiest', week: d.wk, wi: wi,
+      t: d.bigDayN > 1 ? 'Your busiest single day: <b>' + fDate(d.bigDay, { month: 'long', day: 'numeric' }) + '</b>, with ' + d.bigDayN + ' things.' : '' }); }
+  if (d.early) s.push({ c: 'd', f: 'night', i: d.early.time < '07:00' ? 'moon' : 'sun', k: 'Earliest call time', n: evTime(d.early.time), h: esc(d.early.title || d.early.name || 'An early event'), t: fDate(d.early.date, { weekday: 'long', month: 'long', day: 'numeric' }) + '. Salute to the early risers.' });
+  if (d.pal) s.push({ c: 'n', f: 'pair', i: 'users', k: 'Your partner in the field', av: avatarHtml(d.me, 76, 'wrap-av') + avatarHtml(d.pal, 76, 'wrap-av'), n: esc(d.pal.name.split(' ')[0]), h: 'went out with you most', t: 'Together ' + d.palN + (d.palN === 1 ? ' time.' : ' times.') });
+  if (d.earned || d.used) s.push({ c: 'o', f: 'rings', i: 'clock', k: 'Time you earned', n: d.earned, frac: 1, h: d.earned === 1 ? 'offset day earned' : 'offset days earned', t: d.used ? 'You took <b>' + fD(d.used) + '</b> off. Rest is part of the work too.' : 'Remember to take your days off.' });
+  if (yr && d.skill) s.push({ c: 'p', f: 'stars', i: 'star', k: 'What you bring', n: esc(d.skill), h: 'your skill on file', t: 'Thank you for lending it to the office.' });
+  var ps = wrapPersona(d); d.persona = ps;
+  s.push({ c: 'z', f: 'persona', i: ps.i, k: 'Your PIO persona', persona: ps });
   s.push({ c: 'g', f: 'card', d: d });
   return s;
 }
@@ -1310,7 +1336,9 @@ function wrapSlides(d){
 function wrapCard(d){
   var row = function(v, l){ return '<div><b>' + v + '</b><span>' + l + '</span></div>'; };
   return '<div class="wrap-sum"><div class="wrap-sum-top"><img src="pio-logo.webp" alt="" class="wrap-sum-seal"><div><b>' + esc(d.me.name || d.name) + '</b><span>' + (d.p.length === 4 ? d.p + ' at PIO' : wrapName(d.p) + ' ' + d.p.slice(0, 4) + ' at PIO') + '</span></div></div>' +
-    '<div class="wrap-sum-g">' + row(d.trips, d.trips === 1 ? 'trip' : 'trips') + row(d.events, d.events === 1 ? 'event' : 'events') + row(frac(d.earned), 'offset days') + row(d.pal ? esc(d.pal.name.split(' ')[0]) : '—', 'top partner') + '</div>' +
+    (d.persona ? '<div class="wrap-sum-p">' + ic(d.persona.i) + esc(d.persona.name) + '</div>' : '') +
+    '<div class="wrap-sum-g">' + row(d.trips, d.trips === 1 ? 'trip' : 'trips') + row(d.events, d.events === 1 ? 'event' : 'events') + row(frac(d.earned), 'offset days') + row(d.pal ? esc(d.pal.name.split(' ')[0]) : '—', 'top partner') +
+      (d.top.length ? row(esc(d.top[0][0]), 'top place') : '') + (d.trips + d.events >= 3 ? row(dfmt({ weekday: 'short' }).format(pd('2024-01-0' + (d.wk.indexOf(Math.max.apply(null, d.wk)) + 1))), 'busiest day') : '') + '</div>' +
     '<div class="wrap-sum-f">Provincial Information Office · Camarines Norte</div></div>' +
     '<h2 class="wrap-bye">Salamat, ' + esc(d.name) + '.</h2><p>See you in ' + wrapNext(d.p) + '.</p>';
 }
@@ -1321,8 +1349,66 @@ var WRAP_DECO = {
   pair: '<i class="wd-blob"></i><i class="wd-blob b2"></i>',
   rings: '<i class="wd-ring"></i><i class="wd-ring r2"></i><i class="wd-ring r3"></i>',
   stars: '<i class="wd-star"></i><i class="wd-star s2"></i><i class="wd-star s3"></i>',
-  card: '<i class="wd-blob"></i><i class="wd-blob b2"></i><i class="wd-conf"></i>'
+  card: '<i class="wd-blob"></i><i class="wd-blob b2"></i><i class="wd-conf"></i>',
+  persona: '<i class="wd-burst"></i><i class="wd-ring r3"></i>',
+  map: '<i class="wd-grid"></i><i class="wd-blob"></i>',
+  week: '<i class="wd-blob"></i><i class="wd-ring r3"></i>',
+  night: '<i class="wd-moon"></i><i class="wd-star"></i><i class="wd-star s2"></i><i class="wd-star s3"></i>'
 };
+/* "Your PIO persona": what stands out most about you compared with everyone else in the office that period */
+var WRAP_PERSONAS = [
+  // id, icon, name, line, the number it reads, smallest value that counts, why (n = your number)
+  ['early', 'sun', 'The Early Bird', 'You were up before the sun more than anyone.', function(d){ return d.earlyN; }, 2, function(n){ return n + ' calls before 7:30 AM'; }],
+  ['owl', 'moon', 'The Night Owl', 'When the office went home, you were still out covering.', function(d){ return d.lateN; }, 2, function(n){ return n + ' events into the evening'; }],
+  ['road', 'plane', 'The Road Warrior', 'Your bag was always packed.', function(d){ return d.trips; }, 3, function(n){ return n + ' trips'; }],
+  ['explorer', 'flag', 'The Explorer', 'New town, new story. You went everywhere.', function(d){ return d.spotsN; }, 3, function(n){ return n + ' different places'; }],
+  ['field', 'camera', 'The Field Reporter', 'If it happened, you were there to cover it.', function(d){ return d.events; }, 3, function(n){ return n + ' events covered'; }],
+  ['wolf', 'out', 'The Lone Wolf', 'You took on the road solo and got it done.', function(d){ return d.solo; }, 2, function(n){ return n + ' trips on your own'; }],
+  ['social', 'users', 'The Social Butterfly', 'You worked with half the office, and they loved it.', function(d){ return d.pals; }, 4, function(n){ return n + ' different partners'; }],
+  ['weekend', 'cal', 'The Weekend Warrior', 'Saturdays and Sundays? Still on duty.', function(d){ return d.wk[5] + d.wk[6]; }, 2, function(n){ return n + ' weekend assignments'; }],
+  ['jack', 'sliders', 'The Jack of All Trades', 'Camera, mic, pen: you can do it all.', function(d){ return d.skills; }, 3, function(n){ return n + ' skills on file'; }],
+  ['grind', 'clock', 'The Overtimer', 'You put in the extra hours, and earned every offset.', function(d){ return d.earned; }, 3, function(n){ return frac(n) + ' offset days earned'; }],
+  ['finisher', 'tick', 'The Finisher', 'You never left a task half-done.', function(d){ return d.fin; }, 3, function(n){ return n + ' task steps finished'; }],
+  ['boss', 'list', 'The Delegator', 'You kept the whole team moving.', function(d){ return d.made; }, 4, function(n){ return n + ' tasks handed out'; }],
+  ['holiday', 'monument', 'The Holiday Hero', 'Holidays off? Not for you. The province needed you.', function(d){ return d.holN; }, 1, function(n){ return n + (n === 1 ? ' holiday' : ' holidays') + ' on duty'; }],
+  ['haul', 'route', 'The Long Hauler', 'Day trips are for beginners.', function(d){ return d.longest; }, 3, function(n){ return 'a ' + n + '-day trip'; }],
+  ['regular', 'history', 'The Regular', 'They know you by name there.', function(d){ return d.top.length ? d.top[0][1] : 0; }, 3, function(n, d){ return n + ' visits to ' + d.top[0][0]; }],
+  ['duo', 'shield', 'The Dynamic Duo', 'You and ' + '{pal}' + ': the office\u2019s favourite tandem.', function(d){ return d.palN; }, 3, function(n, d){ return n + ' trips with ' + d.pal.name.split(' ')[0]; }],
+  ['sprint', 'refresh', 'The Sprinter', 'Three things in one day? Easy.', function(d){ return d.bigDayN; }, 3, function(n){ return n + ' things in a single day'; }],
+  ['monday', 'bell', 'The Monday Motivator', 'While everyone dreaded Mondays, you got going.', function(d){ return d.mon; }, 3, function(n){ return n + ' Monday assignments'; }],
+  ['saver', 'pie', 'The Saver', 'You keep your offsets like savings. Treat yourself soon.', function(d){ return d.bal; }, 5, function(n){ return frac(n) + ' offset days in the bank'; }],
+  ['rest', 'month', 'The Balanced One', 'Work hard, rest well. You did both.', function(d){ return d.used; }, 3, function(n){ return fD(n) + ' off taken'; }],
+  ['steady', 'star', 'The Steady Hand', 'Month after month, you showed up.', function(d){ return d.months; }, 1, function(n){ return 'active ' + n + (n === 1 ? ' month' : ' months'); }]
+];
+var WRAP_ALL = {};
+function wrapPersona(d){
+  // everyone's numbers for the same period (worked out once per period)
+  var all = WRAP_ALL[d.p] || (WRAP_ALL[d.p] = (S.users || []).filter(function(x){ return x.active !== false; }).map(function(x){ return wrapData(x.username, d.p); }).filter(wrapHas));
+  var best = null;
+  WRAP_PERSONAS.forEach(function(P, k){
+    var v = P[4](d); if (!(v >= P[5])) return;
+    var below = all.filter(function(o){ return P[4](o) < v; }).length, score = all.length > 1 ? below / (all.length - 1) : 0.5;
+    if (P[0] === 'steady') score = Math.min(score, 0.3);   // the fallback: only wins when nothing else stands out
+    if (!best || score > best.score) best = { P: P, v: v, score: score };
+  });
+  if (!best) best = { P: WRAP_PERSONAS[WRAP_PERSONAS.length - 1], v: d.months, score: 0 };
+  var top = Math.round((1 - best.score) * 100);
+  return { id: best.P[0], i: best.P[1], name: best.P[2], line: best.P[3].replace('{pal}', d.pal ? d.pal.name.split(' ')[0] : 'your partner'), why: best.P[6](best.v, d), rank: all.length > 3 && best.score >= 0.75 ? 'Top ' + Math.max(1, top) + '% in the office' : '' };
+}
+/* top places: a ranked list with bars; the week: seven bars, your day lit up */
+function wrapPersonaHtml(ps){
+  return '<div class="wrap-pb">' + ic(ps.i) + '</div><div class="wrap-pn">' + esc(ps.name) + '</div><p class="wrap-pl">' + esc(ps.line) + '</p>' +
+    '<div class="wrap-pw"><span>' + ic('chart') + esc(ps.why) + '</span>' + (ps.rank ? '<span class="hot">' + ic('star') + ps.rank + '</span>' : '') + '</div>';
+}
+function wrapList(list){
+  var mx = list[0][1];
+  return '<ol class="wrap-rank">' + list.map(function(r, k){ return '<li style="--w:' + Math.max(18, Math.round(r[1] / mx * 100)) + '%;--k:' + k + '"><span class="wr-n">' + (k + 1) + '</span><span class="wr-t">' + esc(r[0]) + '</span><span class="wr-c">' + r[1] + '×</span></li>'; }).join('') + '</ol>';
+}
+function wrapWeek(wk, wi){
+  var mx = Math.max.apply(null, wk) || 1, L = ['M', 'T', 'W', 'T', 'F', 'S', 'S'], F = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+  return '<div class="wrap-week" role="img" aria-label="' + wk.map(function(v, k){ return F[k] + ' ' + v; }).join(', ') + '">' + wk.map(function(v, k){
+    return '<div class="ww' + (k === wi ? ' on' : '') + '" style="--h:' + Math.max(6, Math.round(v / mx * 100)) + '%;--k:' + k + '"><b>' + (v || '') + '</b><i></i><span>' + L[k] + '</span></div>'; }).join('') + '</div>';
+}
 function wrapCount(el, to, fr){
   if (!el || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   var t0 = performance.now(), dur = 900;
@@ -1330,20 +1416,21 @@ function wrapCount(el, to, fr){
     el.textContent = fr ? frac(Math.round(v * 4) / 4) : String(Math.round(v)); if (k < 1) requestAnimationFrame(step); })(t0);
 }
 function wrapOpen(p){
-  p = String(p || wrapYear() || wrapLastMonth());
+  p = String(p || wrapYear() || wrapLastMonth()); WRAP_ALL = {};
   var d = wrapData(S.me.username, p), slides = wrapSlides(d), i = 0, nm = wrapName(p);
   var o = document.createElement('div'); o.className = 'wrap-o'; o.setAttribute('role', 'dialog'); o.setAttribute('aria-modal', 'true'); o.setAttribute('aria-label', 'Your ' + nm + ' at PIO');
   document.body.appendChild(o); document.body.classList.add('locked');
   var back = document.activeElement;
   function close(){ o.remove(); document.body.classList.remove('locked'); document.removeEventListener('keydown', key); lSet('pio_wrap_seen_' + p, '1'); render(); if (back && back.focus) back.focus(); }
   function draw(){ var s = slides[i], num = typeof s.n === 'number';
-    o.innerHTML = '<div class="wrap-s wv-' + s.c + ' wf-' + s.f + '"><div class="wrap-deco" aria-hidden="true">' + (WRAP_DECO[s.f] || '') + '</div>' +
+    o.innerHTML = '<div class="wrap-s wv-' + s.c + ' wf-' + s.f + '"><div class="wrap-deco" aria-hidden="true">' + (WRAP_DECO[s.f] || '') + (s.i && s.f !== 'seal' && s.f !== 'persona' ? '<span class="wd-ic">' + ic(s.i) + '</span>' : '') + '</div>' +
       '<div class="wrap-bars">' + slides.map(function(x, k){ return '<i class="' + (k < i ? 'on' : k === i ? 'now' : '') + '"></i>'; }).join('') + '</div>' +
       '<div class="wrap-brand"><img src="pio-logo.webp" alt="">PIO Overwatch</div>' +
       '<button type="button" class="wrap-x" aria-label="Close">' + ic('x') + '</button>' +
       '<div class="wrap-c" aria-live="polite">' + (s.f === 'card' ? wrapCard(s.d) :
-        (s.k ? '<span class="wrap-k">' + s.k + '</span>' : '') + (s.av ? '<div class="wrap-avs">' + s.av + '</div>' : '') +
-        (s.n != null ? '<div class="wrap-n">' + (num ? (s.frac ? frac(s.n) : s.n) : s.n) + '</div>' : '') + '<h2>' + s.h + '</h2>' + (s.t ? '<p>' + s.t + '</p>' : '')) + '</div>' +
+        (s.k ? '<span class="wrap-k">' + (s.i ? ic(s.i) : '') + s.k + '</span>' : '') + (s.av ? '<div class="wrap-avs">' + s.av + '</div>' : '') +
+        (s.list ? wrapList(s.list) : s.week ? wrapWeek(s.week, s.wi) : s.persona ? wrapPersonaHtml(s.persona) : '') +
+        (s.n != null ? '<div class="wrap-n">' + (num ? (s.frac ? frac(s.n) : s.n) : s.n) + '</div>' : '') + (s.h ? '<h2>' + s.h + '</h2>' : '') + (s.t ? '<p>' + s.t + '</p>' : '')) + '</div>' +
       '<div class="wrap-nav"><button type="button" class="wrap-prev"' + (i ? '' : ' disabled') + ' aria-label="Back">' + ic('left') + '</button><span>' + (i + 1) + ' of ' + slides.length + '</span><button type="button" class="wrap-next">' + (i === slides.length - 1 ? 'Done' : 'Next') + ic('right') + '</button></div></div>';
     if (num) wrapCount(o.querySelector('.wrap-n'), s.n, s.frac);
     o.querySelector('.wrap-next').focus(); }
