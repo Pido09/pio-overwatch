@@ -301,7 +301,7 @@ function entryRow(e, opts){
   var use = e.type === 'USE', pend = e.status === 'Pending';
   var cls = pend ? 'pend' : (use ? 'use' : 'earn');
   var title = (opts.showName ? esc(userName(e.username)) + ' · ' : '') + (use ? (pend ? 'Day-off request' : 'Day off') : esc(e.event || e.category));
-  var meta = fDate(e.date, { weekday:'short', month:'short', day:'numeric', year:'numeric' }) + (use ? '' : ' · ' + esc(e.category) + (e.endTime ? ' until ' + fTime(e.endTime) : '')) + (e.venue ? ' · ' + esc(e.venue) : '');
+  var meta = fDate(e.date, e.date.slice(0, 4) === today().slice(0, 4) ? { weekday:'short', month:'short', day:'numeric' } : { weekday:'short', month:'short', day:'numeric', year:'numeric' }) + (use ? '' : ' · ' + esc(e.category) + (e.endTime ? ' until ' + fTime(e.endTime) : '')) + (e.venue ? ' · ' + esc(e.venue) : '');
   var acts = '';
   if (e._saving) acts = '';
   else if (opts.review && !canReview(e)) acts = '<div class="acts"><span class="pill off">Needs another admin</span></div>';
@@ -390,7 +390,7 @@ function wRole(){ return isAdmin() ? 'admin' : hasLeaves() ? 'regular' : 'employ
 /* Folded panels show only their title bar. Admins start with the reference panels folded;
    opening or closing one is remembered on this device. */
 function wFolded(){ var role = wRole(), f = null; try { f = JSON.parse(lGet('pio_fold_' + role) || 'null'); } catch(e){}
-  return Array.isArray(f) ? f : role === 'admin' ? ['coming','tos','daysoff','tevsum','balances','trend','divisions','holidays','activity'] : []; }
+  return Array.isArray(f) ? f : role === 'admin' ? ['coming','tos','daysoff','tevsum','balances','trend','divisions','holidays','activity'] : ['trend','holidays','mytev']; }
 function foldable(html, id, folded){
   if (html.indexOf('<section class="panel ') !== 0) return html;
   return html.replace('<section class="panel ', '<section data-w="' + id + '" class="panel ' + (folded ? 'folded ' : ''))

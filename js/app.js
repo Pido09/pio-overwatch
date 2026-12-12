@@ -4,7 +4,7 @@
    newest version and a few lines on what changed. When it differs from this page's APP_VER, a card offers
    a refresh. Checked when the app comes back to the front and every 10 minutes. Keep APP_VER, version.json
    and the cache name in sw.js the same when publishing. */
-var APP_VER = 'v128';
+var APP_VER = 'v129';
 (function(){
   var shown = null, last = 0;
   function check(force){
@@ -1185,3 +1185,191 @@ document.addEventListener('change', function(ev){
   var f = t.closest && t.closest('#modal form[data-form="saveTO"]');
   if (f && (t.id === 'tf' || t.id === 'tt' || t.name === 'eventId')) ppkToBuild(f);
 });
+
+/* =====================================================================
+   v129: offset wallet (one card instead of three boxes), swipe to approve,
+   and "Your year at PIO" (a short year-end story from the app's own records).
+   ===================================================================== */
+WIDGETS.employee = WIDGETS.employee.filter(function(w){ return w[0] !== 'kpis' && w[0] !== 'recent'; })
+  .map(function(w){ return w[0] === 'hero' ? ['hero', 'Your offset', 12] : w; });
+
+/* ---------- the offset wallet: the number first, then every earn and use like a transaction list ---------- */
+function walletRow(e){
+  var use = e.type === 'USE', pend = e.status === 'Pending', rej = e.status === 'Rejected';
+  var t = use ? (pend ? 'Day-off request' : 'Day off') : esc(e.event || e.category);
+  var m = fDate(e.date, { month: 'short', day: 'numeric' }) + (use ? '' : ' · ' + esc(e.category));
+  return '<li class="row tap wl-row" data-entry="' + e.id + '" tabindex="0"><span class="mark ' + (pend ? 'pend' : use ? 'use' : 'earn') + '">' + ic(use ? 'plane' : (CAT_ICON[e.category] || 'plus')) + '</span>' +
+    '<div class="body"><div class="t">' + t + '</div><div class="m">' + m + '</div></div>' +
+    (pend ? '<span class="pill Pending">Waiting</span>' : rej ? '<span class="pill Rejected">Not approved</span>' : '') +
+    '<span class="amt ' + (use ? 'minus' : 'plus') + (rej ? ' wl-x' : '') + '">' + fDs(use ? -e.days : e.days, true) + '</span></li>';
+}
+function walletWidget(n){
+  var me = S.me.username, st = stats(me), m = curMonth(), cap = S.settings.carryCap || 0;
+  var mine = S.entries.filter(function(e){ return e.username === me && !e._del; }).sort(function(a, b){ return (b.date + (b.createdAt || '')) < (a.date + (a.createdAt || '')) ? -1 : 1; });
+  var waitN = st.pendN + st.reqN, over = cap > 0 ? st.avail + st.month - cap : 0;
+  var warn = over > 0 ? '<div class="wl-warn">' + ic('clock') + '<span>' + fD(over) + ' above the ' + fD(cap) + ' carry-over limit will be lost on ' + closesOn(m) + '. Use ' + (over === 1 ? 'it' : 'them') + ' first.</span></div>'
+    : st.month > 0 ? '<div class="wl-note">' + ic('clock') + '<span>+' + fD(st.month) + ' earned in ' + fMonth(m) + ' becomes usable on ' + closesOn(m) + '.</span></div>' : '';
+  return '<section class="panel wallet ' + span(n) + '"><div class="wl-card">' +
+    '<div class="wl-top"><span class="wl-k">Offset you can use</span><button type="button" class="wl-link" data-go="monthly">Each month' + ic('right') + '</button></div>' +
+    '<div class="wl-big">' + frac(Math.max(st.avail, 0)) + '<em>' + (Math.abs(st.avail) === 1 ? 'day' : 'days') + '</em></div>' +
+    '<div class="wl-stats"><div><b>+' + fD(st.month) + '</b><span>earned in ' + mShort(m) + '</span></div><div><b>' + (st.usedM ? '−' + fD(st.usedM) : '0') + '</b><span>used in ' + mShort(m) + '</span></div><div><b>' + waitN + '</b><span>waiting for review</span></div></div>' +
+    '<div class="wl-acts"><button type="button" class="wl-b" data-act="requestModal"' + (st.free > 0 || st.month > 0 ? '' : ' disabled') + '>' + ic('plane') + 'Use offset</button><button type="button" class="wl-b ghost" data-go="log">' + ic('plus') + 'Log offset</button></div></div>' +
+    warn + (mine.length ? '<ul class="list wl-list">' + mine.slice(0, 5).map(walletRow).join('') + '</ul>' +
+      (mine.length > 5 ? '<div class="wl-more"><button type="button" class="btn btn-sm btn-ghost" data-go="records">See all ' + mine.length + '</button></div>' : '')
+      : '<p class="hint wl-empty">Nothing yet. When you work beyond the ' + S.settings.workdays + '-day schedule, log it here.</p>') + '</section>';
+}
+(function(){
+  var EW = empWidgets;
+  empWidgets = function(){ var W = EW(); W.hero = walletWidget; delete W.kpis; delete W.recent; return W; };
+  // the line under the greeting no longer repeats the balance that the wallet shows
+  var Q = quip;
+  quip = function(){ var q = Q(); return !isAdmin() && /of offset available\.$|earned this month, usable from/.test(q) ? '' : q; };
+})();
+
+/* ---------- swipe to approve (phones): right approves, left rejects; the buttons stay ---------- */
+(function(){
+  var sw = null;
+  function rowOf(t){ var li = t.closest && t.closest('.ny-panel li.rv, .view-approvals li.rv, #main li.rv'); return li && li.querySelector('[data-act="review"]') ? li : null; }
+  document.addEventListener('pointerdown', function(ev){
+    if (ev.pointerType === 'mouse' || ev.target.closest('button,a,input,select,textarea')) return;
+    var li = rowOf(ev.target); if (!li) return;
+    sw = { li: li, x: ev.clientX, y: ev.clientY, dx: 0, on: false, id: ev.pointerId };
+  }, { passive: true });
+  document.addEventListener('pointermove', function(ev){
+    if (!sw || ev.pointerId !== sw.id) return;
+    var dx = ev.clientX - sw.x, dy = ev.clientY - sw.y;
+    if (!sw.on){ if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)){ sw = null; return; } if (Math.abs(dx) < 12) return; sw.on = true; sw.li.classList.add('sw-on'); }
+    sw.dx = dx; var far = Math.abs(dx) > 96;
+    sw.li.style.transform = 'translateX(' + dx + 'px)';
+    sw.li.dataset.sw = dx > 0 ? 'ok' : 'no'; sw.li.classList.toggle('sw-far', far);
+  }, { passive: true });
+  function end(ev){
+    if (!sw || (ev && ev.pointerId !== sw.id)) return;
+    var s = sw; sw = null; if (!s.on) return;
+    s.li.classList.remove('sw-on', 'sw-far'); s.li.style.transform = ''; delete s.li.dataset.sw;
+    // the tap that ends a swipe must not also open the entry
+    var stop = function(e){ if (!e.isTrusted) return; e.stopPropagation(); e.preventDefault(); };
+    s.li.addEventListener('click', stop, true); setTimeout(function(){ s.li.removeEventListener('click', stop, true); }, 350);
+    if (Math.abs(s.dx) <= 96) return;
+    var b = s.li.querySelector(s.dx > 0 ? '[data-act="review"]' : '[data-act="rejectModal"]');
+    if (b){ if (navigator.vibrate) try { navigator.vibrate(12); } catch(e){} b.click(); }
+  }
+  document.addEventListener('pointerup', end); document.addEventListener('pointercancel', function(){ if (sw){ sw.li.classList.remove('sw-on', 'sw-far'); sw.li.style.transform = ''; delete sw.li.dataset.sw; sw = null; } });
+})();
+/* a one-time tip on phones, under the first request in Needs you */
+(function(){
+  var NY = needsYouWidget;
+  needsYouWidget = function(n){
+    var h = NY(n); if (!h || h.indexOf(' rv"') < 0 || window.innerWidth > 820 || lGet('pio_swipe_tip')) return h;
+    return h.replace('</ul>', '</ul><p class="hint sw-tip">' + ic('right') + 'Tip: swipe a request right to approve, or left to reject. <button type="button" class="linkish" data-act="swTipOk">Got it</button></p>');
+  };
+})();
+document.addEventListener('click', function(ev){ if (!ev.target.closest('[data-act="swTipOk"]')) return; lSet('pio_swipe_tip', '1'); var p = ev.target.closest('.sw-tip'); if (p) p.remove(); });
+
+/* ---------- "Your year / month at PIO": a short story from the app's own records ----------
+   p is the period: 'YYYY' for the year (December 1 to January 15) or 'YYYY-MM' for last month (first 10 days). */
+function wrapYear(){ var d = today(); return d.slice(5) >= '12-01' ? +d.slice(0, 4) : d.slice(5) <= '01-15' ? +d.slice(0, 4) - 1 : 0; }
+function wrapLastMonth(){ var d = today(), y = +d.slice(0, 4), m = +d.slice(5, 7) - 1; if (!m){ y--; m = 12; } return y + '-' + (m < 10 ? '0' : '') + m; }
+function wrapName(p){ return p.length === 4 ? p : dfmt({ month: 'long' }).format(pd(p + '-01')); }
+function wrapNext(p){ if (p.length === 4) return String(+p + 1); var y = +p.slice(0, 4), m = +p.slice(5) + 1; if (m > 12){ y++; m = 1; } return dfmt({ month: 'long' }).format(pd(y + '-' + (m < 10 ? '0' : '') + m + '-01')); }
+function wrapIn(d, p){ return (d || '').slice(0, p.length) === p; }
+function wrapData(u, p){
+  p = String(p); var me = userOf(u) || S.me, months = {}, partners = {}, trips = 0, events = 0, places = {};
+  var bump = function(d){ var k = d.slice(0, 7); months[k] = (months[k] || 0) + 1; };
+  (S.travelOrders || []).forEach(function(t){
+    if (t.status === 'Cancelled' || t._del || isOffsetTO(t) || !wrapIn(t.dateFrom, p) || (t.usernames || []).indexOf(u) < 0) return;
+    trips++; bump(t.dateFrom); if (t.destination) places[t.destination.split(',')[0].trim()] = 1;
+    (t.usernames || []).forEach(function(o){ if (o !== u) partners[o] = (partners[o] || 0) + 1; });
+  });
+  (S.events || []).forEach(function(e){
+    if (e.status === 'Cancelled' || !wrapIn(e.date, p)) return;
+    if (!evDays(e).some(function(d){ return evMine(e, u, d); })) return;
+    events++; bump(e.date);
+  });
+  var earned = 0, used = 0;
+  S.entries.forEach(function(e){ if (e.username !== u || e.status !== 'Confirmed' || !wrapIn(e.date, p)) return; if (e.type === 'EARN') earned += e.days; else used += e.days; });
+  var best = p.length === 4 ? Object.keys(months).sort(function(a, b){ return months[b] - months[a]; })[0] : '';
+  var pal = Object.keys(partners).sort(function(a, b){ return partners[b] - partners[a]; })[0];
+  return { p: p, name: (me.name || '').split(' ')[0], me: me, trips: trips, events: events, best: best, bestN: best ? months[best] : 0, pal: pal ? userOf(pal) : null, palN: pal ? partners[pal] : 0,
+    places: Object.keys(places).length, earned: earned, used: used, skill: skillsOf(me)[0] || '' };
+}
+function wrapHas(d){ return !!(d.trips || d.events || d.earned || d.used); }
+/* each page: c colour set, f decoration, n the big number (counts up when it is a plain number), h headline, t line under it */
+function wrapSlides(d){
+  var yr = d.p.length === 4, nm = wrapName(d.p), s = [];
+  s.push({ c: 'g', f: 'seal', k: yr ? d.p + ' in review' : 'Last month', h: 'Your ' + nm + '<br>at PIO', t: esc(d.name) + ', let’s look back at your ' + (yr ? 'year' : 'month') + '.' });
+  if (d.trips) s.push({ c: 'v', f: 'road', k: 'On the road', n: d.trips, h: d.trips === 1 ? 'trip' : 'trips', t: 'Travel orders with your name on them' + (d.places > 1 ? ', to <b>' + d.places + ' different places</b>.' : '.') });
+  if (d.events) s.push({ c: 'r', f: 'burst', k: 'On the ground', n: d.events, h: d.events === 1 ? 'event covered' : 'events covered', t: d.best ? 'Your busiest month was <b>' + fMonth(d.best) + '</b>, with ' + d.bestN + '.' : 'Every one of them made it to the people.' });
+  if (d.pal) s.push({ c: 'n', f: 'pair', k: 'Your partner in the field', av: avatarHtml(d.me, 76, 'wrap-av') + avatarHtml(d.pal, 76, 'wrap-av'), n: esc(d.pal.name.split(' ')[0]), h: 'went out with you most', t: 'Together ' + d.palN + (d.palN === 1 ? ' time.' : ' times.') });
+  if (d.earned || d.used) s.push({ c: 'o', f: 'rings', k: 'Time you earned', n: d.earned, frac: 1, h: d.earned === 1 ? 'offset day earned' : 'offset days earned', t: d.used ? 'You took <b>' + fD(d.used) + '</b> off. Rest is part of the work too.' : 'Remember to take your days off.' });
+  if (yr && d.skill) s.push({ c: 'p', f: 'stars', k: 'What you bring', n: esc(d.skill), h: 'your skill on file', t: 'Thank you for lending it to the office.' });
+  s.push({ c: 'g', f: 'card', d: d });
+  return s;
+}
+/* the last page: everything on one card, like a summary you could screenshot */
+function wrapCard(d){
+  var row = function(v, l){ return '<div><b>' + v + '</b><span>' + l + '</span></div>'; };
+  return '<div class="wrap-sum"><div class="wrap-sum-top"><img src="pio-logo.webp" alt="" class="wrap-sum-seal"><div><b>' + esc(d.me.name || d.name) + '</b><span>' + (d.p.length === 4 ? d.p + ' at PIO' : wrapName(d.p) + ' ' + d.p.slice(0, 4) + ' at PIO') + '</span></div></div>' +
+    '<div class="wrap-sum-g">' + row(d.trips, d.trips === 1 ? 'trip' : 'trips') + row(d.events, d.events === 1 ? 'event' : 'events') + row(frac(d.earned), 'offset days') + row(d.pal ? esc(d.pal.name.split(' ')[0]) : '—', 'top partner') + '</div>' +
+    '<div class="wrap-sum-f">Provincial Information Office · Camarines Norte</div></div>' +
+    '<h2 class="wrap-bye">Salamat, ' + esc(d.name) + '.</h2><p>See you in ' + wrapNext(d.p) + '.</p>';
+}
+var WRAP_DECO = {
+  seal: '<img src="pio-logo.webp" alt="" class="wd-seal"><i class="wd-ring"></i><i class="wd-ring r2"></i>',
+  road: '<i class="wd-road"></i><i class="wd-road r2"></i><i class="wd-blob"></i>',
+  burst: '<i class="wd-burst"></i><i class="wd-blob b2"></i>',
+  pair: '<i class="wd-blob"></i><i class="wd-blob b2"></i>',
+  rings: '<i class="wd-ring"></i><i class="wd-ring r2"></i><i class="wd-ring r3"></i>',
+  stars: '<i class="wd-star"></i><i class="wd-star s2"></i><i class="wd-star s3"></i>',
+  card: '<i class="wd-blob"></i><i class="wd-blob b2"></i><i class="wd-conf"></i>'
+};
+function wrapCount(el, to, fr){
+  if (!el || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  var t0 = performance.now(), dur = 900;
+  (function step(t){ var k = Math.min(1, (t - t0) / dur), e = 1 - Math.pow(1 - k, 3), v = to * e;
+    el.textContent = fr ? frac(Math.round(v * 4) / 4) : String(Math.round(v)); if (k < 1) requestAnimationFrame(step); })(t0);
+}
+function wrapOpen(p){
+  p = String(p || wrapYear() || wrapLastMonth());
+  var d = wrapData(S.me.username, p), slides = wrapSlides(d), i = 0, nm = wrapName(p);
+  var o = document.createElement('div'); o.className = 'wrap-o'; o.setAttribute('role', 'dialog'); o.setAttribute('aria-modal', 'true'); o.setAttribute('aria-label', 'Your ' + nm + ' at PIO');
+  document.body.appendChild(o); document.body.classList.add('locked');
+  var back = document.activeElement;
+  function close(){ o.remove(); document.body.classList.remove('locked'); document.removeEventListener('keydown', key); lSet('pio_wrap_seen_' + p, '1'); render(); if (back && back.focus) back.focus(); }
+  function draw(){ var s = slides[i], num = typeof s.n === 'number';
+    o.innerHTML = '<div class="wrap-s wv-' + s.c + ' wf-' + s.f + '"><div class="wrap-deco" aria-hidden="true">' + (WRAP_DECO[s.f] || '') + '</div>' +
+      '<div class="wrap-bars">' + slides.map(function(x, k){ return '<i class="' + (k < i ? 'on' : k === i ? 'now' : '') + '"></i>'; }).join('') + '</div>' +
+      '<div class="wrap-brand"><img src="pio-logo.webp" alt="">PIO Overwatch</div>' +
+      '<button type="button" class="wrap-x" aria-label="Close">' + ic('x') + '</button>' +
+      '<div class="wrap-c" aria-live="polite">' + (s.f === 'card' ? wrapCard(s.d) :
+        (s.k ? '<span class="wrap-k">' + s.k + '</span>' : '') + (s.av ? '<div class="wrap-avs">' + s.av + '</div>' : '') +
+        (s.n != null ? '<div class="wrap-n">' + (num ? (s.frac ? frac(s.n) : s.n) : s.n) + '</div>' : '') + '<h2>' + s.h + '</h2>' + (s.t ? '<p>' + s.t + '</p>' : '')) + '</div>' +
+      '<div class="wrap-nav"><button type="button" class="wrap-prev"' + (i ? '' : ' disabled') + ' aria-label="Back">' + ic('left') + '</button><span>' + (i + 1) + ' of ' + slides.length + '</span><button type="button" class="wrap-next">' + (i === slides.length - 1 ? 'Done' : 'Next') + ic('right') + '</button></div></div>';
+    if (num) wrapCount(o.querySelector('.wrap-n'), s.n, s.frac);
+    o.querySelector('.wrap-next').focus(); }
+  function go(k){ if (k >= slides.length) return close(); i = Math.max(0, k); draw(); }
+  function key(e){ if (e.key === 'Escape') close(); else if (e.key === 'ArrowRight') go(i + 1); else if (e.key === 'ArrowLeft') go(i - 1); }
+  o.addEventListener('click', function(e){
+    if (e.target.closest('.wrap-x')) return close();
+    if (e.target.closest('.wrap-prev')) return go(i - 1);
+    if (e.target.closest('.wrap-next')) return go(i + 1);
+    var r = o.getBoundingClientRect(); go(e.clientX < r.left + r.width / 3 ? i - 1 : i + 1);   // tap the left third to go back
+  });
+  document.addEventListener('keydown', key); draw();
+}
+(function(){
+  var VD = viewDashboard;
+  viewDashboard = function(){
+    var r = VD(); if (!S.me) return r;
+    var y = wrapYear(), lm = wrapLastMonth(), foot = [], card = '';
+    var dy = y ? wrapData(S.me.username, y) : null, dm = wrapData(S.me.username, lm);
+    var mk = function(p, d, what){ return '<button type="button" class="span-12 wrap-card' + (p.length === 4 ? '' : ' is-m') + '" data-act="wrapOpen" data-p="' + p + '"><img src="pio-logo.webp" alt="" class="wrap-card-seal"><span class="wrap-k">' + what + '</span><b>Your ' + wrapName(p) + ' at PIO</b><span>' +
+      [d.trips ? d.trips + (d.trips === 1 ? ' trip' : ' trips') : '', d.events ? d.events + (d.events === 1 ? ' event' : ' events') : ''].filter(Boolean).join(' · ') + (d.trips || d.events ? ' and more. ' : '') + 'Tap to look back.</span>' + ic('right') + '</button>'; };
+    if (dy && wrapHas(dy)){ if (!lGet('pio_wrap_seen_' + y)) card = mk(String(y), dy, y + ' in review'); foot.push([String(y), 'Your ' + y + ' at PIO']); }
+    if (wrapHas(dm)){ if (!card && +today().slice(8) <= 10 && !lGet('pio_wrap_seen_' + lm)) card = mk(lm, dm, 'Last month'); foot.push([lm, 'Your ' + wrapName(lm)]); }
+    if (card) r.body = r.body.replace('<div class="grid dash">', '<div class="grid dash">' + card);
+    if (foot.length) r.body = r.body.replace('<div class="dash-foot">', '<div class="dash-foot">' + foot.map(function(f){ return '<button class="btn btn-sm btn-ghost" data-act="wrapOpen" data-p="' + f[0] + '">' + ic('star') + f[1] + '</button>'; }).join(''));
+    return r;
+  };
+})();
+document.addEventListener('click', function(ev){ var t = ev.target.closest('[data-act="wrapOpen"]'); if (t) wrapOpen(t.dataset.p); });

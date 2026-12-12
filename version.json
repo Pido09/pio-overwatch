@@ -1,8 +1,9 @@
 {
-  "ver": "v128",
+  "ver": "v129",
   "notes": [
-    "Staff can cancel their own approved day off before it comes (unless its travel order is already filed)",
-    "Staff skills: search and filters by division or no skills yet",
-    "Assign people opens faster"
+    "Staff Home: one offset card with your balance, this month and your latest earns and uses",
+    "Phones: swipe a request right to approve, left to reject",
+    "Your year (and last month) at PIO: a short recap story with the PIO seal and animations",
+    "Less repeated text on Home"
   ]
 }
