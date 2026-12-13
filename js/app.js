@@ -4,7 +4,7 @@
    newest version and a few lines on what changed. When it differs from this page's APP_VER, a card offers
    a refresh. Checked when the app comes back to the front and every 10 minutes. Keep APP_VER, version.json
    and the cache name in sw.js the same when publishing. */
-var APP_VER = 'v135';
+var APP_VER = 'v136';
 (function(){
   var shown = null, last = 0;
   function check(force){
@@ -823,7 +823,7 @@ viewInventory = function(){
   return { eyebrow: 'Production', title: 'Inventory', sub: 'What is free, what is out, and which dates need equipment.',
     actions: '<button type="button" class="btn btn-sun" data-act="invNew">' + ic('plus') + 'Add equipment</button>',
     // the equipment list lives in sheets now (tap a card, "All equipment" or the notice); the page keeps only an empty-state prompt
-    body: kitPanel.replace(/<\/section>$/, alertNote + '</section>') + needPanel + (all.length ? '' : panel('Equipment', 'camera', empty('camera', 'No equipment yet', 'Add cameras first, then lenses, SD cards and batteries, then drones, tripods and the rest.', '<button type="button" class="btn btn-primary" data-act="invNew">' + ic('plus') + 'Add equipment</button>'), '', '')) };
+    body: (all.length ? kitPanel.replace(/<\/section>$/, alertNote + '</section>') + needPanel : '') + (all.length ? '' : panel('Equipment', 'camera', empty('camera', 'No equipment yet', 'Add cameras first, then lenses, SD cards and batteries, then drones, tripods and the rest.', '<button type="button" class="btn btn-primary" data-act="invNew">' + ic('plus') + 'Add equipment</button>'), '', '')) };
 };
 document.addEventListener('click', function(ev){
   var t = ev.target.closest('[data-act="invCat"],[data-act="invToday"]'); if (!t) return;

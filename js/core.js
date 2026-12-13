@@ -299,7 +299,7 @@ function canReview(e){ return isAdmin() && e.status === 'Pending' && !(e.usernam
 function sorted(list){ return list.slice().sort(function(a,b){ return a.date === b.date ? (b.createdAt > a.createdAt ? 1 : -1) : (b.date > a.date ? 1 : -1); }); }
 function pending(type){ return sorted(S.entries.filter(function(e){ return e.status === 'Pending' && (!type || e.type === type); })); }
 function closesOn(m){ return fDate(nextMonthStart(m), { month:'long', day:'numeric' }); }
-function goRecords(f){ S.recLimit = 0; S.rf =Object.assign({ user:'all', div:'all', type:'all', status:'all' }, f || {}); var rq = document.getElementById('rfQ'); if (rq) rq.value = S.rf.q || ''; S.recTab = 'entries'; S.view = 'records'; render(); window.scrollTo(0,0); }
+function goRecords(f){ S.recLimit = 0; S.rf = Object.assign({ user:'all', div:'all', type:'all', status:'all', kind:'all' }, f || {}); if (S.rf.type !== 'all' || S.rf.status !== 'all') S.rf.kind = 'offsets'; var rq = document.getElementById('rfQ'); if (rq) rq.value = S.rf.q || ''; S.recTab = 'entries'; S.view = 'records'; render(); window.scrollTo(0,0); }
 
 /* ---------- files ---------- */
 function download(name, text, type){

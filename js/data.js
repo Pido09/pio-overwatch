@@ -1454,8 +1454,9 @@ function yes(v){ return v === true || v === 'on' || v === '1' || v === 'true'; }
     }
     /* accomplishment reports: one per person per month, and the daily "What I did today" notes */
     if (a === 'saveAccomp' || a === 'saveDaily'){
-      var acU = adm && p.username ? find(p.username) : me; if (!acU) return fail('That person was not found.');
-      if (acU.username !== me.username && !adm) return fail('You can only edit your own report.');
+      // everyone, admins too, edits only their own report (admins can read everyone's)
+      if (p.username && p.username !== me.username) return fail('You can only edit your own report.');
+      var acU = me;
       var acM = a === 'saveDaily' ? String(p.date || '').slice(0, 7) : String(p.month || ''); if (!/^\d{4}-\d\d$/.test(acM)) return fail('Pick a month.');
       var acId = acU.username + '_' + acM, acR = accomps.filter(function(x){ return x.id === acId; })[0];
       if (!acR){ acR = { id: acId, username: acU.username, month: acM, lines: null, daily: {}, date: '' }; accomps.push(acR); }

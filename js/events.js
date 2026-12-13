@@ -43,7 +43,8 @@ document.addEventListener('click', function(ev){
     else download('my-offsets-' + mm + '.csv', entriesCsv(S.entries.filter(function(e){ return e.date.slice(0,7) === mm; })), 'text/csv');
     return toast('Report downloaded');
   }
-  if (a === 'exportRecords'){ download('offset-records-' + today() + '.csv', entriesCsv(filteredRecords()), 'text/csv'); return toast('Records downloaded'); }
+  if (a === 'exportRecords'){ var rk = S.rf.kind || 'all'; download((rk === 'offsets' ? 'offset-records-' : 'records-') + today() + '.csv', rk === 'offsets' ? entriesCsv(filteredRecords()) : recCsv(recItems()), 'text/csv'); return toast('Records downloaded'); }
+  if (a === 'recAcc'){ S.acc = { mode: 'day', u: isAdmin() ? t.dataset.u : S.me.username, d: t.dataset.d, m: t.dataset.d.slice(0, 7) }; S.view = 'accomp'; render(); window.scrollTo(0, 0); return; }
   if (a === 'exportActivity'){ download('activity-log-' + today() + '.csv', csv([['When','By','Action','About','Details']].concat(S.activity.map(function(x){ return [x.at, userName(x.actor), x.action, userOf(x.target) ? userName(x.target) : x.target, x.details]; }))), 'text/csv'); return toast('Activity log downloaded'); }
   if (a === 'exportAllCsv'){ busy(t, call('exportAll').then(function(d){ download('all-offset-entries-' + today() + '.csv', entriesCsv(d.entries), 'text/csv'); toast('All entries downloaded'); })); return; }
   if (a === 'exportJson'){ busy(t, call('exportAll').then(function(d){ download('pio-offsets-backup-' + today() + '.json', JSON.stringify(d, null, 2), 'application/json'); toast('Backup downloaded'); })); return; }
@@ -150,7 +151,7 @@ document.addEventListener('change', function(ev){
   if (id === 'calUser'){ S.calUser = el.value; render(); }
   if (id === 'dashDiv'){ S.dashDiv = el.value; render(); }
   if (id === 'holYear'){ S.holYear = el.value; render(); }
-  if (id === 'rfUser' || id === 'rfType' || id === 'rfStatus' || id === 'rfDiv'){ S.rf[{ rfUser:'user', rfType:'type', rfStatus:'status', rfDiv:'div' }[id]] = el.value; S.recLimit = 0; render(); }
+  if (id === 'rfUser' || id === 'rfType' || id === 'rfStatus' || id === 'rfDiv' || id === 'rfKind'){ S.rf[{ rfUser:'user', rfType:'type', rfStatus:'status', rfDiv:'div', rfKind:'kind' }[id]] = el.value; if (id === 'rfKind' && el.value !== 'offsets'){ S.rf.type = 'all'; S.rf.status = 'all'; } S.recLimit = 0; render(); }
   if (el.name === 'category' || id === 'fd' || id === 'ft' || id === 'fu' || id === 'fto'){ checkEarnForm(el.closest('form') || document, id === 'fd'); }
   if (id === 'dcol'){ M.color = el.value.toUpperCase(); divPreview(); }
   if (id === 'dlogo' && el.files[0]){ readLogo(el.files[0]).then(function(u){ M.logo = u; divPreview(); }).catch(function(e){ document.getElementById('merr').textContent = e.message; }); }
@@ -1028,7 +1029,7 @@ function viewCalendar(){
     (tdItems.length ? '<ul class="cal-today-l">' + tdItems.map(function(it){ return '<li><button type="button" class="cal-td-row" data-act="dayPop" data-d="' + td + '"><i class="lg ' + it.cls + '"></i><span>' + esc(it.t) + '</span>' + ic('right') + '</button></li>'; }).join('') + '</ul>'
       : '<p class="hint" style="margin:4px 0 0">Nothing scheduled on the calendar today. Tap any date above to see its details.</p>') + '</div>';
   var inOff = act.length - st.to - st.leave - st.off;
-  return { eyebrow: 'Calendar', title: mName, sub: 'Today: ' + inOff + ' in the office · ' + st.to + ' on travel · ' + (st.leave + st.off) + ' on leave or day off. Tap a day for details.',
+  return { eyebrow: 'Calendar', title: mName, sub: 'Today: ' + inOff + ' in the office · ' + st.to + ' on travel · ' + (st.leave + st.off) + ' on leave or day off.',
     actions: cs ? '<button type="button" class="btn btn-sun" data-act="evNew">' + ic('plus') + 'Add event</button>' : '',
     body: tiles + '<section class="panel">' + navBar + dupNotice() + legend +
       '<div class="mc"><div class="mc-dow">' + ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map(function(d){ return '<div>' + d + '</div>'; }).join('') + '</div>' + weeks + '</div>' + mobAgenda + '</section>' };
@@ -1193,7 +1194,7 @@ function tripWith(us){
 }
 function myTripsWidget(n){
   var L = myTrips();
-  if (!L.length) return panel('Your dispatches', 'route', monthStrip() + '<div class="mt-empty"><span class="mt-ic">' + ic('route') + '</span><div><b>No dispatches coming up</b><span>When you are sent to an event, it shows here first.</span></div></div>', '', span(n) + ' mt-panel');
+  if (!L.length) return panel('Your dispatches', 'route', monthStrip() + '<div class="mt-empty"><span class="mt-ic">' + ic('route') + '</span><div><b>No dispatches coming up</b></div></div>', '', span(n) + ' mt-panel');
   var x = L[0], now = x.s1 <= today(), d = pd(x.d1);
   var hero = '<button type="button" class="mt-next' + (now ? ' now' : '') + '" data-act="dayPop" data-d="' + x.d1 + '" aria-label="' + esc(tripWhen(x) + ': ' + x.title) + '">' +
     '<span class="mt-date"><small>' + esc(fDate(x.d1, { month: 'short' })) + '</small><b>' + d.getDate() + '</b><small>' + esc(fDate(x.d1, { weekday: 'short' })) + '</small></span>' +
@@ -1272,7 +1273,7 @@ function invOutModal(id){
     '<div class="field"><label for="ihn">Note <span class="hint">(optional)</span></label><input class="input" id="ihn" name="note" maxlength="200" placeholder="Condition when it leaves"></div>',
     '<button type="button" class="btn btn-ghost" data-act="close">Cancel</button><button class="btn btn-primary" type="submit">Check out</button>', 'checkoutItem');
 }
-var _nav0 = navItems; navItems = function(){ var a = _nav0(); if (inProd()) a.push(['inventory', 'camera', 'Inventory', 'Production']); return a; };
+var _nav0 = navItems; navItems = function(){ var a = _nav0(); if (inProd()){ var it = ['inventory', 'camera', 'Inventory', 'Production'], at = -1; a.forEach(function(n, i){ if (n[0] === 'staff') at = i; }); if (at >= 0) a.splice(at, 0, it); else a.push(it); } return a; };
 var _render0 = render; render = function(){ _render0.apply(this, arguments); if (S.welcome && S.me){ S.welcome = false; welcome(); } try { checkNotify(); } catch(e){} if (S.me && !S._profSync) profSync(); };
 function pgIn(){ var m = document.querySelector('main'); if (!m) return; m.setAttribute('tabindex', '-1'); try { m.focus({ preventScroll: true }); } catch(e){} if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) return; m.classList.remove('pgin'); void m.offsetWidth; m.classList.add('pgin'); }
 
@@ -1314,11 +1315,11 @@ function viewTravel(){
   var cnt = function(k){ return base.filter(function(t){ return k === 'upcoming' ? t.dateTo >= td && t.status !== 'Cancelled' : k === 'past' ? t.dateTo < td && t.status !== 'Cancelled' : t.status === k; }).length; };
   var tp = base.filter(function(t){ return t.status === 'Prepared' && !t.printedAt; }).length;
   var tiles = '<div class="tiles five">' + [
-    ['upcoming', 'Upcoming', 'route', 'Still to come', ''],
-    ['Filed', 'To prepare', 'edit', cnt('Filed') ? 'Waiting to be prepared' : 'All caught up', adm && cnt('Filed') ? 'warn' : ''],
+    ['upcoming', 'Upcoming', 'route', '', ''],
+    ['Filed', 'To prepare', 'edit', cnt('Filed') ? '' : 'All caught up', adm && cnt('Filed') ? 'warn' : ''],
     ['Prepared', 'Prepared', 'check', tp ? tp + ' to print' : 'All printed', adm && tp ? 'warn' : ''],
-    ['past', 'Past', 'clock', 'Already done', ''],
-    ['Cancelled', 'Cancelled', 'x', 'Dropped events', '']
+    ['past', 'Past', 'clock', '', ''],
+    ['Cancelled', 'Cancelled', 'x', '', '']
   ].map(function(x){ return tile(x[1], String(cnt(x[0])), x[3], x[4], x[2], 'data-act="toTab" data-t="' + x[0] + '" aria-pressed="' + (f === x[0]) + '"'); }).join('') + nsTile() + '</div>';
   if (adm) tiles = tiles.replace('<div class="tiles five">', '<div class="tiles five six">');
   var lab = !rg ? 'All dates' : rg.p === 'month' ? fDate(rg.s, { month:'long', year:'numeric' }) : fRange(rg.s, rg.e, { month:'short', day:'numeric', year:'numeric' });

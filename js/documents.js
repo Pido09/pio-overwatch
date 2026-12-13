@@ -61,7 +61,7 @@ function viewTEV(){
   var tabs = '<div class="tabs" role="group" aria-label="Show">' + ['To prepare', 'Pending', 'Claimed', 'All'].map(function(x){ var n = all.filter(function(v){ return (x === 'All' || v.status === x) && (!S.tevTO || v.toId === S.tevTO); }).length; return '<button data-act="tevTab" data-t="' + x + '" aria-pressed="' + (tab === x) + '">' + x + (n ? ' · ' + n : '') + '</button>'; }).join('') + '</div>';
   var ft = S.tevTO && toOf(S.tevTO);
   return { eyebrow: 'Field work', title: adm ? 'Travel expense vouchers' : 'My TEVs',
-    sub: adm ? 'From preparing the TEV to the release of the cheque. Totals are for ' + yr + '.' : 'Your travel expense vouchers and where each one is.',
+    sub: adm ? 'Totals are for ' + yr + '.' : 'Your travel expense vouchers and where each one is.',
     actions: adm ? '<button class="btn btn-sun" data-act="tevNew">' + ic('plus') + 'Add TEV</button>' : '',
     body: '<div class="grid">' + tevTiles(yearList, adm ? budget : null, 'span-12') +
       (ft ? '<div class="span-12 info-note">' + ic('route') + '<span>Showing TEVs for <b>' + esc(ft.event) + '</b> in ' + esc(ft.destination || '—') + '. <button class="link" data-act="tevAll">Show all</button></span></div>' : '') +

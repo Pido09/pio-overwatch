@@ -1,7 +1,9 @@
 {
-  "ver": "v135",
+  "ver": "v136",
   "notes": [
-    "Phone alerts: the update card asks you to turn them on so you get the 4:30 PM reminder",
-    "The 4:30 PM reminder skips anyone who already submitted today's report"
+    "Records shows offsets, leaves, travel orders, TEVs and daily reports in one list",
+    "Daily reports are bullets in one box: press Enter for the next task",
+    "Admins can view everyone’s accomplishment reports; each person edits only their own",
+    "Simpler sidebar and tidier pages on phones"
   ]
 }

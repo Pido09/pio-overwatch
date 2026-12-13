@@ -232,7 +232,7 @@ function accState(){
   if (a.key !== key){
     var u = userOf(a.u);
     a.key = key; a.dirty = false;
-    if (a.mode === 'day'){ var r = accDay(a.u, a.d); a.saved = !!(r && r.lines.length && r.at); a.at = r ? r.at : ''; a.lines = r && r.lines.length ? r.lines : accDayItems(a.u, a.d); }
+    if (a.mode === 'day'){ var r = accDay(a.u, a.d); a.saved = !!(r && r.lines.length && r.at); a.at = r ? r.at : ''; a.lines = r && r.lines.length ? r.lines : a.u === me ? accDayItems(a.u, a.d) : []; }
     else { var doc = accDoc(a.u, a.m), prev = accDoc(a.u, accPrevM(a.m)), dr = accMonthDraft(a.u, a.m);
       a.saved = !!(doc && doc.lines); a.lines = a.saved ? doc.lines.slice() : accUniq(dr.daily.concat(dr.app));
       a.position = (doc && doc.position) || (prev && prev.position) || (u && u.position) || '';
@@ -250,63 +250,64 @@ function accSugg(a){
 
 /* ---------- the page ---------- */
 function accLinesHtml(a){
+  if (a.u !== S.me.username) return a.lines.map(function(l){ return '<li class="ac-li ac-ro"><span class="ac-dash" aria-hidden="true">' + (a.mode === 'day' ? '•' : '–') + '</span><span class="ac-rt">' + esc(l) + '</span></li>'; }).join('');
   return a.lines.map(function(l, i){
-    return '<li class="ac-li" data-i="' + i + '"><span class="ac-dash" aria-hidden="true">' + (a.mode === 'day' ? '*' : '–') + '</span><textarea class="ac-t" rows="1" data-i="' + i + '" aria-label="Line ' + (i + 1) + '" maxlength="600">' + esc(l) + '</textarea>' +
-      '<span class="ac-btns"><button type="button" class="icon-btn" data-act="accMv" data-i="' + i + '" data-d="-1" aria-label="Move line ' + (i + 1) + ' up"' + (i ? '' : ' disabled') + '>' + ic('left') + '</button>' +
-      '<button type="button" class="icon-btn ac-dn" data-act="accMv" data-i="' + i + '" data-d="1" aria-label="Move line ' + (i + 1) + ' down"' + (i < a.lines.length - 1 ? '' : ' disabled') + '>' + ic('left') + '</button>' +
-      '<button type="button" class="icon-btn" data-act="accDel" data-i="' + i + '" aria-label="Delete line ' + (i + 1) + '">' + ic('trash') + '</button></span></li>';
+    return '<li class="ac-li" data-i="' + i + '"><span class="ac-dash" aria-hidden="true">' + (a.mode === 'day' ? '•' : '–') + '</span><textarea class="ac-t" rows="1" enterkeyhint="enter" placeholder="' + (l ? '' : 'Type what you did, then press Enter for the next') + '" data-i="' + i + '" aria-label="Line ' + (i + 1) + '" maxlength="600">' + esc(l) + '</textarea>' +
+      '</li>';
   }).join('');
 }
 function accTime(iso){ try { return new Date(iso).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }); } catch(e){ return ''; } }
 function viewAccomp(){
   var a = accState(), adm = isAdmin(), u = userOf(a.u) || S.me, mine = a.u === S.me.username, day = a.mode === 'day', td = today();
   var people = adm ? S.users.filter(function(x){ return x.active; }).sort(function(x, y){ return x.name < y.name ? -1 : 1; }) : [];
-  var atEnd = day ? a.d >= td : a.m >= td.slice(0, 7);
+  var atEnd = day ? a.d >= td : a.m >= td.slice(0, 7), state0 = '';
   var ctrl = '<div class="ac-ctrl"><div class="ac-tabs" role="tablist" aria-label="Report">' +
       '<button type="button" role="tab" data-act="accMode" data-v="day" aria-selected="' + day + '">Daily</button><button type="button" role="tab" data-act="accMode" data-v="month" aria-selected="' + !day + '">Monthly</button></div>' +
     '<div class="ac-mon" role="group" aria-label="' + (day ? 'Day' : 'Month') + '"><button type="button" class="icon-btn" data-act="accM" data-d="-1" aria-label="' + (day ? 'Previous day' : 'Previous month') + '">' + ic('left') + '</button>' +
       '<b>' + esc(day ? fDate(a.d, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' }) : accMonthName(a.m)) + '</b><button type="button" class="icon-btn ac-nx" data-act="accM" data-d="1" aria-label="' + (day ? 'Next day' : 'Next month') + '"' + (atEnd ? ' disabled' : '') + '>' + ic('left') + '</button>' +
       (day && a.d !== td ? '<button type="button" class="btn btn-sm btn-ghost" data-act="accToday">Today</button>' : '') + '</div>' +
     (adm ? '<label class="ac-who"><span class="label">Whose report</span><select class="input" data-act="accWho" aria-label="Whose report">' + people.map(function(x){ return '<option value="' + esc(x.username) + '"' + (x.username === a.u ? ' selected' : '') + '>' + esc(x.name) + '</option>'; }).join('') + '</select></label>' : '') + '</div>';
-  var state = a.dirty ? '<span class="pill Pending">Not ' + (day ? 'submitted' : 'saved') + '</span>' : day ? (a.saved ? '<span class="pill Confirmed">Submitted ' + esc(accTime(a.at)) + '</span>' : '<span class="pill off">Not submitted</span>') : a.saved ? '<span class="pill Confirmed">Saved</span>' : '<span class="pill off">Draft</span>';
-  var lines = a.lines.length ? '<ol class="ac-list">' + accLinesHtml(a) + '</ol>' : '<p class="hint">No lines yet. Write what ' + (mine ? 'you' : 'they') + ' did' + (day ? ' that day' : '') + '.</p>';
+  if (!mine && !day && !a.saved) state0 = '<span class="pill off">Not saved yet</span>';
+  var state = state0 ? state0 : a.dirty ? '<span class="pill Pending">Not ' + (day ? 'submitted' : 'saved') + '</span>' : day ? (a.saved ? '<span class="pill Confirmed">Submitted ' + esc(accTime(a.at)) + '</span>' : '<span class="pill off">Not submitted</span>') : a.saved ? '<span class="pill Confirmed">Saved</span>' : '<span class="pill off">Draft</span>';
+  if (mine && !a.lines.length) a.lines.push('');
+  var lines = a.lines.length ? '<div class="ac-box' + (mine ? '' : ' is-ro') + '"><ol class="ac-list">' + accLinesHtml(a) + '</ol>' + (mine ? '<button type="button" class="ac-addrow" data-act="accAdd">' + ic('plus') + (day ? 'Add a task' : 'Add a line') + '</button>' : '') + '</div>' : '<p class="hint">' + (mine ? 'No lines yet. Write what you did' + (day ? ' that day' : '') + '.' : 'Nothing ' + (day ? 'submitted' : 'in the records') + ' for this ' + (day ? 'day' : 'month') + ' yet.') + '</p>';
+  var roNote = mine ? '' : '<div class="info-note">' + ic('eye') + '<span>View only. ' + esc(shortName(u)) + ' writes and ' + (day ? 'submits' : 'saves') + ' this report from their own account.</span></div>';
   var report, side;
   if (day){
     var off = statusOn(a.u, a.d);
     report = '<section class="panel span-8 ac-rep"><div class="panel-h"><h2>' + (mine ? 'Your daily report' : esc(u.name)) + '</h2>' + state + '</div>' +
-      '<div class="ac-head"><div><span class="label">Name</span><b>' + esc(u.name) + '</b></div><div><span class="label">Date</span><b>' + esc(accLongDate(a.d)) + '</b></div></div>' +
       (off && off.kind !== 'to' ? '<div class="info-note">' + ic('sun') + '<span>' + esc(off.label) + ' on this day. No report is needed unless ' + (mine ? 'you' : 'they') + ' worked.</span></div>' : '') +
-      (!a.saved && a.lines.length ? '<div class="info-note">' + ic('edit') + '<span>Drafted from ' + (mine ? 'your' : 'their') + ' travel orders, dispatches and tasks that day. Add anything else ' + (mine ? 'you' : 'they') + ' did, then submit.</span></div>' : '') +
-      '<div class="label ac-lab">Tasks and accomplishments for the day · ' + a.lines.length + '</div>' + lines +
-      '<div class="row-btns ac-acts"><button type="button" class="btn btn-ghost" data-act="accAdd">' + ic('plus') + 'Add a task</button>' +
-      '<button type="button" class="btn btn-primary" data-act="accSave"' + (a.dirty || !a.saved ? '' : ' disabled') + '>' + ic('check') + (a.saved ? 'Submit changes' : 'Submit') + '</button>' +
-      '<button type="button" class="btn btn-ghost" data-act="accCopy">' + ic('copy') + 'Copy</button><button type="button" class="btn btn-ghost" data-act="accPrint">' + ic('print') + 'Print</button></div></section>';
-    side = adm ? accSideSugg(a, true) + accWhoSent(a.d) : accSideSugg(a);
+      roNote +
+      '<div class="label ac-lab">Tasks and accomplishments for the day</div>' + lines +
+      '<div class="row-btns ac-acts">' + (mine ? '' +
+      '<button type="button" class="btn btn-primary" data-act="accSave"' + (a.dirty || !a.saved ? '' : ' disabled') + '>' + ic('check') + '<span class="ac-sv">' + (!a.saved ? 'Submit' : a.dirty ? 'Submit changes' : 'Submitted') + '</span></button>' : '') +
+      (a.lines.length ? '<button type="button" class="btn btn-ghost" data-act="accCopy">' + ic('copy') + 'Copy</button><button type="button" class="btn btn-ghost" data-act="accPrint">' + ic('print') + 'Print</button>' : '') + '</div></section>';
+    side = (mine ? accSideSugg(a, adm) : '') + (adm ? accWhoSent(a.d) : '');
   } else {
     var dr = accMonthDraft(a.u, a.m), wd = accDays(a.m).filter(accWorkday).length;
     report = '<section class="panel span-8 ac-rep"><div class="panel-h"><h2>' + (mine ? 'Your monthly report' : esc(u.name)) + '</h2>' + state + '</div>' +
-      '<p class="ac-src">' + ic('list') + '<span>Built from <b>' + dr.submitted + '</b> submitted daily report' + (dr.submitted === 1 ? '' : 's') + ' out of ' + wd + ' working day' + (wd === 1 ? '' : 's') + ' so far' + (dr.missing.length ? '. No report yet for ' + esc(dr.missing.slice(0, 6).map(function(d){ return fDate(d, { month: 'short', day: 'numeric' }); }).join(', ')) + (dr.missing.length > 6 ? ' and ' + (dr.missing.length - 6) + ' more' : '') + '; the app’s own records fill those in.' : '.') + '</span></p>' +
-      (!a.saved ? '<div class="info-note">' + ic('edit') + '<span>Drafted from the daily reports. Change anything, then save. Nothing is kept until you tap Save.</span></div>' : '') +
+      '<p class="ac-src">' + ic('list') + '<span><b>' + dr.submitted + ' of ' + wd + '</b> working days have a daily report.</span></p>' +
+      (mine ? 
       '<div class="ac-meta"><div class="field"><label for="acPos">Position</label><input class="input" id="acPos" data-k="position" value="' + esc(a.position) + '" maxlength="80" placeholder="e.g. Information Officer I"></div>' +
-      '<div class="field"><label for="acTown">Hometown</label><input class="input" id="acTown" data-k="town" value="' + esc(a.town) + '" maxlength="80" placeholder="e.g. Daet, Camarines Norte"></div></div>' +
-      '<div class="label ac-lab">What ' + (mine ? 'you' : 'they') + ' did · ' + a.lines.length + '</div>' + lines +
-      '<div class="row-btns ac-acts"><button type="button" class="btn btn-ghost" data-act="accAdd">' + ic('plus') + 'Add a line</button>' +
-      '<button type="button" class="btn btn-primary" data-act="accSave"' + (a.dirty || !a.saved ? '' : ' disabled') + '>' + ic('check') + 'Save</button>' +
-      '<button type="button" class="btn btn-ghost" data-act="accPrint">' + ic('print') + 'Print</button></div></section>';
-    side = accSideSugg(a);
+      '<div class="field"><label for="acTown">Hometown</label><input class="input" id="acTown" data-k="town" value="' + esc(a.town) + '" maxlength="80" placeholder="e.g. Daet, Camarines Norte"></div></div>'
+      : roNote + '<div class="ac-head"><div><span class="label">Position</span><b>' + esc(a.position || '—') + '</b></div><div><span class="label">Hometown</span><b>' + esc(a.town || '—') + '</b></div></div>') +
+      '<div class="label ac-lab">What ' + (mine ? 'you' : 'they') + ' did</div>' + lines +
+      '<div class="row-btns ac-acts">' + (mine ? '' +
+      '<button type="button" class="btn btn-primary" data-act="accSave"' + (a.dirty || !a.saved ? '' : ' disabled') + '>' + ic('check') + '<span class="ac-sv">' + (a.saved && !a.dirty ? 'Saved' : 'Save') + '</span></button>' : '') +
+      (a.lines.length ? '<button type="button" class="btn btn-ghost" data-act="accPrint">' + ic('print') + 'Print</button>' : '') + '</div></section>';
+    side = mine ? accSideSugg(a) : '';
   }
   var acts = adm && !day ? '<button class="btn btn-glass" data-act="accAll">' + ic('print') + 'Print everyone’s</button><button class="btn btn-glass" data-act="accNotedEdit">' + ic('edit') + 'Noted by</button>' : '';
   return { eyebrow: 'Accomplishment report', title: day ? (a.d === td ? 'Today' : fDate(a.d, { weekday: 'long', month: 'long', day: 'numeric' })) : accMonthName(a.m),
-    sub: day ? 'Submit what you did each day by 4:30 PM. The daily reports make up the monthly report.' : 'Built from the daily reports, one line per activity, for the monthly report and payroll.',
+    sub: day ? 'Due by 4:30 PM.' : 'For the monthly report and payroll.',
     actions: acts, body: ctrl + '<div class="grid">' + report + '<div class="span-4 ac-side">' + side + '</div></div>' };
 }
 function accSideSugg(a, quiet){
   var sg = accSugg(a);
-  if (quiet && !sg.length) return '';
+  if (!sg.length) return '';
   return '<section class="panel ac-sug"><div class="panel-h"><h2>Suggestions</h2>' + (sg.length ? '<button type="button" class="btn btn-sm btn-ghost" data-act="accAddAll">Add all</button>' : '') + '</div>' +
     (sg.length ? sg.map(function(g){ return '<div class="ac-g"><div class="label">' + ic(g[0]) + esc(g[1]) + '</div><ul class="ac-sl">' + g[2].map(function(l){ return '<li><span>' + esc(l) + '</span><button type="button" class="btn btn-sm btn-ghost" data-act="accSug" data-t="' + esc(l) + '" aria-label="Add: ' + esc(l) + '">' + ic('plus') + 'Add</button></li>'; }).join('') + '</ul></div>'; }).join('')
-      : '<p class="hint">Everything the app knows is already in the report. Write anything else as a new line.</p>') +
-    '<p class="hint ac-how">' + (a.mode === 'day' ? 'Lines come from the day’s travel orders and dispatches (with the job on them, like Photo) and finished task steps.' : 'Lines come from the daily reports. Days without one use the app’s travel orders, dispatches and tasks.') + '</p></section>';
+      : '') + '</section>';
 }
 /* admins: who has sent the day's report */
 function accWhoSent(d){
@@ -336,23 +337,49 @@ function accWhoSent(d){
 })();
 
 /* ---------- editing ---------- */
-function accTouch(){ var a = S.acc; if (!a) return; a.dirty = true; var b = document.querySelector('[data-act="accSave"]'); if (b) b.disabled = false;
+function accTouch(){ var a = S.acc; if (!a) return; a.dirty = true; var b = document.querySelector('[data-act="accSave"]'); if (b){ b.disabled = false; var sv = b.querySelector('.ac-sv'); if (sv) sv.textContent = a.mode === 'day' ? (a.saved ? 'Submit changes' : 'Submit') : 'Save'; }
   var p = document.querySelector('.ac-rep .panel-h .pill'); if (p){ p.className = 'pill Pending'; p.textContent = a.mode === 'day' ? 'Not submitted' : 'Not saved'; } }
 function accGrow(t){ t.style.height = 'auto'; t.style.height = t.scrollHeight + 'px'; }
 function accSizeAll(){ document.querySelectorAll('.ac-t').forEach(accGrow); }
 function accSave(){
-  var a = S.acc; if (!a) return Promise.resolve();
+  var a = S.acc; if (!a || a.u !== S.me.username) return Promise.resolve();
   a.lines = a.lines.map(function(l){ return l.replace(/\s+/g, ' ').trim(); }).filter(Boolean);
   var p, msg;
   if (a.mode === 'day'){ if (!a.lines.length){ toast('Add at least one task first.'); render(); return Promise.resolve(); } p = { date: a.d, lines: JSON.stringify(a.lines), submit: '1' }; msg = 'Daily report submitted'; }
   else { p = { month: a.m, lines: JSON.stringify(a.lines), position: a.position, town: a.town }; msg = 'Report saved'; }
-  if (a.u !== S.me.username) p.username = a.u;
   return act(a.mode === 'day' ? 'saveDaily' : 'saveAccomp', p, msg).then(function(){ a.key = ''; render(); });
 }
 document.addEventListener('input', function(ev){
   var t = ev.target, a = S.acc; if (!a || !t.closest || !t.closest('.ac-rep')) return;
   if (t.classList.contains('ac-t')){ a.lines[+t.dataset.i] = t.value; accGrow(t); accTouch(); }
   else if (t.dataset.k){ a[t.dataset.k] = t.value; accTouch(); }
+});
+function accFocus(i, at){ var t = document.querySelector('.ac-t[data-i="' + i + '"]'); if (!t) return; t.focus(); var n = at == null ? t.value.length : at; try { t.setSelectionRange(n, n); } catch(e){} }
+document.addEventListener('keydown', function(ev){
+  var t = ev.target, a = S.acc; if (!a || !t.classList || !t.classList.contains('ac-t') || ev.isComposing) return;
+  var i = +t.dataset.i;
+  if (ev.key === 'Enter' && !ev.shiftKey){
+    ev.preventDefault();
+    var v = t.value, at = t.selectionStart, end = t.selectionEnd;
+    a.lines[i] = v.slice(0, at).replace(/\s+$/, ''); a.lines.splice(i + 1, 0, v.slice(end).replace(/^\s+/, ''));
+    accTouch(); render(); accFocus(i + 1, 0);
+  } else if (ev.key === 'Backspace' && t.selectionStart === 0 && t.selectionEnd === 0 && i > 0){
+    ev.preventDefault();
+    var prev = a.lines[i - 1] || '', join = prev.length; a.lines[i - 1] = prev + (t.value ? (prev ? ' ' : '') + t.value : ''); a.lines.splice(i, 1);
+    accTouch(); render(); accFocus(i - 1, join);
+  } else if ((ev.key === 'ArrowUp' && t.selectionStart === 0 && i > 0) || (ev.key === 'ArrowDown' && t.selectionEnd === t.value.length && i < a.lines.length - 1)){
+    ev.preventDefault(); accFocus(i + (ev.key === 'ArrowUp' ? -1 : 1));
+  }
+});
+document.addEventListener('paste', function(ev){
+  var t = ev.target, a = S.acc; if (!a || !t.classList || !t.classList.contains('ac-t')) return;
+  var tx = (ev.clipboardData || window.clipboardData).getData('text') || '';
+  var parts = tx.split(/\r?\n/).map(function(x){ return x.replace(/^\s*([-–•*]|\d+[.)])\s+/, '').trim(); }).filter(Boolean);
+  if (parts.length < 2) return;
+  ev.preventDefault();
+  var i = +t.dataset.i, v = t.value, before = v.slice(0, t.selectionStart), after = v.slice(t.selectionEnd);
+  parts[0] = before + parts[0]; parts[parts.length - 1] += after;
+  a.lines.splice.apply(a.lines, [i, 1].concat(parts)); accTouch(); render(); accFocus(i + parts.length - 1);
 });
 document.addEventListener('change', function(ev){
   var t = ev.target; if (!t.matches || !t.matches('select[data-act="accWho"]')) return;
@@ -382,7 +409,8 @@ document.addEventListener('click', function(ev){
   else if (k === 'accDel'){ var i = +t.dataset.i, was = a.lines[i]; a.lines.splice(i, 1); accTouch(); render();
     if (was && was.trim()) toastUndo('Line deleted', function(){ a.lines.splice(i, 0, was); accTouch(); render(); }); }
   else if (k === 'accMv'){ var j = +t.dataset.i, d = +t.dataset.d, x = a.lines[j]; if (j + d < 0 || j + d >= a.lines.length) return; a.lines[j] = a.lines[j + d]; a.lines[j + d] = x; accTouch(); render();
-    var nb = document.querySelector('.ac-li[data-i="' + (j + d) + '"] [data-act="accMv"][data-d="' + d + '"]') || document.querySelector('.ac-li[data-i="' + (j + d) + '"] .ac-t'); if (nb) nb.focus(); }
+    var mli = document.querySelector('.ac-li[data-i="' + (j + d) + '"]'); if (mli){ mli.classList.add('is-on');
+      var nb = mli.querySelector('[data-act="accMv"][data-d="' + d + '"]:not([disabled])') || mli.querySelector('[data-act="accMv"]:not([disabled])') || mli.querySelector('.ac-t'); if (nb) nb.focus(); } }
   else if (k === 'accSug'){ a.lines.push(t.dataset.t); accTouch(); render(); }
   else if (k === 'accAddAll'){ accSugg(a).forEach(function(g){ g[2].forEach(function(l){ a.lines.push(l); }); }); accTouch(); render(); }
   else if (k === 'accSave') busy(t, accSave());
@@ -466,7 +494,7 @@ function accAllModal(){
   var m = S.acc.m, have = [], none = [];
   S.users.filter(function(u){ return u.active; }).sort(function(x, y){ return x.name < y.name ? -1 : 1; }).forEach(function(u){ var d = accDoc(u.username, m); if (d && d.lines && d.lines.length) have.push(u); else none.push(u); });
   modal('Print everyone’s · ' + accMonthName(m), (have.length ? '<div class="field"><span class="label">Saved reports · ' + have.length + '</span><div class="ac-pl">' + have.map(function(u){ return '<label class="check"><input type="checkbox" data-acu="' + esc(u.username) + '" checked><span>' + esc(u.name) + '</span></label>'; }).join('') + '</div></div>' : '<p class="hint">No one has saved a monthly report for ' + esc(accMonthName(m)) + ' yet.</p>') +
-    (none.length ? '<p class="hint" style="margin:0">Not saved yet: ' + esc(none.map(function(u){ return shortName(u); }).join(', ')) + '. Open a person’s monthly report to see the draft from their daily reports and save it for them.</p>' : ''),
+    (none.length ? '<p class="hint" style="margin:0">Not saved yet: ' + esc(none.map(function(u){ return shortName(u); }).join(', ')) + '. They save it from their own account. You can open a person’s monthly report to see and print the draft from their daily reports.</p>' : ''),
     '<button type="button" class="btn btn-ghost" data-act="close">Cancel</button>' + (have.length ? '<button type="button" class="btn btn-primary" data-act="accGo">' + ic('print') + 'Print</button>' : ''));
   M.accPrint = 'all';
 }
@@ -480,7 +508,7 @@ function accPrintGo(){
   var a = S.acc; closeModal();
   var go = function(){ var ls = a.lines.filter(function(l){ return l.trim(); });
     accPrint([a.mode === 'day' ? { u: userOf(a.u), d: a.d, lines: ls } : { u: userOf(a.u), m: a.m, lines: ls, date: today(), position: a.position, town: a.town }]); };
-  if (a.dirty || !a.saved) accSave().then(go); else go();
+  if (a.u === S.me.username && (a.dirty || !a.saved)) accSave().then(go); else go();
 }
 function accNotedModal(){
   var n = accNoted();

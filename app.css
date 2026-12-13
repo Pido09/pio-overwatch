@@ -2460,7 +2460,7 @@ li.rv.sw-far[data-sw="no"]{background:color-mix(in srgb,var(--red) 26%,var(--sur
 .ac-pl{display:flex;flex-direction:column;gap:6px;max-height:50vh;overflow:auto}
 .ac-undo{margin-left:12px;border:0;background:none;color:inherit;font:inherit;font-weight:700;text-decoration:underline;cursor:pointer;pointer-events:auto}
 @media (max-width:860px){.ac-rep,.ac-side{grid-column:1/-1}}
-@media (max-width:560px){.ac-meta{grid-template-columns:1fr}.ac-li{grid-template-columns:12px minmax(0,1fr);padding-right:4px}.ac-btns{grid-column:2;justify-content:flex-end;margin-top:-4px}.dn-row{flex-wrap:wrap}.dn-row .btn{margin-left:auto}}
+@media (max-width:560px){.ac-meta{grid-template-columns:1fr}.ac-li{grid-template-columns:12px minmax(0,1fr);padding-right:4px}.ac-btns{grid-column:2;justify-content:flex-end;margin-top:-4px}.dn-row{flex-wrap:wrap}.dn-t{flex:1 1 calc(100% - 48px)}.dn-row .btn{flex:1 1 100%;justify-content:center}}
 .ac-tabs{display:inline-flex;padding:3px;border-radius:999px;background:var(--surface-2);gap:2px}
 .ac-tabs button{all:unset;box-sizing:border-box;cursor:pointer;min-height:36px;padding:0 16px;display:inline-flex;align-items:center;border-radius:999px;font-size:14px;font-weight:600;color:var(--muted);transition:background-color .15s,color .15s}
 .ac-tabs button[aria-selected=true]{background:var(--brand-soft);color:var(--brand-strong);box-shadow:0 1px 2px rgba(0,0,0,.12)}
@@ -2489,3 +2489,33 @@ li.rv.sw-far[data-sw="no"]{background:color-mix(in srgb,var(--red) 26%,var(--sur
 .upd-ask b{display:flex;align-items:center;gap:6px;color:var(--brand-strong);font-size:14px}.upd-ask b .i{width:16px;height:16px}
 .upd-ask span{color:var(--ink-2);text-wrap:pretty}.upd-ask .btn{align-self:flex-start;margin-top:6px}
 .upd-ask .upd-ask-n{font-size:12.5px;margin-top:4px}
+.dash-foot{flex-wrap:wrap;gap:8px}
+.ac-ro{display:grid;grid-template-columns:12px minmax(0,1fr);gap:8px;padding:8px 4px}.ac-rt{font-size:15px;line-height:1.5;overflow-wrap:anywhere;text-wrap:pretty}
+.ac-rep>:not(.panel-h),.ac-sug>:not(.panel-h),.ac-sent>:not(.panel-h){margin-left:18px;margin-right:18px}
+.ac-rep>:last-child,.ac-sug>:last-child,.ac-sent>:last-child{margin-bottom:18px}
+@media (max-width:560px){.ac-rep>:not(.panel-h),.ac-sug>:not(.panel-h),.ac-sent>:not(.panel-h){margin-left:14px;margin-right:14px}.ac-rep>:last-child,.ac-sug>:last-child,.ac-sent>:last-child{margin-bottom:14px}}
+/* report polish: tactile tabs and rows, steady counts, touch sizes, one row per bullet on phones */
+.ac-tabs button,.ac-ws{transition:background-color .15s,color .15s,transform .1s}
+.ac-tabs button:active,.ac-ws:active{transform:scale(.96)}
+.ac-lab,.ac-head b,.ac-sent h2{font-variant-numeric:tabular-nums}
+.ac-t::placeholder{color:var(--muted);opacity:1}
+.ac-head b{text-wrap:balance}
+@media (hover:none),(max-width:560px){.ac-tabs button{min-height:44px;padding:0 18px}.ac-mon .icon-btn{width:44px;height:44px}.ac-btns .icon-btn{width:40px;height:40px}}
+@media (max-width:560px){.ac-btns{display:none}.ac-li.is-on .ac-btns{display:flex}.ac-li.is-on{padding-bottom:2px}}
+/* the tasks sit in one box, like a written list: thin rules between lines, Add as the last row */
+.ac-box{background:var(--surface-2);border-radius:var(--r-sm);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--line) 70%,transparent);overflow:hidden;transition:box-shadow .15s}
+.ac-box:focus-within{box-shadow:inset 0 0 0 2px var(--brand)}
+.ac-box .ac-list{gap:0}
+.ac-box .ac-li{background:transparent;border-radius:0;padding:4px 6px 4px 12px}
+.ac-box .ac-li+.ac-li{border-top:1px solid color-mix(in srgb,var(--line) 70%,transparent)}
+.ac-box .ac-li:focus-within{box-shadow:none;background:color-mix(in srgb,var(--brand-soft) 55%,transparent)}
+.ac-box .ac-ro{padding:8px 12px}
+.ac-addrow{all:unset;box-sizing:border-box;width:100%;display:flex;align-items:center;gap:8px;min-height:44px;padding:0 12px;border-top:1px solid color-mix(in srgb,var(--line) 70%,transparent);color:var(--brand-strong);font-size:14px;font-weight:600;cursor:pointer;transition:background-color .15s}
+.ac-addrow .i{width:16px;height:16px}
+.ac-addrow:hover{background:color-mix(in srgb,var(--brand-soft) 55%,transparent)}
+.ac-addrow:focus-visible{outline:2px solid var(--brand);outline-offset:-2px}
+.ac-addrow:active{background:var(--brand-soft)}
+.ac-li{grid-template-columns:14px minmax(0,1fr)}
+/* Records: the small kind label above each title (Offset, Leave, Travel order, TEV, Daily report) */
+.rk{display:flex;align-items:center;gap:5px;font-size:12px;font-weight:600;color:var(--muted);margin-bottom:2px}
+.rk .i{width:13px;height:13px}

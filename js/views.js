@@ -17,51 +17,20 @@ function navItems(){
 var SHORT = { pub: 'Publication', tasks: 'Tasks', dashboard: 'Home', travel: 'Travel', availability: 'Who’s in', log: 'Offsets', leaves: 'Leaves', approvals: 'Review' };
 /* staff menus: the main places (and Inventory for Production) stay up front; the rest is under More */
 function navMain(n){ return isAdmin() || n[3] === 'Main' || n[3] === 'Production'; }
-/* The side menu, kept to two levels: the main pages in one list, then a few foldable groups.
-   A folded group that holds the current page is highlighted itself, so you always see where you are. */
-var SIDE_GROUP = { log: 'Offsets', monthly: 'Offsets', records: 'Offsets', staff: 'Admin', settings: 'Admin' };
-var SIDE_GROUP_IC = { Offsets: 'shield', Admin: 'cog' };
-function navOpen(){ try { return JSON.parse(lGet('pio_navopen') || '{}') || {}; } catch(e){ return {}; } }
+/* The side menu: one flat list, no folders. Thin lines split it into sections
+   (overview, field work, offsets and leaves, production, admin) so it reads at a glance. */
+var SIDE_SEC = { dashboard: 1, tasks: 1, calendar: 1, travel: 2, tev: 2, accomp: 2, log: 3, monthly: 3, records: 1, leaves: 3, pub: 4, inventory: 4, staff: 5, settings: 5 };
+var SIDE_LABEL = { log: 'Log offset', monthly: 'Offsets' };
 function sideNav(nav, navBtn){
-  var mini = document.documentElement.classList.contains('side-mini') && window.innerWidth > 1100, groups = {}, html = '';   // folded to icons is a desktop thing
-  nav.forEach(function(n){ var g = SIDE_GROUP[n[0]]; if (g) (groups[g] = groups[g] || []).push(n); else html += navBtn(n); });
-  var opened = navOpen();
-  Object.keys(groups).forEach(function(g){
-    var items = groups[g].map(function(n){ return n[0] === 'log' ? [n[0], n[1], 'Log offset', n[3]] : n; }), cur = items.some(function(n){ return n[0] === S.view; });
-    if (mini){ html += '<div class="nav-sep" role="separator"></div>' + items.map(navBtn).join(''); return; }
-    var open = cur || opened[g];
-    html += '<details class="nav-grp" data-g="' + g + '"' + (open ? ' open' : '') + '><summary' + (cur ? ' class="has-cur"' : '') + '>' + ic(SIDE_GROUP_IC[g] || 'list') + '<span>' + g + '</span>' + ic('down') + '</summary>' +
-      '<div class="nav-sub">' + items.map(navBtn).join('') + '</div></details>';
+  var html = '', last = 0;
+  nav.slice().sort(function(a, b){ return (SIDE_SEC[a[0]] || 9) - (SIDE_SEC[b[0]] || 9); }).forEach(function(n){
+    var sec = SIDE_SEC[n[0]] || 9;
+    if (last && sec !== last) html += '<div class="nav-sep" role="separator"></div>';
+    last = sec;
+    html += navBtn(SIDE_LABEL[n[0]] ? [n[0], n[1], SIDE_LABEL[n[0]], n[3]] : n);
   });
   return html;
 }
-/* Opening and closing a group glides: the pages slide open (height and fade) instead of snapping.
-   Clicking again mid-way reverses from where it is. The arrow turns at once, so the tap feels answered.
-   Only groups you open or close yourself are remembered (not ones opened because you are on their page). */
-function navFold(d, open){
-  var sub = d.querySelector('.nav-sub'), sm = d.querySelector('summary');
-  var o = navOpen(); o[d.dataset.g] = open; lSet('pio_navopen', JSON.stringify(o));
-  d.classList.toggle('closing', !open); sm.setAttribute('aria-expanded', open);
-  if (lessMotion() || !sub.animate){ d.open = open; d.classList.remove('closing'); return; }
-  var from = d._fold ? sub.getBoundingClientRect().height : (open ? 0 : sub.offsetHeight);   // mid-way: start from where it is
-  if (d._fold){ d._fold.cancel(); d._fold = null; }
-  if (open) d.open = true;
-  var to = open ? sub.scrollHeight : 0;
-  sub.style.overflow = 'hidden';
-  var anim = sub.animate([{ height: from + 'px', opacity: open ? (from ? 1 : 0) : 1 }, { height: to + 'px', opacity: open ? 1 : 0 }],
-    { duration: open ? 260 : 200, easing: 'cubic-bezier(.22,1,.36,1)' });
-  d._fold = anim;
-  if (open && !from) sub.querySelectorAll(':scope > button').forEach(function(btn, i){ btn.animate([{ opacity: 0, transform: 'translateY(-6px)' }, { opacity: 1, transform: 'none' }], { duration: 240, delay: 40 + i * 40, easing: 'cubic-bezier(.22,1,.36,1)', fill: 'backwards' }); });
-  // settle the final state on finish, with a timer as backup (the finish signal can come late, e.g. in a background tab)
-  var settle = function(){ if (d._fold !== anim) return; d._fold = null; sub.style.overflow = ''; if (!open){ d.open = false; d.classList.remove('closing'); } };
-  anim.onfinish = settle; setTimeout(settle, (open ? 260 : 200) + 40);
-}
-document.addEventListener('click', function(ev){
-  var sm = ev.target.closest('.nav-grp > summary'); if (!sm) return;
-  ev.preventDefault();   // we open and close it ourselves, with motion
-  var d = sm.parentNode, isOpen = d.open && !d.classList.contains('closing');
-  navFold(d, !isOpen);
-});
 /* folding the side menu to icons re-draws it (groups become plain icons) */
 document.addEventListener('click', function(ev){ if (ev.target.closest('[data-act="sideMini"]')) setTimeout(render, 0); });
 
@@ -516,7 +485,7 @@ function adminWidgets(staff){
       tile('In office today', inOff + ' / ' + staff.length, (stToday.to ? stToday.to + ' on travel' : 'No one on travel') + (stToday.off ? ' · ' + stToday.off + ' off' : ''), '', 'users', 'data-act="dayPop" data-d="' + td + '"') +
       tile('Your offset', fD(mine.avail), (mine.month ? '+' + fD(mine.month) + ' this month · ' : '') + (mine.pendN + mine.reqN ? (mine.pendN + mine.reqN) + ' waiting for another admin' : 'Tap to use offset'), '', 'shield', 'data-act="requestModal"') +
       tile(mShort(m) + ' so far', '+' + fD(all.month), 'Usable on ' + closesOn(m), '', 'month', 'data-go="monthly"') +
-      tile('Used in ' + mShort(m), fD(all.usedM), 'Days off taken in ' + mShort(m), '', 'plane', 'data-rec="type:USE"') + '</div>'; },
+      tile('Used in ' + mShort(m), fD(all.usedM), '', '', 'plane', 'data-rec="type:USE"') + '</div>'; },
     balances: function(n){ return panel('Staff balances', 'users', rows.length ? '<div class="table-wrap"><table class="cards"><thead><tr><th>Employee</th><th class="r">Available</th><th class="r">This month</th><th></th></tr></thead><tbody>' +
         rows.map(function(r){ return '<tr class="tap" data-grp="' + esc(r.u.division) + '" data-person="' + esc(r.u.username) + '" tabindex="0"><td><b>' + esc(r.u.name) + '</b><div class="hint">' + esc(r.u.empType) + '</div></td><td class="r num"><b>' + fD(r.s.avail) + '</b>' + (r.s.reqDays ? '<div class="hint">' + fD(r.s.reqDays) + ' requested</div>' : '') + '</td><td class="r num">' + (r.s.month ? '+' + fD(r.s.month) : '—') + '</td>' +
           '<td class="r"><button class="btn btn-sm btn-ghost" data-act="useModal" data-u="' + esc(r.u.username) + '"' + (r.s.avail > 0 && r.u.username !== S.me.username ? '' : ' disabled') + ' aria-label="Record offset use for ' + esc(r.u.name) + '">' + ic('minus') + 'Use</button></td></tr>'; }).join('') + '</tbody></table></div>'
@@ -686,31 +655,79 @@ function viewMonthly(){
 /* ----- records & activity log ----- */
 function viewRecords(){
   var adm = isAdmin(), f = S.rf;
-  var tabs = adm ? '<div class="tabs" role="group" aria-label="Records view"><button data-act="recTab" data-t="entries" aria-pressed="' + (S.recTab === 'entries') + '">Entries</button><button data-act="recTab" data-t="activity" aria-pressed="' + (S.recTab === 'activity') + '">Activity log</button></div>' : '';
+  var tabs = adm ? '<div class="tabs" role="group" aria-label="Records view"><button data-act="recTab" data-t="entries" aria-pressed="' + (S.recTab === 'entries') + '">Records</button><button data-act="recTab" data-t="activity" aria-pressed="' + (S.recTab === 'activity') + '">Activity log</button></div>' : '';
   if (adm && S.recTab === 'activity'){
     return { eyebrow: 'Records', title: 'Activity log', sub: 'Every change: who made it and when. This log cannot be edited.',
       actions: '<button class="btn btn-glass" data-act="exportActivity">' + ic('download') + 'Download CSV</button>',
       body: '<section class="panel"><div class="panel-h">' + tabs + '<span class="hint">' + S.activity.length + ' most recent actions</span></div><div style="padding:0 18px">' + actLegend() + '</div>' + (actList().length ? '<ul class="list">' + actList().map(activityRow).join('') + '</ul>' : empty('history', 'No activity yet', 'Changes will appear here.')) + '</section>' };
   }
-  var list = filteredRecords();
-  var net = list.reduce(function(s, e){ return e.status === 'Confirmed' ? s + (e.type === 'USE' ? -e.days : e.days) : s; }, 0);
+  var kind = f.kind || 'all', offs = kind === 'offsets';
+  var list = recItems(), net = offs ? filteredRecords().reduce(function(s, e){ return e.status === 'Confirmed' ? s + (e.type === 'USE' ? -e.days : e.days) : s; }, 0) : 0;
   function sel(id, label, opts, val){ return '<select class="input" id="' + id + '" aria-label="' + label + '">' + opts.map(function(o){ return '<option value="' + esc(o[0]) + '"' + (val === o[0] ? ' selected' : '') + '>' + esc(o[1]) + '</option>'; }).join('') + '</select>'; }
-  var filters = '<div class="filters">' + tabs + '<input class="input" type="search" id="rfQ" placeholder="Search name, event, venue" aria-label="Search records" autocomplete="off" enterkeyhint="search" value="' + esc(f.q || '') + '">' + (adm ? divSelect('rfDiv', f.div, 'Division', true) + sel('rfUser', 'Employee', [['all','All staff']].concat(S.users.map(function(u){ return [u.username, u.name]; })), f.user) : '') +
-    sel('rfType', 'Type', [['all','Earned and used'],['EARN','Earned only'],['USE','Days off only']], f.type) + sel('rfStatus', 'Status', [['all','Any status'],['Confirmed','Confirmed'],['Pending','Pending'],['Rejected','Rejected']], f.status) + '</div>';
+  var filters = '<div class="filters">' + tabs + '<input class="input" type="search" id="rfQ" placeholder="Search name, event, place" aria-label="Search records" autocomplete="off" enterkeyhint="search" value="' + esc(f.q || '') + '">' +
+    sel('rfKind', 'Kind', REC_KINDS.map(function(k){ return [k[0], k[1]]; }), kind) +
+    (adm ? divSelect('rfDiv', f.div, 'Division', true) + sel('rfUser', 'Employee', [['all','All staff']].concat(S.users.map(function(u){ return [u.username, u.name]; })), f.user) : '') +
+    (offs ? sel('rfType', 'Type', [['all','Earned and used'],['EARN','Earned only'],['USE','Days off only']], f.type) + sel('rfStatus', 'Status', [['all','Any status'],['Confirmed','Confirmed'],['Pending','Pending'],['Rejected','Rejected']], f.status) : '') + '</div>';
   // Speed: draw the newest 100 (then 100 more per tap). Search, filters and the CSV still cover everything.
   var lim = S.recLimit || 100, more = list.length - lim;
-  var rows = list.slice(0, lim).map(function(e){
-    return '<tr class="tap" data-entry="' + e.id + '" tabindex="0"><td class="num">' + fDate(e.date, { weekday:'short', month:'short', day:'numeric', year:'numeric' }) + '</td>' + (adm ? '<td>' + esc(userName(e.username)) + '</td>' : '') +
-      '<td style="white-space:normal;min-width:180px"><b>' + (e.type === 'USE' ? 'Day off' : esc(e.event || '—')) + '</b><div class="hint">' + (e.type === 'USE' ? '' : esc(e.category) + (e.endTime ? ' · until ' + fTime(e.endTime) : '')) + '</div></td>' +
-      '<td class="hint" style="white-space:normal;min-width:150px">' + esc(e.venue || '—') + '</td><td class="r num amt ' + (e.type === 'USE' ? 'minus' : 'plus') + '">' + fDs(e.type === 'USE' ? -e.days : e.days, true) + '</td>' +
-      '<td><span class="pill ' + e.status + '">' + e.status + '</span>' + (toPill(e) ? ' ' + toPill(e) : '') + (e.note ? '<div class="hint" style="white-space:normal;max-width:220px">' + esc(e.note) + '</div>' : '') + '</td></tr>';
+  var rows = list.slice(0, lim).map(function(r){
+    return '<tr class="tap" ' + r.open + ' tabindex="0"><td class="num">' + fDate(r.date, { weekday:'short', month:'short', day:'numeric', year:'numeric' }) + '</td>' + (adm ? '<td>' + esc(r.who) + '</td>' : '') +
+      '<td style="white-space:normal;min-width:180px"><span class="rk">' + ic(r.ic) + esc(r.kl) + '</span><b>' + esc(r.title) + '</b>' + (r.sub ? '<div class="hint">' + esc(r.sub) + '</div>' : '') + '</td>' +
+      '<td class="r num amt' + (r.cls ? ' ' + r.cls : '') + '">' + esc(r.amt || '—') + '</td>' +
+      '<td>' + (r.status ? '<span class="pill ' + esc(r.status.replace(/\s/g, '')) + '">' + esc(r.status) + '</span>' : '') + (r.extra || '') + '</td></tr>';
   }).join('');
-  return { eyebrow: 'Records', title: adm ? 'All records' : 'My records', sub: 'Every offset earned and every day off.',
+  var count = list.length + (list.length === 1 ? ' record' : ' records') + (offs ? ' · net ' + fD(net) + ' confirmed' : '');
+  return { eyebrow: 'Records', title: adm ? 'All records' : 'My records', sub: 'Offsets, leaves, travel orders, TEVs and daily reports in one list.',
     actions: '<button class="btn btn-glass" data-act="exportRecords">' + ic('download') + 'Download CSV</button>',
-    body: '<section class="panel"><div class="panel-h">' + filters + '<span class="hint num">' + list.length + (list.length === 1 ? ' entry' : ' entries') + ' · net ' + fD(net) + ' confirmed</span></div>' +
-      (list.length ? '<div class="table-wrap"><table class="cards"><thead><tr><th>Date</th>' + (adm ? '<th>Employee</th>' : '') + '<th>Event</th><th>Venue</th><th class="r">Days</th><th>Status</th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
+    body: '<section class="panel"><div class="panel-h">' + filters + '<span class="hint num">' + count + '</span></div>' +
+      (list.length ? '<div class="table-wrap"><table class="cards"><thead><tr><th>Date</th>' + (adm ? '<th>Employee</th>' : '') + '<th>What</th><th class="r">Amount</th><th>Status</th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
         (more > 0 ? '<div class="nmore"><button type="button" class="btn btn-sm btn-ghost" data-act="recMore">' + ic('plus') + 'Show ' + Math.min(100, more) + ' more <span class="hint">(' + more + ' not shown)</span></button></div>' : '')
-        : empty('list', 'No matching entries', 'Try different filters.', '<button class="btn btn-sm btn-ghost" data-act="clearFilters">Clear filters</button>')) + '</section>' };
+        : empty('list', 'No matching records', 'Try different filters.', '<button class="btn btn-sm btn-ghost" data-act="clearFilters">Clear filters</button>')) + '</section>' };
+}
+/* Records: one list of everything a person has on file. Each kind opens where it lives. */
+var REC_KINDS = [['all', 'All kinds'], ['offsets', 'Offsets and days off'], ['leaves', 'Leaves'], ['travel', 'Travel orders'], ['tev', 'TEVs'], ['reports', 'Daily reports']];
+function recItems(){
+  var adm = isAdmin(), f = S.rf, kind = f.kind || 'all', me = S.me.username, q = (f.q || '').trim().toLowerCase(), out = [];
+  function okU(un){ if (!adm) return un === me; var u = userOf(un); return (f.user === 'all' || un === f.user) && (f.div === 'all' || (u && u.division === f.div)); }
+  function want(k){ return kind === 'all' || kind === k; }
+  var rng = { month:'short', day:'numeric' };
+  if (want('offsets')) filteredRecords().forEach(function(e){
+    out.push({ k: 'offsets', date: e.date, who: userName(e.username), ic: e.type === 'USE' ? 'plane' : 'plus', kl: e.type === 'USE' ? 'Day off' : 'Offset',
+      title: e.type === 'USE' ? 'Day off' : (e.event || e.category || 'Offset'), sub: e.type === 'USE' ? '' : [e.category + (e.endTime ? ' · until ' + fTime(e.endTime) : ''), e.venue].filter(Boolean).join(' · '),
+      amt: fDs(e.type === 'USE' ? -e.days : e.days, true), cls: e.type === 'USE' ? 'minus' : 'plus', status: e.status, extra: (toPill(e) ? ' ' + toPill(e) : '') + (e.note ? '<div class="hint" style="white-space:normal;max-width:220px">' + esc(e.note) + '</div>' : ''),
+      open: 'data-entry="' + e.id + '"', csv: [e.venue, e.note] });
+  });
+  if (want('leaves')) (S.leaves || []).forEach(function(l){
+    if (/^ADJ/.test(l.type) || !okU(l.username)) return;
+    out.push({ k: 'leaves', date: l.dateFrom, who: userName(l.username), ic: 'plane', kl: 'Leave', title: leaveName(l.type), sub: (l.dateTo && l.dateTo !== l.dateFrom ? fRange(l.dateFrom, l.dateTo, rng) : '') + (l.note ? (l.dateTo && l.dateTo !== l.dateFrom ? ' · ' : '') + l.note : ''),
+      amt: fDs(-(l.days || 0), true), cls: 'minus', status: '', open: 'data-go="leaves"', csv: [l.note] });
+  });
+  if (want('travel')) (S.travelOrders || []).forEach(function(t){
+    var ppl = t.usernames || [], hit = adm ? (f.user === 'all' && f.div === 'all') || ppl.some(okU) : ppl.indexOf(me) >= 0 || t.createdBy === me;
+    if (!hit) return;
+    out.push({ k: 'travel', date: t.dateFrom, who: (ppl.length ? ppl.map(userName) : (t.names || []).map(dispName)).join(', '), ic: 'route', kl: 'Travel order', title: t.event || 'Travel order',
+      sub: [t.dateTo && t.dateTo !== t.dateFrom ? fRange(t.dateFrom, t.dateTo, rng) : '', t.destination, t.toNo ? 'TO No. ' + t.toNo : ''].filter(Boolean).join(' · '),
+      amt: '', status: t.status, open: 'data-act="findTO" data-id="' + esc(t.id) + '"', csv: [t.destination, t.toNo] });
+  });
+  if (want('tev')) (S.tevs || []).forEach(function(v){
+    var u = tevUser(v), un = u ? u.username : v.username; if (!okU(un)) return;
+    var t = toOf(v.toId) || {};
+    out.push({ k: 'tev', date: t.dateFrom || v.submittedOn || '', who: u ? u.name : dispName(v.name), ic: 'peso', kl: 'TEV', title: t.event || 'Travel expense voucher', sub: [t.destination, v.chequeNo ? 'Cheque ' + v.chequeNo : ''].filter(Boolean).join(' · '),
+      amt: peso(v.total || 0), cls: '', status: v.status, open: adm ? 'data-act="tevEdit" data-id="' + esc(v.id) + '"' : 'data-go="tev"', csv: [t.destination, v.chequeNo] });
+  });
+  if (want('reports')) (S.accomps || []).forEach(function(doc){
+    if (!doc.daily || !okU(doc.username)) return;
+    Object.keys(doc.daily).forEach(function(d){
+      var r = accDay(doc.username, d); if (!r || !r.lines.length) return;
+      out.push({ k: 'reports', date: d, who: userName(doc.username), ic: 'flag', kl: 'Daily report', title: r.lines[0], sub: r.lines.length > 1 ? '+' + (r.lines.length - 1) + ' more task' + (r.lines.length > 2 ? 's' : '') : '',
+        amt: r.lines.length + (r.lines.length === 1 ? ' task' : ' tasks'), status: r.at ? 'Submitted' : '', open: 'data-act="recAcc" data-u="' + esc(doc.username) + '" data-d="' + esc(d) + '"', csv: [r.lines.join(' | ')] });
+    });
+  });
+  if (q) out = out.filter(function(r){ return [r.who, r.kl, r.title, r.sub, r.status].join(' ').toLowerCase().indexOf(q) >= 0; });
+  return out.sort(function(a, b){ return a.date === b.date ? 0 : b.date > a.date ? 1 : -1; });
+}
+function recCsv(list){
+  return csv([['Date', 'Kind', 'Employee', 'What', 'Details', 'Amount', 'Status']].concat(list.map(function(r){ return [r.date, r.kl, r.who, r.title, r.sub, r.amt, r.status]; })));
 }
 function filteredRecords(){
   var adm = isAdmin(), f = S.rf, q = (f.q || '').trim().toLowerCase();
@@ -736,10 +753,10 @@ function viewStaff(){
     return '<li class="row tap" data-act="divModal" data-id="' + esc(d.id) + '" tabindex="0">' + divBadge(d, 38) + '<div class="body"><div class="t">' + esc(d.name) + '</div><div class="m">' + n + ' active staff · shown as “' + esc(d.short) + '”</div></div><span class="hint">' + ic('edit') + '</span></li>'; }).join('');
   return { eyebrow: 'People', title: 'Staff', sub: 'Tap a person to manage their account.',
     actions: '<button class="btn btn-sun" data-act="focusAdd">' + ic('plus') + 'Add staff</button>',
-    body: '<div class="grid">' + panel('Staff and their days', 'users', '<p class="hint" style="margin:0;padding:12px 18px 0">' + (S.users.length ? staffDays(S.users[0].username, ym).work : 0) + ' working days in ' + esc(fMonth(ym)) + ', counting weekdays and leaving out holidays. Field days are travel orders (weekends included); dispatch orders within the Capitol count as office days. Tap the days to see someone’s trips.</p>' +
+    body: '<div class="grid">' + panel('Staff and their days', 'users', '<p class="hint" style="margin:0;padding:12px 18px 0">' + (S.users.length ? staffDays(S.users[0].username, ym).work : 0) + ' working days in ' + esc(fMonth(ym)) + '.</p>' +
       '<div class="table-wrap"><table class="cards st-tab"><thead><tr><th>Name</th><th>Status</th><th><span class="sd-key">' + esc(fMonth(ym)) + ' <i class="sd-field"></i>Field <i class="sd-office"></i>Office <i class="sd-off"></i>Off</span></th><th class="r">Offsets</th><th></th></tr></thead><tbody>' + rows + '</tbody></table></div>',
       '<div class="row-btns wk-nav"><button type="button" class="icon-btn" data-act="sdNav" data-d="-1" aria-label="Previous month">' + ic('left') + '</button><span class="wk-lab">' + esc(fMonth(ym)) + '</span><button type="button" class="icon-btn" data-act="sdNav" data-d="1" aria-label="Next month">' + ic('right') + '</button></div>' + (function(){ var np = S.users.filter(function(u){ return u.noPin; }).length; return np ? '<button class="btn btn-sm btn-primary" data-act="setPins">' + ic('key') + 'Set PINs for ' + np + '</button>' : ''; })(), 'span-12') +
-      panel('Divisions', 'pie', (divs ? '<ul class="list">' + divs + '</ul>' : empty('pie', 'No divisions', 'Add the PIO divisions so staff can choose theirs at sign-in.')) + '<div class="panel-b hint" style="border-top:1px solid var(--line)">Staff pick their division on the sign-in page.</div>', '<button class="btn btn-sm btn-primary" data-act="divModal">' + ic('plus') + 'Add division</button>', 'span-12') +
+      panel('Divisions', 'pie', (divs ? '<ul class="list">' + divs + '</ul>' : empty('pie', 'No divisions', 'Add the PIO divisions so staff can choose theirs at sign-in.')) , '<button class="btn btn-sm btn-primary" data-act="divModal">' + ic('plus') + 'Add division</button>', 'span-12') +
 '</div>' };
 }
 
@@ -1013,7 +1030,7 @@ function weekWidget(n){
     '<span class="wk-lab">' + (S.wkOff ? esc(label) : 'This week') + '</span><button type="button" class="icon-btn" data-act="wkNav" data-d="1" aria-label="Next week">' + ic('right') + '</button>' +
     (S.wkOff ? '<button type="button" class="btn btn-sm btn-ghost" data-act="wkNav" data-d="0">Today</button>' : '') + '</div>';
   return panel('Week at a glance', 'cal', '<div class="wk">' + '<div class="wk-cover">' + cover + '</div><div class="wk-days">' + cols + '</div>' +
-    '<p class="hint wk-key">' + ic('users') + '<span>People out of the office: travel, leave or day off. Tap a day for details.</span></p></div>', nav, span(n));
+    '<p class="hint wk-key">' + ic('users') + '<span>People out of the office</span></p></div>', nav, span(n));
 }
 document.addEventListener('click', function(ev){
   var t = ev.target.closest('[data-act="wkNav"]'); if (!t) return;   // (the legend's "evTile" is handled by the main click handler)

@@ -117,10 +117,10 @@ service cloud.firestore {
       // admins and leaders clear scores when an issue is deleted
       allow update: if stamped() && (isAdmin() || isLeader()) && request.resource.data._del == true;
     }
-    match /accomps/{id} {                        // accomplishment reports and daily notes: your own, or any for an admin
+    match /accomps/{id} {                        // accomplishment reports and daily reports: admins read everyone's; everyone writes only their own
       allow read: if isAdmin() || (isMember() && resource.data.username == myName());
-      allow create: if stamped() && (isAdmin() || (isMember() && request.resource.data.username == myName()));
-      allow update: if stamped() && (isAdmin() || (isMember() && resource.data.username == myName() && request.resource.data.username == myName()));
+      allow create: if stamped() && isMember() && request.resource.data.username == myName();
+      allow update: if stamped() && isMember() && resource.data.username == myName() && request.resource.data.username == myName();
     }
     match /nsReports/{id} {                      // "did not report for work" reports: sent by anyone, confirmed by an admin
       allow read: if isAdmin() || (isMember() && resource.data.username == myName());
