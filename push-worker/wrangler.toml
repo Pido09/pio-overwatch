@@ -19,5 +19,6 @@ VAPID_PUBLIC = "BGGw1xlwT2x0eCQIkmNXBxLFp8VWnVHStfdhiZcC6QD-1BU7I2r7li1ANYjJv2Jm
 
 # Facebook Page scan every 3 hours (needs the FB_TOKEN secret; see FACEBOOK-SETUP.md)
 [triggers]
-crons = ["17 */3 * * *"]
+# and the daily accomplishment report reminder at 4:30 PM Manila time (08:30 UTC), Monday to Friday
+crons = ["17 */3 * * *", "30 8 * * 1-5"]
 # FB_TOKEN is a secret: wrangler secret put FB_TOKEN  (never put it in this file)

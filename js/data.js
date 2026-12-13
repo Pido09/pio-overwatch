@@ -1460,7 +1460,12 @@ function yes(v){ return v === true || v === 'on' || v === '1' || v === 'true'; }
       var acId = acU.username + '_' + acM, acR = accomps.filter(function(x){ return x.id === acId; })[0];
       if (!acR){ acR = { id: acId, username: acU.username, month: acM, lines: null, daily: {}, date: '' }; accomps.push(acR); }
       if (a === 'saveDaily'){ if (!/^\d{4}-\d\d-\d\d$/.test(String(p.date))) return fail('Pick a day.');
-        var dTx = String(p.text || '').trim().slice(0, 1500), dl = Object.assign({}, acR.daily || {}); if (dTx) dl[p.date] = dTx; else delete dl[p.date]; acR.daily = dl; }
+        if (String(p.date) > new Date(Date.now() + 8 * 36e5).toISOString().slice(0, 10)) return fail('That day has not come yet.');
+        var dIn = []; try { dIn = p.lines ? JSON.parse(p.lines) : String(p.text || '').split(/\n+/); } catch(eD){ return fail('The report could not be read.'); }
+        var dLn = (Array.isArray(dIn) ? dIn : []).map(function(x){ return String(x == null ? '' : x).replace(/\s+/g, ' ').trim().slice(0, 600); }).filter(Boolean).slice(0, 40);
+        var dl = Object.assign({}, acR.daily || {}), dOld = dl[p.date];
+        if (dLn.length) dl[p.date] = { lines: dLn, at: p.submit ? now : ((dOld && dOld.at) || ''), by: me.username }; else delete dl[p.date];
+        acR.daily = dl; }
       else { var lnIn = []; try { lnIn = JSON.parse(p.lines || '[]'); } catch(eL){ return fail('The report could not be read.'); }
         if (!Array.isArray(lnIn)) return fail('The report could not be read.');
         acR.lines = lnIn.map(function(x){ return String(x == null ? '' : x).replace(/\s+/g, ' ').trim().slice(0, 600); }).filter(Boolean).slice(0, 80);

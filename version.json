@@ -1,8 +1,9 @@
 {
-  "ver": "v133",
+  "ver": "v134",
   "notes": [
-    "Accomplishment report: drafted every month from your travel orders, dispatches and tasks, then edit and print it in the office format",
-    "Job tags: in Assign people and travel orders, tap Photo, Video, Livestream, Write-up or Emcee to see who has that skill and tag their job",
-    "What I did today: a note box on Home that goes into your monthly report"
+    "Daily accomplishment report: drafted from your day's work, submit it by 4:30 PM, copy it for the group chat or print it",
+    "Monthly report is built from your daily reports, one specific line per activity, for payroll",
+    "A 4:30 PM phone reminder opens today's daily report",
+    "Admins see who has submitted each day"
   ]
 }

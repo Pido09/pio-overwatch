@@ -31,6 +31,21 @@ async function who(req, env){
   if (!f.username || !f.active || f.active.booleanValue !== true) return null;
   return f.username.stringValue;
 }
+/* 4:30 PM: everyone with phone alerts gets "send your accomplishment report"; tapping it opens today's daily report */
+async function dailyReminder(env){
+  const day = new Date(Date.now() + 8 * 36e5).toISOString().slice(0, 10);   // Manila date
+  const keys = { publicKey: env.VAPID_PUBLIC, privateJwk: env.VAPID_PRIVATE, subject: env.VAPID_SUBJECT };
+  const msg = { title: 'Accomplishment report', body: 'It’s 4:30. Send your accomplishment report for today.', url: './?go=daily#accomp', tag: 'daily:' + day };
+  let cursor;
+  do {
+    const page = await env.SUBS.list({ prefix: 'u:', cursor: cursor }); cursor = page.list_complete ? null : page.cursor;
+    for (const k of page.keys){
+      const subs = await getList(env, k.name), gone = [];
+      for (const s of subs){ try { const st = await send(s, msg, keys); if (st === 404 || st === 410) gone.push(s.endpoint); } catch (e) {} }
+      if (gone.length) await env.SUBS.put(k.name, JSON.stringify(subs.filter(function(s){ return gone.indexOf(s.endpoint) < 0; })));
+    }
+  } while (cursor);
+}
 async function getList(env, key){ try { return JSON.parse((await env.SUBS.get(key)) || '[]'); } catch (e) { return []; } }
 
 export default {
@@ -81,6 +96,9 @@ export default {
     }
     return json({ error: 'Not found' }, 404, cors);
   },
-  // every few hours: read the Page's newest posts (Cron Trigger in wrangler.toml)
-  async scheduled(event, env, ctx){ if (env.FB_TOKEN) ctx.waitUntil(fbScan(env).catch(function(e){ console.log('fb scan', e.message); })); }
+  // Cron Triggers (wrangler.toml): every few hours read the Page's newest posts; at 4:30 PM on weekdays remind everyone to send their daily report
+  async scheduled(event, env, ctx){
+    if (event.cron === '30 8 * * 1-5'){ ctx.waitUntil(dailyReminder(env).catch(function(e){ console.log('daily reminder', e.message); })); return; }
+    if (env.FB_TOKEN) ctx.waitUntil(fbScan(env).catch(function(e){ console.log('fb scan', e.message); }));
+  }
 };
