@@ -4,7 +4,7 @@
    newest version and a few lines on what changed. When it differs from this page's APP_VER, a card offers
    a refresh. Checked when the app comes back to the front and every 10 minutes. Keep APP_VER, version.json
    and the cache name in sw.js the same when publishing. */
-var APP_VER = 'v136';
+var APP_VER = 'v137';
 (function(){
   var shown = null, last = 0;
   function check(force){
@@ -1278,20 +1278,22 @@ function wrapName(p){ return p.length === 4 ? p : dfmt({ month: 'long' }).format
 function wrapNext(p){ if (p.length === 4) return String(+p + 1); var y = +p.slice(0, 4), m = +p.slice(5) + 1; if (m > 12){ y++; m = 1; } return dfmt({ month: 'long' }).format(pd(y + '-' + (m < 10 ? '0' : '') + m + '-01')); }
 function wrapIn(d, p){ return (d || '').slice(0, p.length) === p; }
 function wrapData(u, p){
-  p = String(p); var me = userOf(u) || S.me, months = {}, partners = {}, trips = 0, events = 0, places = {}, spots = {}, wk = [0, 0, 0, 0, 0, 0, 0], days = {}, early = null, solo = 0, earlyN = 0, lateN = 0, longest = 0;
+  p = String(p); var me = userOf(u) || S.me, months = {}, partners = {}, trips = 0, events = 0, places = {}, spots = {}, wk = [0, 0, 0, 0, 0, 0, 0], days = {}, early = null, solo = 0, earlyN = 0, lateN = 0, longest = 0, longTo = '', jobs = {}, jobEv = {};
   var bump = function(d){ var k = d.slice(0, 7); months[k] = (months[k] || 0) + 1; wk[(pd(d).getDay() + 6) % 7]++; days[d] = (days[d] || 0) + 1; };
   var spot = function(x){ x = String(x || '').split(',')[0].trim(); if (x) spots[x] = (spots[x] || 0) + 1; };
   (S.travelOrders || []).forEach(function(t){
     if (t.status === 'Cancelled' || t._del || isOffsetTO(t) || !wrapIn(t.dateFrom, p) || (t.usernames || []).indexOf(u) < 0) return;
     trips++; bump(t.dateFrom); if (t.destination){ places[t.destination.split(',')[0].trim()] = 1; spot(t.destination); }
     if ((t.usernames || []).length === 1) solo++;
-    if (t.dateTo && t.dateTo > t.dateFrom) longest = Math.max(longest, Math.round((pd(t.dateTo) - pd(t.dateFrom)) / 864e5) + 1); else longest = Math.max(longest, 1);
+    var len = t.dateTo && t.dateTo > t.dateFrom ? Math.round((pd(t.dateTo) - pd(t.dateFrom)) / 864e5) + 1 : 1; if (len > longest){ longest = len; longTo = (t.destination || t.event || '').split(',')[0].trim(); }
     (t.usernames || []).forEach(function(o){ if (o !== u) partners[o] = (partners[o] || 0) + 1; });
+    if (typeof toJobs === 'function'){ var tj = toJobs(t); Object.keys(tj).forEach(function(n){ if (sameName(n, me.name || '')){ jobs[tj[n]] = (jobs[tj[n]] || 0) + 1; if (t.eventId) jobEv[t.eventId] = 1; } }); }
   });
   (S.events || []).forEach(function(e){
     if (e.status === 'Cancelled' || !wrapIn(e.date, p)) return;
     if (!evDays(e).some(function(d){ return evMine(e, u, d); })) return;
     events++; bump(e.date); spot(e.venue);
+    var jb = typeof evJobs === 'function' && !jobEv[e.id] ? evJobs(e)[u] : ''; if (jb) jobs[jb] = (jobs[jb] || 0) + 1;   // a job already counted on its travel order is not counted twice
     if (e.time && (!early || e.time < early.time)) early = e;
     if (e.time && e.time < '07:30') earlyN++;
     if ((e.time && e.time >= '17:00') || (e.timeEnd && e.timeEnd >= '20:00')) lateN++;
@@ -1311,12 +1313,27 @@ function wrapData(u, p){
   var hol = {}; (S.holidays || []).forEach(function(h){ hol[h.date] = 1; });
   var holN = Object.keys(days).filter(function(x){ return hol[x]; }).length;
   var bal = 0; try { bal = stats(u).avail; } catch(e){}
-  return { fin: fin, made: made, holN: holN, longest: longest, bal: bal, mon: wk[0], spotsN: Object.keys(spots).length, solo: solo, earlyN: earlyN, lateN: lateN, pals: Object.keys(partners).length, months: Object.keys(months).length, skills: skillsOf(me).length,
+  // daily accomplishment reports: how many sent, how many tasks written, how many in before 4:30 PM
+  var reps = 0, repTasks = 0, onTime = 0;
+  (S.accomps || []).forEach(function(doc){
+    if (doc.username !== u || !doc.daily) return;
+    Object.keys(doc.daily).forEach(function(dd){
+      if (!wrapIn(dd, p) || typeof accDay !== 'function') return;
+      var r = accDay(u, dd); if (!r || !r.at || !r.lines.length) return;
+      reps++; repTasks += r.lines.length;
+      var at = new Date(r.at), ad = at.getFullYear() + '-' + pad2(at.getMonth() + 1) + '-' + pad2(at.getDate());
+      if (ad < dd || (ad === dd && at.getHours() * 60 + at.getMinutes() <= 16 * 60 + 30)) onTime++;
+    });
+  });
+  var jobList = Object.keys(jobs).sort(function(a, b){ return jobs[b] - jobs[a]; }).map(function(k){ return [WRAP_JOB[k] || k, jobs[k], k]; });
+  return { reps: reps, repTasks: repTasks, onTime: onTime, jobs: jobList, jobN: function(k){ return jobs[k] || 0; }, weekend: wk[5] + wk[6], longTo: longTo, fin: fin, made: made, holN: holN, longest: longest, bal: bal, mon: wk[0], spotsN: Object.keys(spots).length, solo: solo, earlyN: earlyN, lateN: lateN, pals: Object.keys(partners).length, months: Object.keys(months).length, skills: skillsOf(me).length,
     top: top, wk: wk, bigDay: bigDay, bigDayN: bigDay ? days[bigDay] : 0, early: early,
     p: p, name: (me.name || '').split(' ')[0], me: me, trips: trips, events: events, best: best, bestN: best ? months[best] : 0, pal: pal ? userOf(pal) : null, palN: pal ? partners[pal] : 0,
     places: Object.keys(places).length, earned: earned, used: used, skill: skillsOf(me)[0] || '' };
 }
-function wrapHas(d){ return !!(d.trips || d.events || d.earned || d.used); }
+function wrapHas(d){ return !!(d.trips || d.events || d.earned || d.used || d.reps || d.fin); }
+function pad2(n){ return (n < 10 ? '0' : '') + n; }
+var WRAP_JOB = { 'Photo Documentation': 'Photos', 'Video Documentation': 'Video', 'Livestreaming': 'Livestreams', 'News and Write-up': 'News and write-ups', 'Emcee or Hosting': 'Emcee or host' };
 /* each page: c colour set, f decoration, n the big number (counts up when it is a plain number), h headline, t line under it */
 function wrapSlides(d){
   var yr = d.p.length === 4, nm = wrapName(d.p), s = [];
@@ -1327,8 +1344,15 @@ function wrapSlides(d){
   if (d.trips + d.events >= 3){ var wi = d.wk.indexOf(Math.max.apply(null, d.wk)), wn = dfmt({ weekday: 'long' }).format(pd('2024-01-0' + (wi + 1)));
     s.push({ c: 'y', f: 'week', i: 'cal', k: 'Your most active day', n: wn + 's', h: 'kept you the busiest', week: d.wk, wi: wi,
       t: d.bigDayN > 1 ? 'Your busiest single day: <b>' + fDate(d.bigDay, { month: 'long', day: 'numeric' }) + '</b>, with ' + d.bigDayN + ' things.' : '' }); }
+  if (d.jobs.length) s.push({ c: 'p', f: 'stars', i: 'camera', k: 'Your craft', list: d.jobs.map(function(j){ return [j[0], j[1]]; }).slice(0, 5), h: d.jobs.length > 1 ? 'Mostly <b>' + esc(d.jobs[0][0].toLowerCase()) + '</b>' : '', t: d.jobs.length > 2 ? d.jobs.length + ' different jobs. You can do it all.' : '' });
+  if (d.longest >= 2) s.push({ c: 'v', f: 'road', i: 'route', k: 'Your longest trip', n: d.longest, h: 'days on the road', t: d.longTo ? 'All the way to <b>' + esc(d.longTo) + '</b>.' : 'Pack light, they said.' });
+  if (d.weekend) s.push({ c: 'y', f: 'week', i: 'cal', k: 'Weekend duty', n: d.weekend, h: d.weekend === 1 ? 'weekend assignment' : 'weekend assignments', t: 'Saturdays and Sundays, still on the job.' });
+  if (d.lateN) s.push({ c: 'd', f: 'night', i: 'moon', k: 'After hours', n: d.lateN, h: d.lateN === 1 ? 'event into the evening' : 'events into the evening', t: 'When the office went home, you were still out there.' });
+  if (d.holN) s.push({ c: 'r', f: 'burst', i: 'monument', k: 'Holiday duty', n: d.holN, h: d.holN === 1 ? 'holiday on duty' : 'holidays on duty', t: 'The province never takes a day off. Neither did you.' });
   if (d.early) s.push({ c: 'd', f: 'night', i: d.early.time < '07:00' ? 'moon' : 'sun', k: 'Earliest call time', n: evTime(d.early.time), h: esc(d.early.title || d.early.name || 'An early event'), t: fDate(d.early.date, { weekday: 'long', month: 'long', day: 'numeric' }) + '. Salute to the early risers.' });
   if (d.pal) s.push({ c: 'n', f: 'pair', i: 'users', k: 'Your partner in the field', av: avatarHtml(d.me, 76, 'wrap-av') + avatarHtml(d.pal, 76, 'wrap-av'), n: esc(d.pal.name.split(' ')[0]), h: 'went out with you most', t: 'Together ' + d.palN + (d.palN === 1 ? ' time.' : ' times.') });
+  if (d.fin || d.made) s.push({ c: 't', f: 'map', i: 'tick', k: 'Behind the desk', n: d.fin || d.made, h: d.fin ? (d.fin === 1 ? 'task step finished' : 'task steps finished') : 'tasks handed out', t: d.fin && d.made ? 'And you handed out <b>' + d.made + '</b> task' + (d.made === 1 ? '' : 's') + ' to the team.' : 'Pubmats, captions, photos: done and dusted.' });
+  if (d.reps) s.push({ c: 'n', f: 'stars', i: 'pen', k: 'Your paper trail', n: d.repTasks, h: d.repTasks === 1 ? 'task written down' : 'tasks written down', t: 'In <b>' + d.reps + '</b> daily report' + (d.reps === 1 ? '' : 's') + (d.onTime ? ', ' + (d.onTime === d.reps ? 'every one' : d.onTime) + ' in by 4:30 PM.' : '.') });
   if (d.earned || d.used) s.push({ c: 'o', f: 'rings', i: 'clock', k: 'Time you earned', n: d.earned, frac: 1, h: d.earned === 1 ? 'offset day earned' : 'offset days earned', t: d.used ? 'You took <b>' + fD(d.used) + '</b> off. Rest is part of the work too.' : 'Remember to take your days off.' });
   if (yr && d.skill) s.push({ c: 'p', f: 'stars', i: 'star', k: 'What you bring', n: esc(d.skill), h: 'your skill on file', t: 'Thank you for lending it to the office.' });
   var ps = wrapPersona(d); d.persona = ps;
@@ -1382,7 +1406,16 @@ var WRAP_PERSONAS = [
   ['monday', 'bell', 'The Monday Motivator', 'While everyone dreaded Mondays, you got going.', function(d){ return d.mon; }, 3, function(n){ return n + ' Monday assignments'; }],
   ['saver', 'pie', 'The Saver', 'You keep your offsets like savings. Treat yourself soon.', function(d){ return d.p.length === 4 ? d.bal : 0; }, 5, function(n){ return frac(n) + ' offset days in the bank'; }],
   ['rest', 'month', 'The Balanced One', 'Work hard, rest well. You did both.', function(d){ return d.used; }, 3, function(n){ return fD(n) + ' off taken'; }],
-  ['steady', 'star', 'The Steady Hand', 'Month after month, you showed up.', function(d){ return d.months; }, 1, function(n){ return 'active ' + n + (n === 1 ? ' month' : ' months'); }]
+  ['shutter', 'camera', 'The Shutterbug', 'If it moved, you had it in focus.', function(d){ return d.jobN('Photo Documentation'); }, 2, function(n){ return n + ' photo assignments'; }],
+  ['director', 'eye', 'The Director', 'Rolling, always rolling.', function(d){ return d.jobN('Video Documentation'); }, 2, function(n){ return n + ' video assignments'; }],
+  ['caster', 'radio', 'The Broadcaster', 'You took the province live.', function(d){ return d.jobN('Livestreaming'); }, 2, function(n){ return n + ' livestreams'; }],
+  ['wordsmith', 'pen', 'The Wordsmith', 'The story was never done until you wrote it.', function(d){ return d.jobN('News and Write-up'); }, 2, function(n){ return n + ' write-ups'; }],
+  ['voice', 'megaphone', 'The Voice', 'Mic in hand, crowd in the palm of it.', function(d){ return d.jobN('Emcee or Hosting'); }, 1, function(n){ return n + (n === 1 ? ' event hosted' : ' events hosted'); }],
+  ['multi', 'sliders', 'The Multi-Hyphenate', 'Photographer-writer-host. Pick a lane? No thanks.', function(d){ return d.jobs.length; }, 3, function(n){ return n + ' different jobs'; }],
+  ['chronicler', 'edit', 'The Chronicler', 'Every day, written down. Payroll loves you.', function(d){ return d.reps; }, 5, function(n){ return n + ' daily reports sent'; }],
+  ['punctual', 'clock', 'The Punctual One', 'In before 4:30, like clockwork.', function(d){ return d.onTime; }, 5, function(n){ return n + ' reports in on time'; }],
+  ['storyteller', 'list', 'The Storyteller', 'Your daily reports read like a novel.', function(d){ return d.reps >= 3 ? Math.round(d.repTasks / d.reps * 10) / 10 : 0; }, 4, function(n){ return n + ' tasks per report on average'; }],
+  ['steady', 'star', 'The Steady Hand', 'Month after month, you showed up.', function(d){ return d.months; }, 1, function(n){ return n ? 'active ' + n + (n === 1 ? ' month' : ' months') : 'present and accounted for'; }]
 ];
 var WRAP_ALL = {};
 function wrapPersona(d){

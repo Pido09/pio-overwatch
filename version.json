@@ -1,9 +1,7 @@
 {
-  "ver": "v136",
+  "ver": "v137",
   "notes": [
-    "Records shows offsets, leaves, travel orders, TEVs and daily reports in one list",
-    "Daily reports are bullets in one box: press Enter for the next task",
-    "Admins can view everyone’s accomplishment reports; each person edits only their own",
-    "Simpler sidebar and tidier pages on phones"
+    "Recaps have more slides: your craft, longest trip, weekend and holiday duty, after hours, tasks and daily reports",
+    "Nine new personas, from The Shutterbug to The Chronicler"
   ]
 }
