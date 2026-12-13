@@ -1,8 +1,12 @@
 {
-  "ver": "v130",
+  "ver": "v131",
   "notes": [
-    "Your year at PIO: top places, most active day and earliest call time",
-    "Your PIO persona: Early Bird, Lone Wolf, Jack of All Trades and 18 more, picked from what stands out most",
-    "Bigger icons and new designs on every recap page"
+    "Share your year or month at PIO as a picture",
+    "Every recap, any time: open past years and months from Home or search",
+    "Travel orders show where they are: filed, prepared, printed, on the trip, done",
+    "Home tells you when to leave for tomorrow's event, with directions",
+    "A year ago today: what you covered on this date",
+    "Reminder for weekend or holiday work with no offset logged",
+    "Ctrl K opens search, and your travel and calendar filters are remembered"
   ]
 }

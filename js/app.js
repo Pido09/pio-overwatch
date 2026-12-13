@@ -4,7 +4,7 @@
    newest version and a few lines on what changed. When it differs from this page's APP_VER, a card offers
    a refresh. Checked when the app comes back to the front and every 10 minutes. Keep APP_VER, version.json
    and the cache name in sw.js the same when publishing. */
-var APP_VER = 'v130';
+var APP_VER = 'v131';
 (function(){
   var shown = null, last = 0;
   function check(force){
@@ -150,7 +150,7 @@ function a11yFix(root){
 
 /* ---------- search everything (top bar, or press / ) ---------- */
 function searchModal(){
-  modal('Search', '<div class="field"><label for="sq" class="sr-only">Search</label><input class="input" id="sq" type="search" autocomplete="off" placeholder="Name, event, place, TO number, date…" aria-describedby="sqh" aria-controls="sres"><span class="hint" id="sqh">Staff, events, travel orders, TEVs, offsets and leaves. Press Enter to open the first result.</span></div><div id="sres" role="region" aria-live="polite"></div>', '', '');
+  modal('Search', '<div class="field"><label for="sq" class="sr-only">Search</label><input class="input" id="sq" type="search" autocomplete="off" placeholder="Name, event, place, TO number, date…" aria-describedby="sqh" aria-controls="sres"><span class="hint" id="sqh">Staff, events, travel orders, TEVs, offsets and leaves. Press Enter to open the first result. Open search any time with / or Ctrl K.</span></div><div id="sres" role="region" aria-live="polite"></div>', '', '');
   setTimeout(function(){ var i = document.getElementById('sq'); if (i) i.focus(); }, 30);
   searchRun('');
 }
@@ -1316,7 +1316,7 @@ function wrapHas(d){ return !!(d.trips || d.events || d.earned || d.used); }
 /* each page: c colour set, f decoration, n the big number (counts up when it is a plain number), h headline, t line under it */
 function wrapSlides(d){
   var yr = d.p.length === 4, nm = wrapName(d.p), s = [];
-  s.push({ c: 'g', f: 'seal', i: 'star', k: yr ? d.p + ' in review' : 'Last month', h: 'Your ' + nm + '<br>at PIO', t: esc(d.name) + ', let’s look back at your ' + (yr ? 'year' : 'month') + '.' });
+  s.push({ c: 'g', f: 'seal', i: 'star', k: yr ? d.p + (d.p === today().slice(0, 4) && !wrapYear() ? ' so far' : ' in review') : d.p === wrapLastMonth() ? 'Last month' : nm + ' ' + d.p.slice(0, 4), h: 'Your ' + nm + '<br>at PIO', t: esc(d.name) + ', let’s look back at your ' + (yr ? 'year' : 'month') + '.' });
   if (d.trips) s.push({ c: 'v', f: 'road', i: 'plane', k: 'On the road', n: d.trips, h: d.trips === 1 ? 'trip' : 'trips', t: 'Travel orders with your name on them' + (d.places > 1 ? ', to <b>' + d.places + ' different places</b>.' : '.') });
   if (d.top.length > 1) s.push({ c: 't', f: 'map', i: 'flag', k: 'Your top places', list: d.top });
   if (d.events) s.push({ c: 'r', f: 'burst', i: 'camera', k: 'On the ground', n: d.events, h: d.events === 1 ? 'event covered' : 'events covered', t: d.best ? 'Your busiest month was <b>' + fMonth(d.best) + '</b>, with ' + d.bestN + '.' : 'Every one of them made it to the people.' });
@@ -1376,7 +1376,7 @@ var WRAP_PERSONAS = [
   ['duo', 'shield', 'The Dynamic Duo', 'You and ' + '{pal}' + ': the office\u2019s favourite tandem.', function(d){ return d.palN; }, 3, function(n, d){ return n + ' trips with ' + d.pal.name.split(' ')[0]; }],
   ['sprint', 'refresh', 'The Sprinter', 'Three things in one day? Easy.', function(d){ return d.bigDayN; }, 3, function(n){ return n + ' things in a single day'; }],
   ['monday', 'bell', 'The Monday Motivator', 'While everyone dreaded Mondays, you got going.', function(d){ return d.mon; }, 3, function(n){ return n + ' Monday assignments'; }],
-  ['saver', 'pie', 'The Saver', 'You keep your offsets like savings. Treat yourself soon.', function(d){ return d.bal; }, 5, function(n){ return frac(n) + ' offset days in the bank'; }],
+  ['saver', 'pie', 'The Saver', 'You keep your offsets like savings. Treat yourself soon.', function(d){ return d.p.length === 4 ? d.bal : 0; }, 5, function(n){ return frac(n) + ' offset days in the bank'; }],
   ['rest', 'month', 'The Balanced One', 'Work hard, rest well. You did both.', function(d){ return d.used; }, 3, function(n){ return fD(n) + ' off taken'; }],
   ['steady', 'star', 'The Steady Hand', 'Month after month, you showed up.', function(d){ return d.months; }, 1, function(n){ return 'active ' + n + (n === 1 ? ' month' : ' months'); }]
 ];
@@ -1460,3 +1460,272 @@ function wrapOpen(p){
   };
 })();
 document.addEventListener('click', function(ev){ var t = ev.target.closest('[data-act="wrapOpen"]'); if (t) wrapOpen(t.dataset.p); });
+
+/* =====================================================================
+   v131: share your recap, travel order tracker, Ctrl+K search, leave-by,
+   on this day, offset nudge, and filters that stay between visits.
+   ===================================================================== */
+
+/* ---------- share your recap: the summary card drawn as a picture (1080 × 1920) ---------- */
+function wrapShareBlob(d){
+  var W = 1080, H = 1920, c = document.createElement('canvas'); c.width = W; c.height = H; var g = c.getContext('2d');
+  var rr = function(x, y, w, h, r, fill){ g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); g.fillStyle = fill; g.fill(); };
+  var fit = function(t, max, size, weight){ var s = size; do { g.font = weight + ' ' + s + 'px Montserrat, sans-serif'; s -= 2; } while (g.measureText(t).width > max && s > 20); return t; };
+  var seal = new Image(); seal.src = 'pio-logo.webp';
+  return Promise.all([document.fonts ? document.fonts.load('900 80px Montserrat') : 0, document.fonts ? document.fonts.load('800 40px Montserrat') : 0,
+    new Promise(function(r){ seal.onload = r; seal.onerror = r; })]).then(function(){
+    var bg = g.createLinearGradient(0, 0, W, H); bg.addColorStop(0, '#0A3A1D'); bg.addColorStop(.55, '#0E5A2C'); bg.addColorStop(1, '#2A1670'); g.fillStyle = bg; g.fillRect(0, 0, W, H);
+    // colour shapes
+    g.globalAlpha = .55; g.fillStyle = '#1DB954'; g.beginPath(); g.arc(W - 80, 180, 330, 0, 7); g.fill();
+    g.fillStyle = '#A78BFA'; g.globalAlpha = .35; g.beginPath(); g.arc(60, H - 200, 380, 0, 7); g.fill(); g.globalAlpha = 1;
+    // confetti
+    var cols = ['#FFD23F', '#FF6B9A', '#4CC9F0', '#C6F432'];
+    for (var k = 0; k < 70; k++){ g.fillStyle = cols[k % 4]; g.beginPath(); g.arc((k * 197) % W, (k * 331) % H, 5 + (k % 3) * 2, 0, 7); g.fill(); }
+    // header
+    if (seal.naturalWidth){ g.fillStyle = '#fff'; g.beginPath(); g.arc(W / 2, 250, 118, 0, 7); g.fill(); g.drawImage(seal, W / 2 - 110, 140, 220, 220); }
+    g.textAlign = 'center'; g.fillStyle = '#fff';
+    g.font = '800 40px Montserrat, sans-serif'; g.fillText(d.p.length === 4 ? 'MY ' + d.p + ' AT PIO' : 'MY ' + wrapName(d.p).toUpperCase() + ' ' + d.p.slice(0, 4) + ' AT PIO', W / 2, 450);
+    fit(d.me.name || d.name, W - 160, 84, 900); g.fillText(d.me.name || d.name, W / 2, 560);
+    // persona pill
+    if (d.persona){ var pt = d.persona.name; g.font = '800 46px Montserrat, sans-serif'; var pw = g.measureText(pt).width + 90;
+      var pg = g.createLinearGradient(W / 2 - pw / 2, 0, W / 2 + pw / 2, 0); pg.addColorStop(0, '#FFE066'); pg.addColorStop(1, '#FF4FD8'); rr(W / 2 - pw / 2, 610, pw, 96, 48, pg);
+      g.fillStyle = '#1A0624'; g.fillText(pt, W / 2, 674); }
+    // tiles
+    var tiles = [[String(d.trips), d.trips === 1 ? 'trip' : 'trips', '#EDE7FF'], [String(d.events), d.events === 1 ? 'event' : 'events', '#FFE3EC'], [frac(d.earned), 'offset days', '#FFF3C4'],
+      [d.pal ? d.pal.name.split(' ')[0] : '—', 'top partner', '#DDF3FB'], [d.top.length ? d.top[0][0] : '—', 'top place', '#D9F7F2'],
+      [d.trips + d.events >= 3 ? dfmt({ weekday: 'long' }).format(pd('2024-01-0' + (d.wk.indexOf(Math.max.apply(null, d.wk)) + 1))) : '—', 'busiest day', '#EEFBC9']];
+    rr(70, 770, W - 140, 900, 48, '#fff');
+    tiles.forEach(function(t, k){ var x = 110 + (k % 2) * 440, y = 810 + Math.floor(k / 2) * 280; rr(x, y, 420, 250, 32, t[2]);
+      g.textAlign = 'left'; g.fillStyle = '#111'; fit(t[0], 360, 96, 900); g.fillText(t[0], x + 32, y + 140);
+      g.font = '700 34px "Public Sans", sans-serif'; g.fillStyle = '#444'; g.fillText(t[1], x + 32, y + 206); });
+    g.textAlign = 'center'; g.fillStyle = '#1B7A3A'; g.font = '800 30px Montserrat, sans-serif'; g.fillText('PROVINCIAL INFORMATION OFFICE · CAMARINES NORTE', W / 2, 1640);
+    g.fillStyle = '#fff'; g.font = '900 72px Montserrat, sans-serif'; g.fillText('Salamat!', W / 2, 1790);
+    g.font = '700 34px "Public Sans", sans-serif'; g.globalAlpha = .9; g.fillText('PIO Overwatch', W / 2, 1850); g.globalAlpha = 1;
+    return new Promise(function(r){ c.toBlob(r, 'image/png'); });
+  });
+}
+function wrapShare(d, btn){
+  btn.disabled = true; var old = btn.innerHTML; btn.innerHTML = 'Making your picture…';
+  var name = 'pio-' + d.p + '-recap.png';
+  wrapShareBlob(d).then(function(blob){
+    var file = typeof File === 'function' ? new File([blob], name, { type: 'image/png' }) : null;
+    if (file && navigator.canShare && navigator.canShare({ files: [file] })) return navigator.share({ files: [file], title: 'My ' + wrapName(d.p) + ' at PIO' }).catch(function(){});
+    var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function(){ URL.revokeObjectURL(a.href); }, 4000); toast('Picture saved to your downloads');
+  }).catch(function(){ toast('Could not make the picture on this device.'); }).then(function(){ btn.disabled = false; btn.innerHTML = old; });
+}
+(function(){
+  var WC = wrapCard;
+  wrapCard = function(d){ return WC(d).replace('<h2 class="wrap-bye">', '<button type="button" class="wrap-share">' + ic('upload') + (navigator.canShare ? 'Share my recap' : 'Save as picture') + '</button><h2 class="wrap-bye">'); };
+  // the share button sits on the last page; hand it the period's numbers
+  var WO = wrapOpen;
+  wrapOpen = function(p){
+    WO(p); var o = document.querySelector('.wrap-o'); if (!o) return;
+    var per = String(p || wrapYear() || wrapLastMonth());
+    o.addEventListener('click', function(e){ var b = e.target.closest('.wrap-share'); if (!b) return; e.stopPropagation();
+      var d = wrapData(S.me.username, per); d.persona = wrapPersona(d); wrapShare(d, b); }, true);
+  };
+})();
+
+/* ---------- travel order tracker: where your TO is, like a delivery ---------- */
+function toTrack(t){
+  if (t.status === 'Cancelled') return '<div class="trk trk-x" role="img" aria-label="Cancelled">' + ic('x') + '<span>This travel order was cancelled.</span></div>';
+  var td = today(), end = t.dateTo || t.dateFrom, prep = t.status === 'Prepared';
+  var sd = function(d){ return d ? fDate(String(d).slice(0, 10), { month: 'short', day: 'numeric' }) : ''; };
+  var steps = [['Filed', 'edit', true, sd(t.createdAt)], ['Prepared', 'check', prep, ''], ['Printed', 'print', prep && !!t.printedAt, sd(t.printedAt)], ['On the trip', 'route', t.dateFrom <= td, sd(t.dateFrom)], ['Done', 'tick', end < td, '']];
+  if (isOffsetTO(t)) steps.splice(3, 1, ['Day off', 'plane', t.dateFrom <= td, sd(t.dateFrom)]);
+  var at = 0; steps.forEach(function(s, k){ if (s[2]) at = k; });
+  var next = ['Waiting to be prepared by the admin office.', t.toNo ? 'Prepared as ' + esc(t.toNo) + '. Next: printing and signing.' : 'Prepared. Next: printing and signing.', 'Printed and ready. Have a safe trip.', 'Happening now.', 'All done.'][at];
+  return '<div class="trk" role="img" aria-label="Step ' + (at + 1) + ' of ' + steps.length + ': ' + steps[at][0] + '"><ol>' + steps.map(function(s, k){
+    return '<li class="' + (k === at ? 'now' : k < at ? (s[2] ? 'done' : 'trk-skip') : '') + '"' + (k < at && !s[2] ? ' title="Not marked as ' + s[0].toLowerCase() + '"' : '') + '><i>' + ic(s[2] || k > at ? s[1] : 'minus') + '</i><span>' + s[0] + (s[3] ? '<small>' + s[3] + '</small>' : '') + '</span></li>'; }).join('') + '</ol><p>' + next + '</p></div>';
+}
+(function(){
+  var TV = toView;
+  toView = function(id){ TV(id); var t = toOf(id), sb = document.querySelector('#modal .sumbox'); if (t && sb) sb.insertAdjacentHTML('afterend', toTrack(t)); };
+  // a slim bar under each of your travel orders on Home
+  var TW = tosWidget;
+  tosWidget = function(n, mine){
+    var h = TW(n, mine); if (!mine) return h;
+    return h.replace(/(<li class="row tap[^"]*" data-act="toView" data-id="([^"]+)"[^>]*>)([\s\S]*?)(<\/li>)/g, function(all, open, id, mid, close){
+      var t = toOf(id); if (!t || t.status === 'Cancelled') return all;
+      return open + mid + trkMini(t) + close;
+    });
+  };
+})();
+
+/* ---------- Ctrl+K (or ⌘K) opens search, like Linear and Slack ---------- */
+document.addEventListener('keydown', function(ev){
+  if ((ev.ctrlKey || ev.metaKey) && !ev.altKey && (ev.key === 'k' || ev.key === 'K') && S.me){ ev.preventDefault(); if (!document.getElementById('sq')) searchModal(); else document.getElementById('sq').focus(); }
+});
+
+/* ---------- leave by: how far each town is from the Capitol in Daet, in minutes (about) ---------- */
+var TOWN_MIN = [['daet', 10], ['mercedes', 20], ['talisay', 20], ['basud', 25], ['vinzons', 25], ['san vicente', 25], ['san lorenzo', 35], ['labo', 35], ['paracale', 60], ['jose panganiban', 60], ['panganiban', 60], ['capalonga', 100], ['santa elena', 100], ['sta. elena', 100]];
+function townMinutes(place){ var p = String(place || '').toLowerCase(); for (var k = 0; k < TOWN_MIN.length; k++) if (p.indexOf(TOWN_MIN[k][0]) >= 0) return [TOWN_MIN[k][1], TOWN_MIN[k][0]]; return [30, '']; }
+function leaveBy(){
+  if (!S.me) return null; var u = S.me.username, td = today(), tm = addDays(td, 1), now = new Date(), hm = ('0' + now.getHours()).slice(-2) + ':' + ('0' + now.getMinutes()).slice(-2);
+  var list = (S.events || []).filter(function(e){ return e.status !== 'Cancelled' && e.time && (e.date === td || e.date === tm) && evMine(e, u, e.date) && !(e.date === td && e.time <= hm); })
+    .sort(function(a, b){ return (a.date + a.time) < (b.date + b.time) ? -1 : 1; });
+  var e = list[0]; if (!e) return null;
+  var tw = townMinutes(e.venue), p = e.time.split(':'), m = +p[0] * 60 + +p[1] - tw[0] - 15;   // there 15 minutes early
+  if (m < 0) m = 0; var lv = ('0' + Math.floor(m / 60)).slice(-2) + ':' + ('0' + (m % 60)).slice(-2);
+  return { e: e, at: lv, min: tw[0], town: tw[1], when: e.date === td ? 'Today' : 'Tomorrow' };
+}
+/* ---------- on this day: what you covered on this date in past years ---------- */
+function onThisDay(){
+  if (!S.me) return null; var u = S.me.username, td = today(), md = td.slice(5), y = +td.slice(0, 4), out = [];
+  (S.events || []).forEach(function(e){ if (e.status === 'Cancelled' || (e.date || '').slice(5) !== md || +e.date.slice(0, 4) >= y) return; if (evMine(e, u, e.date)) out.push({ y: +e.date.slice(0, 4), t: e.title, v: e.venue, id: e.id, k: 'ev' }); });
+  (S.travelOrders || []).forEach(function(t){ if (t.status === 'Cancelled' || isOffsetTO(t) || (t.dateFrom || '').slice(5) !== md || +t.dateFrom.slice(0, 4) >= y || (t.usernames || []).indexOf(u) < 0) return;
+    if (!out.some(function(o){ return o.t === t.event; })) out.push({ y: +t.dateFrom.slice(0, 4), t: t.event, v: t.destination, id: t.id, k: 'to' }); });
+  return out.sort(function(a, b){ return b.y - a.y; })[0] || null;
+}
+/* ---------- weekend and holiday work in the last 2 weeks with no offset logged ---------- */
+function unloggedDays(){
+  if (!S.me || isAdmin()) return []; var u = S.me.username, td = today(), from = addDays(td, -14), seen = {};
+  var skip = JSON.parse(lGet('pio_nudge_skip_' + u) || '{}'), logged = {}; Object.keys(skip).forEach(function(d){ logged[d] = 1; }); S.entries.forEach(function(e){ if (e.username === u && e.type === 'EARN' && e.status !== 'Rejected' && !e._del) logged[e.date] = 1; });
+  var off = function(d){ var w = pd(d).getDay(); return w === 0 || w === 6 || !!holidayOn(d); };
+  var add = function(d, what){ if (d >= from && d < td && off(d) && !logged[d] && !seen[d]) seen[d] = what; };
+  (S.events || []).forEach(function(e){ if (e.status === 'Cancelled') return; evDays(e).forEach(function(d){ if (evMine(e, u, d)) add(d, e.title); }); });
+  (S.travelOrders || []).forEach(function(t){ if (t.status === 'Cancelled' || isOffsetTO(t) || (t.usernames || []).indexOf(u) < 0) return; for (var d = t.dateFrom; d <= (t.dateTo || t.dateFrom); d = addDays(d, 1)) add(d, t.event); });
+  return Object.keys(seen).sort().map(function(d){ return [d, seen[d]]; });
+}
+(function(){
+  var VD = viewDashboard;
+  viewDashboard = function(){
+    var r = VD(); if (!S.me) return r;
+    var bits = [], lb = leaveBy(), ot = onThisDay(), dis = JSON.parse(lGet('pio_heads_off') || '{}'), td = today();
+    if (lb){
+      var nowM = new Date().getHours() * 60 + new Date().getMinutes(), lbP = lb.at.split(':'), left = +lbP[0] * 60 + +lbP[1] - nowM, late = lb.when === 'Today' && left <= 0;
+      var head = late ? 'Leave now' : lb.when + ': leave by ' + evTime(lb.at) + (lb.when === 'Today' && left < 180 ? ' <em class="hd-in">in ' + (left >= 60 ? Math.floor(left / 60) + ' h ' : '') + (left % 60) + ' min</em>' : '');
+      bits.push('<div class="hd hd-go' + (late ? ' is-late' : '') + '">' + ic('route') + '<div><b>' + head + '</b><span>' + esc(lb.e.title) + ' at ' + evTime(lb.e.time) + ' · ' + esc(lb.e.venue || '') +
+        (lb.town ? '. ' + lb.town.replace(/\b\w/g, function(c){ return c.toUpperCase(); }) + ' is about ' + lb.min + ' min from the Capitol' : '. About ' + lb.min + ' min away') + (late ? '.' : ', and this gets you there 15 minutes early.') + '</span>' +
+        '<p class="hd-acts">' + (lb.e.venue ? '<a class="btn btn-sm btn-primary" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=' + encodeURIComponent(lb.e.venue + (/camarines/i.test(lb.e.venue) ? '' : ', Camarines Norte')) + '">' + ic('route') + 'Directions</a>' : '') +
+        '<button type="button" class="btn btn-sm btn-ghost" data-act="evPick" data-id="' + esc(lb.e.id) + '">' + ic('cal') + 'Details</button></p></div></div>');
+    }
+    if (ot && dis.otd !== td) bits.push('<div class="hd hd-mem">' + ic('history') + '<div class="hd-tap" role="button" tabindex="0" data-act="' + (ot.k === 'ev' ? 'evPick' : 'toView') + '" data-id="' + esc(ot.id) + '"><b>' + (+td.slice(0, 4) - ot.y === 1 ? 'A year ago today' : (+td.slice(0, 4) - ot.y) + ' years ago today') + '</b><span>You were at ' + esc(ot.t) + (ot.v ? ' in ' + esc(String(ot.v).split(',')[0]) : '') + '.</span></div>' +
+      '<button type="button" class="hd-x" data-act="hdOff" data-k="otd" aria-label="Hide this for today">' + ic('x') + '</button></div>');
+    if (bits.length) r.body = r.body.replace('<div class="grid dash">', '<div class="heads">' + bits.join('') + '</div><div class="grid dash">');
+    return r;
+  };
+  // the offset card: remind about weekend or holiday work not logged yet
+  var WW = walletWidget;
+  walletWidget = function(n){
+    var h = WW(n), un = unloggedDays(); if (!un.length) return h;
+    var note = '<div class="wl-nudge">' + ic('bell') + '<div><b>' + un.length + (un.length === 1 ? ' day' : ' days') + ' of weekend or holiday work with no offset logged</b><span class="sr-only">' +
+      '</span><ul class="wl-nd">' + un.slice(0, 3).map(function(x){ return '<li><span>' + fDate(x[0], { weekday: 'short', month: 'short', day: 'numeric' }) + ' · ' + esc(x[1]) + '</span><button type="button" class="linkish" data-act="nudgeSkip" data-date="' + x[0] + '" aria-label="Not for offset: ' + fDate(x[0], { month: 'long', day: 'numeric' }) + '">Not for offset</button></li>'; }).join('') + '</ul>' +
+      '<button type="button" class="btn btn-sm btn-primary" data-act="logOn" data-date="' + un[0][0] + '">' + ic('plus') + 'Log ' + fDate(un[0][0], { month: 'short', day: 'numeric' }) + '</button></div></div>';
+    var at = h.search(/<ul class="list wl-list">|<p class="hint wl-empty">/);
+    return at < 0 ? h : h.slice(0, at) + note + h.slice(at);
+  };
+})();
+document.addEventListener('click', function(ev){ var b = ev.target.closest('[data-act="hdOff"]'); if (!b) return; var dis = JSON.parse(lGet('pio_heads_off') || '{}'); dis[b.dataset.k] = today(); lSet('pio_heads_off', JSON.stringify(dis)); var c = b.closest('.hd'); if (c) c.remove(); });
+
+/* ---------- filters that stay: travel order and calendar choices are remembered per person ---------- */
+var KEEP_F = ['toFilter', 'toPer', 'toType', 'toMine', 'toSort', 'calScope', 'calMine'];
+(function(){
+  var R = render;
+  render = function(){
+    if (S.me && S._fFor !== S.me.username){ S._fFor = S.me.username; try { var o = JSON.parse(lGet('pio_f_' + S.me.username) || '{}'); KEEP_F.forEach(function(k){ if (k in o && S[k] === undefined) S[k] = o[k]; }); } catch(e){} }
+    var out = R.apply(this, arguments);
+    if (S.me){ var o2 = {}; KEEP_F.forEach(function(k){ if (S[k] !== undefined && S[k] !== null) o2[k] = S[k]; }); lSet('pio_f_' + S.me.username, JSON.stringify(o2)); }
+    return out;
+  };
+})();
+/* hide a day from the offset reminder (work that does not count, or logged some other way) */
+document.addEventListener('click', function(ev){
+  var b = ev.target.closest('[data-act="nudgeSkip"]'); if (!b || !S.me) return;
+  var k = 'pio_nudge_skip_' + S.me.username, o = JSON.parse(lGet(k) || '{}'); o[b.dataset.date] = 1;
+  Object.keys(o).forEach(function(d){ if (d < addDays(today(), -30)) delete o[d]; }); lSet(k, JSON.stringify(o)); render(); toast('Hidden from the reminder');
+});
+document.addEventListener('keydown', function(ev){ if (ev.key === 'Enter' && ev.target.classList && ev.target.classList.contains('hd-tap')){ ev.preventDefault(); ev.target.click(); } });
+
+/* the 5-dot bar with words, for lists */
+function trkStep(t){ var td = today(); return (t.dateTo || t.dateFrom) < td ? 4 : t.dateFrom <= td ? 3 : t.printedAt && t.status === 'Prepared' ? 2 : t.status === 'Prepared' ? 1 : 0; }
+var TRK_WORDS = ['To prepare', 'Prepared', 'Printed', 'On the trip', 'Done'];
+function trkMini(t, words){
+  var k = trkStep(t), w = isOffsetTO(t) && k === 3 ? 'Day off' : TRK_WORDS[k];
+  return '<span class="trk-mini' + (words ? ' has-w' : '') + '" role="img" aria-label="Step ' + (k + 1) + ' of 5: ' + w + '" title="' + w + '">' + [0, 1, 2, 3, 4].map(function(i){ return '<i' + (i <= k ? ' class="on"' : '') + '></i>'; }).join('') + (words ? '<em>' + w + '</em>' : '') + '</span>';
+}
+(function(){
+  var TR = toRow;
+  toRow = function(t){ var h = TR(t); if (t.status === 'Cancelled') return h; return h.replace(/<span class="to-sum"><span class="pill [^"]*">[^<]*<\/span>/, '<span class="to-sum">' + trkMini(t, true)); };
+})();
+
+/* share picture: persona icon and its line, works for months too */
+var WSB = wrapShareBlob;
+function svgImg(name, col){
+  var svg = ic(name).replace('<svg class="i"', '<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" fill="none" stroke="' + col + '" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"');
+  return new Promise(function(r){ var im = new Image(); im.onload = function(){ r(im); }; im.onerror = function(){ r(null); }; im.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg); });
+}
+wrapShareBlob = function(d){
+  var ps = d.persona;
+  if (!ps) return WSB(d);
+  // draw the base picture, then lay the persona icon and line over it
+  return Promise.all([WSB(d), svgImg(ps.i || 'star', '#1A0624')]).then(function(r){
+    var blob = r[0], icon = r[1];
+    return new Promise(function(res){
+      var im = new Image(); im.onload = function(){
+        var c = document.createElement('canvas'); c.width = im.width; c.height = im.height; var g = c.getContext('2d'); g.drawImage(im, 0, 0);
+        g.font = '800 46px Montserrat, sans-serif'; var pw = g.measureText(ps.name).width + 90, x0 = 540 - pw / 2;
+        if (icon){ g.fillStyle = '#FFE066'; g.beginPath(); g.arc(x0 - 58, 658, 46, 0, 7); g.fill(); g.drawImage(icon, x0 - 86, 630, 56, 56); }
+        if (ps.line){ g.textAlign = 'center'; g.fillStyle = 'rgba(255,255,255,.92)'; g.font = '600 30px "Public Sans", sans-serif'; g.fillText(String(ps.line).slice(0, 60), 540, 745); }
+        URL.revokeObjectURL(im.src); c.toBlob(res, 'image/png');
+      }; im.src = URL.createObjectURL(blob);
+    });
+  });
+};
+
+/* ---------- every recap, any time: past years, this year so far, and past months ---------- */
+function wrapPeriods(u){
+  var first = '9999';
+  S.entries.forEach(function(e){ if (e.username === u && e.date < first) first = e.date; });
+  (S.travelOrders || []).forEach(function(t){ if ((t.usernames || []).indexOf(u) >= 0 && t.dateFrom && t.dateFrom < first) first = t.dateFrom; });
+  (S.events || []).forEach(function(e){ if (e.date && e.date < first && evDays(e).some(function(d){ return evMine(e, u, d); })) first = e.date; });
+  if (first === '9999') return { years: [], months: [] };
+  var td = today(), cy = +td.slice(0, 4), fy = Math.max(+first.slice(0, 4), cy - 5), years = [], months = [];
+  for (var y = cy; y >= fy; y--) years.push(String(y));
+  var p = wrapLastMonth(), stop = first.slice(0, 7), n = 0;
+  while (p >= stop && n < 24){ months.push(p); var yy = +p.slice(0, 4), mm = +p.slice(5, 7) - 1; if (!mm){ yy--; mm = 12; } p = yy + '-' + (mm < 10 ? '0' : '') + mm; n++; }
+  return { years: years, months: months };
+}
+function wrapListModal(){
+  var u = S.me.username, per = wrapPeriods(u), cy = today().slice(0, 4);
+  var row = function(p){
+    var d = wrapData(u, p); if (!wrapHas(d)) return '';
+    var yr = p.length === 4, cur = yr && p === cy && !wrapYear();
+    var t = yr ? (cur ? p + ' so far' : 'Your ' + p + ' at PIO') : wrapName(p) + ' ' + p.slice(0, 4);
+    var m = [d.trips ? d.trips + (d.trips === 1 ? ' trip' : ' trips') : '', d.events ? d.events + (d.events === 1 ? ' event' : ' events') : '', d.earned ? frac(d.earned) + ' offset earned' : ''].filter(Boolean).join(' · ') || 'Days off and offsets';
+    var seen = lGet('pio_wrap_seen_' + p);
+    return '<li class="row tap wr-li" data-act="wrapOpen" data-p="' + p + '" tabindex="0"><span class="wr-ic' + (yr ? ' is-y' : '') + '">' + (yr ? '<img src="pio-logo.webp" alt="">' : '<b>' + wrapName(p).slice(0, 3) + '</b>') + '</span>' +
+      '<div class="body"><div class="t">' + esc(t) + (!seen ? ' <span class="wr-new">New</span>' : '') + '</div><div class="m">' + m + '</div></div>' + ic('right') + '</li>';
+  };
+  var ys = per.years.map(row).join(''), ms = per.months.map(row).join('');
+  modal('Your recaps', (ys || ms) ?
+    (ys ? '<div class="label">Years</div><ul class="list boxed wr-list">' + ys + '</ul>' : '') +
+    (ms ? '<div class="label" style="margin-top:14px">Months</div><ul class="list boxed wr-list">' + ms + '</ul>' : '') +
+    '<p class="hint" style="margin:12px 0 0">Each one has your trips, places, partner, persona and a picture you can share.</p>'
+    : '<p class="hint" style="margin:0">Your recaps show up here after your first trip, event or offset.</p>',
+    '<button type="button" class="btn btn-primary" data-act="close">Close</button>');
+}
+document.addEventListener('click', function(ev){
+  if (ev.target.closest('[data-act="wrapList"]')){ wrapListModal(); return; }
+  // opening one from the list: close the list first
+  var t = ev.target.closest('.wr-li[data-act="wrapOpen"]'); if (t) closeModal();
+}, true);
+document.addEventListener('keydown', function(ev){ if (ev.key === 'Enter' && ev.target.classList && ev.target.classList.contains('wr-li')){ ev.preventDefault(); ev.target.click(); } });
+(function(){
+  // Home: one "All your recaps" button beside the year and month ones
+  var VD = viewDashboard;
+  viewDashboard = function(){
+    var r = VD(); if (!S.me || r.body.indexOf('<div class="dash-foot">') < 0) return r;
+    r.body = r.body.replace('<div class="dash-foot">', '<div class="dash-foot"><button class="btn btn-sm btn-ghost" data-act="wrapList">' + ic('history') + 'All your recaps</button>');
+    return r;
+  };
+  // search: "recap", "review", "wrapped", "year" find it
+  var SR = searchRun;
+  searchRun = function(q){
+    SR(q); var box = document.getElementById('sres'), w = sNorm(q).trim(); if (!box || !w) return;
+    if (!/^(rec|rev|wrap|year|month|persona|look ?back)/.test(w) && !/recap|review|wrapped/.test(w)) return;
+    var li = '<div class="label" style="margin-top:12px">Recaps</div><ul class="list sres"><li class="row tap" data-act="wrapList" tabindex="0"><span class="mark act">' + ic('star') + '</span><div class="body"><div class="t">Your recaps</div><div class="m">Every year and month at PIO</div></div></li></ul>';
+    var nf = box.querySelector('p.hint'); if (nf) box.innerHTML = li; else box.insertAdjacentHTML('afterbegin', li);
+  };
+})();
