@@ -8,7 +8,7 @@ let pass = 0, fail = 0; const fails = [];
 function check(name, ok, detail){ if (ok){ pass++; } else { fail++; fails.push(name + (detail !== undefined ? '  →  ' + JSON.stringify(detail) : '')); } }
 
 /* ---------- 1. files and versions ---------- */
-const order = ['core.js', 'views.js', 'events.js', 'documents.js', 'data.js', 'tasks.js', 'pub.js', 'push.js', 'app.js'];
+const order = ['core.js', 'views.js', 'events.js', 'documents.js', 'data.js', 'tasks.js', 'pub.js', 'push.js', 'app.js', 'accomp.js'];
 const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
 const srcs = order.map(function(f){ return fs.readFileSync(path.join(root, 'js', f), 'utf8'); });
 srcs.forEach(function(src, i){ try { new Function(src); check('parses: js/' + order[i], true); } catch (e) { check('parses: js/' + order[i], false, e.message); } });

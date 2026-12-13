@@ -302,6 +302,7 @@ document.addEventListener('submit', function(ev){
     if (!TO.names.length) return bad(errId, 'Add at least one person.');
     var names = TO.names.slice(), usernames = names.map(function(n){ var x = S.users.filter(function(u){ return sameName(u.name, n); })[0]; return x ? x.username : null; }).filter(Boolean);
     var fields = { dateFrom: d.dateFrom, dateTo: d.dateTo || d.dateFrom, event: d.event.trim(), destination: (d.destination || '').trim(), names: names, usernames: usernames, toType: d.toType === 'dayoff' ? 'dayoff' : 'regular', eventId: d.eventId === '__new' ? '' : (d.eventId || ''), updatedBy: me, updatedAt: now, _saving: true };
+    var tjobs = {}; names.forEach(function(n){ var j = (TO.jobs || {})[n]; if (j) tjobs[n] = j; }); fields.jobs = tjobs; d.jobs = JSON.stringify(tjobs);
     if (TO.id){ return bg('saveTO', d, { arr: 'travelOrders', id: TO.id, patch: fields }, 'Travel order saved', 'The travel order “' + fields.event + '”'); }
     var nt = Object.assign({ id: id, toNo: '', status: 'Filed', tev: '', createdBy: me, createdAt: now }, fields);
     return bg('saveTO', d, { arr: 'travelOrders', item: nt }, 'Travel order filed', 'The travel order “' + fields.event + '”', id);
@@ -442,9 +443,9 @@ var Fire = (function(){
   var CFG = window.PIO_FIREBASE || {}, F = null, app = null, auth = null, db = null, booting = null;
   var me = null, member = null, unsub = [], store = null, timer = null, syncing = null, DEF = null;
   var DOMAIN = 'pio-overwatch.local';
-  var COLS = { users: 'username', entries: 'id', travelOrders: 'id', events: 'id', inventory: 'id', tasks: 'id', pubs: 'id', pubItems: 'id', pubVotes: 'id', leaves: 'id', tevs: 'id', divisions: 'id', holidays: 'date', credits: 'username', settings: 'id', board: 'id', nsReports: 'id' };
-  var PRIVATE = { entries: 1, leaves: 1, credits: 1, tevs: 1, nsReports: 1 };
-  var ENGINE = { users: 'users', entries: 'entries', travelOrders: 'tos', events: 'events', inventory: 'inventory', tasks: 'tasks', pubs: 'pubs', pubItems: 'pubItems', pubVotes: 'pubVotes', leaves: 'leaves', tevs: 'tevs', divisions: 'divisions', holidays: 'holidays', credits: 'credits', nsReports: 'nsReports' };
+  var COLS = { users: 'username', entries: 'id', travelOrders: 'id', events: 'id', inventory: 'id', tasks: 'id', pubs: 'id', pubItems: 'id', pubVotes: 'id', leaves: 'id', tevs: 'id', divisions: 'id', holidays: 'date', credits: 'username', settings: 'id', board: 'id', nsReports: 'id', accomps: 'id' };
+  var PRIVATE = { entries: 1, leaves: 1, credits: 1, tevs: 1, nsReports: 1, accomps: 1 };
+  var ENGINE = { users: 'users', entries: 'entries', travelOrders: 'tos', events: 'events', inventory: 'inventory', tasks: 'tasks', pubs: 'pubs', pubItems: 'pubItems', pubVotes: 'pubVotes', leaves: 'leaves', tevs: 'tevs', divisions: 'divisions', holidays: 'holidays', credits: 'credits', nsReports: 'nsReports', accomps: 'accomps' };
   var PH_CAL = 'en.philippines#holiday@group.v.calendar.google.com';
 
   function email(u, k){ return u + (k ? '.' + k : '') + '@' + DOMAIN; }
@@ -489,7 +490,7 @@ var Fire = (function(){
   function arrays(){
     function vals(c){ return Object.keys(store[c].docs).map(function(id){ return clone(store[c].docs[id]); }); }
     var settings = store.settings.docs.app ? clone(store.settings.docs.app) : clone(DEF.settings); delete settings.id;
-    return { users: vals('users'), entries: vals('entries'), tos: vals('travelOrders'), events: vals('events'), inventory: vals('inventory'), tasks: vals('tasks'), pubs: vals('pubs'), pubItems: vals('pubItems'), pubVotes: vals('pubVotes'), nsReports: vals('nsReports'), leaves: vals('leaves'), tevs: vals('tevs'), divisions: vals('divisions').sort(function(a, b){ return (a.order || 0) - (b.order || 0); }),
+    return { users: vals('users'), entries: vals('entries'), tos: vals('travelOrders'), events: vals('events'), inventory: vals('inventory'), tasks: vals('tasks'), pubs: vals('pubs'), pubItems: vals('pubItems'), pubVotes: vals('pubVotes'), nsReports: vals('nsReports'), accomps: vals('accomps'), leaves: vals('leaves'), tevs: vals('tevs'), divisions: vals('divisions').sort(function(a, b){ return (a.order || 0) - (b.order || 0); }),
       holidays: vals('holidays').sort(function(a, b){ return a.date < b.date ? -1 : 1; }), credits: vals('credits'), settings: settings,
       activity: Object.keys(store.activity.docs).map(function(id){ return store.activity.docs[id]; }).sort(function(a, b){ return a.at < b.at ? 1 : -1; }), board: vals('board') };
   }
@@ -563,7 +564,7 @@ var Fire = (function(){
       list.forEach(function(x){
         var id = String(x[keyName]); seen[id] = 1;
         var data = clone(x); delete data.pin; delete data._saving;
-        if (c === 'travelOrders' || c === 'events' || c === 'inventory' || c === 'tasks' || c === 'pubs' || c === 'pubItems' || c === 'pubVotes' || c === 'nsReports' || c === 'entries' || c === 'leaves' || c === 'tevs' || c === 'divisions') data.id = id;
+        if (c === 'travelOrders' || c === 'events' || c === 'inventory' || c === 'tasks' || c === 'pubs' || c === 'pubItems' || c === 'pubVotes' || c === 'nsReports' || c === 'accomps' || c === 'entries' || c === 'leaves' || c === 'tevs' || c === 'divisions') data.id = id;
         var old = before[c].docs[id];
         if (!old || JSON.stringify(old) !== JSON.stringify(data)) w.push({ c: c, id: id, data: data });
       });
@@ -618,6 +619,7 @@ var Fire = (function(){
       if (x.del) return !!onr && onr.username === me && onr.status === 'Pending';
       return x.data.username === me && x.data.status === 'Pending' && (!onr || (onr.username === me && onr.status === 'Pending')); }
     if (x.c === 'entries') return x.data.username === me;
+    if (x.c === 'accomps'){ var oac = store.accomps.docs[x.id]; return !x.del && x.data.username === me && (!oac || oac.username === me); }   // accomplishment reports: your own only
     if (x.c === 'events'){ if (member.role === 'scheduler') return true; var oe = store.events.docs[x.id];
       if (oe && !x.del) return Object.keys(Object.assign({}, oe, x.data)).every(function(k){ return ['gear', 'gearHolder', 'gearBy', 'gearAt', '_t'].indexOf(k) >= 0 || JSON.stringify(oe[k]) === JSON.stringify(x.data[k]); });
       return !oe && !x.del && x.data.status === 'Pending' && x.data.createdBy === me; }   // staff: new unconfirmed event from a travel order
@@ -908,7 +910,7 @@ var Mock = (function(){
   var holidays = [['2026-01-01',"New Year's Day",'Regular'],['2026-02-17','Chinese New Year','Special'],['2026-04-02','Maundy Thursday','Regular'],['2026-04-03','Good Friday','Regular'],['2026-04-04','Black Saturday','Special'],['2026-04-09','Araw ng Kagitingan','Regular'],['2026-05-01','Labor Day','Regular'],['2026-06-12','Independence Day','Regular'],['2026-08-21','Ninoy Aquino Day','Special'],['2026-08-31','National Heroes Day','Regular'],['2026-09-28','Wenceslao Vinzons Day (Camarines Norte)','Local'],['2026-11-01',"All Saints' Day",'Special'],['2026-11-02',"All Souls' Day",'Special'],['2026-11-30','Bonifacio Day','Regular'],['2026-12-08','Immaculate Conception','Special'],['2026-12-24','Christmas Eve','Special'],['2026-12-25','Christmas Day','Regular'],['2026-12-30','Rizal Day','Regular'],['2026-12-31','Last Day of the Year','Special']]
     .map(function(h){ return { date:h[0], name:h[1], kind:h[2] }; });
   var settings = { workdays: 22, carryCap: 0, wellnessDays: 5, tevBudget: 250000 }, lastWrite = Date.now(), tevs = [];
-  var LT = { VL:'VL', FL:'VL', SL:'SL' }, tos = [], events = [], inventory = [], leaves = [], credits = [], tasks = [], pubs = [], pubItems = [], pubVotes = [], nsReports = [];
+  var LT = { VL:'VL', FL:'VL', SL:'SL' }, tos = [], events = [], inventory = [], leaves = [], credits = [], tasks = [], pubs = [], pubItems = [], pubVotes = [], nsReports = [], accomps = [];
   pubs.push({ id: 'pb1', title: 'Bantayog, November 2026', from: today().slice(0, 7) + '-01', to: today(), due: addDays(today(), 3), stage: 'vote', note: '', createdBy: 'rmendoza', createdAt: new Date().toISOString() });
   pubItems.push({ id: 'pi1', issueId: 'pb1', title: 'Livelihood caravan reaches 120 families in Labo', link: 'https://www.facebook.com/', postedOn: addDays(today(), -9), summary: '', pick: 'in', addedBy: 'areyes', addedAt: new Date().toISOString() },
                 { id: 'pi2', issueId: 'pb1', title: 'Coastal clean-up in Mercedes gathers 300 volunteers', link: '', postedOn: addDays(today(), -5), summary: '', pick: '', addedBy: 'areyes', addedAt: new Date().toISOString() },
@@ -1007,7 +1009,7 @@ function yes(v){ return v === true || v === 'on' || v === '1' || v === 'true'; }
     var board = leaves.filter(function(l){ return !/^ADJ/.test(l.type); }).map(function(l){ return { username:l.username, from:l.dateFrom, to:l.dateTo, kind:'leave', label: adm || l.username === me.username ? l.type : '' }; });
     if (!adm) entries.forEach(function(e){ if (e.type === 'USE' && e.status === 'Confirmed' && e.username !== me.username) board.push({ username:e.username, from:e.date, to:e.date, kind:'off', label:'' }); });
     return { me:pub(me), users: users.map(pub), divisions:copy(divisions), holidays:copy(holidays), settings:copy(settings), activity: adm ? copy(activity) : [], entries: copy(entries.filter(function(e){ return adm || e.username === me.username; })),
-      lastWrite: lastWrite, travelOrders: copy(tos), events: copy(events), inventory: (canInv(me) ? copy(inventory) : []), tasks: copy(tasks), pubs: copy(pubs), pubItems: copy(pubItems), pubVotes: copy(pubVotes), nsReports: copy(nsReports.filter(function(x){ return adm || x.username === me.username; })), tevs: copy(tevs.filter(function(v){ return adm || v.username === me.username; })), leaves: copy(leaves.filter(function(l){ return adm || l.username === me.username; })), credits: copy(credits.filter(function(c){ return adm || c.username === me.username; })), board: board }; }
+      lastWrite: lastWrite, travelOrders: copy(tos), events: copy(events), inventory: (canInv(me) ? copy(inventory) : []), tasks: copy(tasks), pubs: copy(pubs), pubItems: copy(pubItems), pubVotes: copy(pubVotes), nsReports: copy(nsReports.filter(function(x){ return adm || x.username === me.username; })), accomps: copy(accomps.filter(function(x){ return adm || x.username === me.username; })), tevs: copy(tevs.filter(function(v){ return adm || v.username === me.username; })), leaves: copy(leaves.filter(function(l){ return adm || l.username === me.username; })), credits: copy(credits.filter(function(c){ return adm || c.username === me.username; })), board: board }; }
   /* Shared with the Firebase layer: the same rules run in the browser, and the changes are written to Firestore. */
   var OP = '', K = 0, extBoard = null;
   function nid(){ return OP ? OP.replace(/[^A-Za-z0-9_-]/g, '') + '-' + (++K) : Date.now().toString(36) + Math.random().toString(36).slice(2, 8) + (++K); }
@@ -1061,8 +1063,8 @@ function yes(v){ return v === true || v === 'on' || v === '1' || v === 'true'; }
   }
   return { bump: function(){ lastWrite = Date.now(); },
     engine: {
-      load: function(o){ users = o.users; entries = o.entries; divisions = o.divisions; holidays = o.holidays; settings = o.settings; activity = o.activity; tos = o.tos; events = o.events || []; inventory = o.inventory || []; tasks = o.tasks || []; pubs = o.pubs || []; pubItems = o.pubItems || []; pubVotes = o.pubVotes || []; nsReports = o.nsReports || []; leaves = o.leaves; credits = o.credits; tevs = o.tevs; extBoard = o.board || null; sessions = {}; },
-      dump: function(){ return { users: users, entries: entries, divisions: divisions, holidays: holidays, settings: settings, activity: activity, tos: tos, events: events, inventory: inventory, tasks: tasks, pubs: pubs, pubItems: pubItems, pubVotes: pubVotes, nsReports: nsReports, leaves: leaves, credits: credits, tevs: tevs }; },
+      load: function(o){ users = o.users; entries = o.entries; divisions = o.divisions; holidays = o.holidays; settings = o.settings; activity = o.activity; tos = o.tos; events = o.events || []; inventory = o.inventory || []; tasks = o.tasks || []; pubs = o.pubs || []; pubItems = o.pubItems || []; pubVotes = o.pubVotes || []; nsReports = o.nsReports || []; accomps = o.accomps || []; leaves = o.leaves; credits = o.credits; tevs = o.tevs; extBoard = o.board || null; sessions = {}; },
+      dump: function(){ return { users: users, entries: entries, divisions: divisions, holidays: holidays, settings: settings, activity: activity, tos: tos, events: events, inventory: inventory, tasks: tasks, pubs: pubs, pubItems: pubItems, pubVotes: pubVotes, nsReports: nsReports, accomps: accomps, leaves: leaves, credits: credits, tevs: tevs }; },
       board: boardOf,
       run: function(username, a, p){ sessions.fb = username; return Mock.api(a, p, 'fb'); },
       data: function(username){ var me = find(username); return me ? data(me) : null; }
@@ -1340,6 +1342,7 @@ function yes(v){ return v === true || v === 'on' || v === '1' || v === 'true'; }
       var evO = events.filter(function(x){ return x.id === p.id; })[0]; if (!evO) return fail('That event was not found.');
       if (a === 'assignEvent'){ if (evO.status === 'Cancelled') return fail('This event is cancelled.');
         var evW = (Array.isArray(p.users) ? p.users : []).map(String).filter(function(u, i, arr){ return arr.indexOf(u) === i && users.some(function(x){ return x.username === u && x.active; }); });
+        var jbIn = {}; try { jbIn = p.jobs ? JSON.parse(p.jobs) : {}; } catch(eJ){ jbIn = {}; } var jbOut = {}; evW.forEach(function(u){ if (JOB_NEEDS.indexOf(jbIn[u]) >= 0) jbOut[u] = jbIn[u]; }); if (Object.keys(jbOut).length) evO.jobs = jbOut; else delete evO.jobs;
         evO.assigned = evW; evO.crewOpen = p.open === '1' && evW.length < 2; evO.assignedBy = me.username; evO.assignedAt = now; evO.updatedBy = me.username; evO.updatedAt = now;
         var adIn = {}; try { adIn = p.days ? JSON.parse(p.days) : {}; } catch(e9){ adIn = {}; }
         var adOut = {}, adE2 = evO.dateTo || evO.date;
@@ -1409,6 +1412,7 @@ function yes(v){ return v === true || v === 'on' || v === '1' || v === 'true'; }
     if (a === 'saveTO'){ var nm = String(p.names||'').split('\n').map(function(s){ return s.trim().toUpperCase(); }).filter(Boolean); if (!nm.length) return fail('Add at least one person.'); if (!String(p.event||'').trim()) return fail('Purpose is required.'); if (!String(p.destination||'').trim()) return fail('Location is required.'); if (!p.dateFrom) return fail('Pick a valid date.');
       var tf = { dateFrom:p.dateFrom, dateTo:p.dateTo || p.dateFrom, event:p.event.trim(), destination:(p.destination||'').trim(), names:nm, toType:(p.toType === 'dayoff' ? 'dayoff' : 'regular'), eventId:String(p.eventId || ''), updatedBy:me.username, updatedAt:now };
       if (tf.dateTo < tf.dateFrom) return fail('The end date is before the start date.');
+      var tjIn = {}; try { tjIn = p.jobs ? JSON.parse(p.jobs) : {}; } catch(eT){ tjIn = {}; } tf.jobs = {}; nm.forEach(function(n){ var j = tjIn[n]; if (JOB_NEEDS.indexOf(j) >= 0) tf.jobs[n] = j; });
       if (tf.eventId === '__new'){
         tf.eventId = '';
         if (tf.toType === 'regular'){
@@ -1447,6 +1451,24 @@ function yes(v){ return v === true || v === 'on' || v === '1' || v === 'true'; }
         rpN++;
       });
       log(me, 'Reported someone who did not report for work', rpC.r.title || rpC.r.event, rpN + ' person(s)'); return ok(me, { sent: rpN });
+    }
+    /* accomplishment reports: one per person per month, and the daily "What I did today" notes */
+    if (a === 'saveAccomp' || a === 'saveDaily'){
+      var acU = adm && p.username ? find(p.username) : me; if (!acU) return fail('That person was not found.');
+      if (acU.username !== me.username && !adm) return fail('You can only edit your own report.');
+      var acM = a === 'saveDaily' ? String(p.date || '').slice(0, 7) : String(p.month || ''); if (!/^\d{4}-\d\d$/.test(acM)) return fail('Pick a month.');
+      var acId = acU.username + '_' + acM, acR = accomps.filter(function(x){ return x.id === acId; })[0];
+      if (!acR){ acR = { id: acId, username: acU.username, month: acM, lines: null, daily: {}, date: '' }; accomps.push(acR); }
+      if (a === 'saveDaily'){ if (!/^\d{4}-\d\d-\d\d$/.test(String(p.date))) return fail('Pick a day.');
+        var dTx = String(p.text || '').trim().slice(0, 1500), dl = Object.assign({}, acR.daily || {}); if (dTx) dl[p.date] = dTx; else delete dl[p.date]; acR.daily = dl; }
+      else { var lnIn = []; try { lnIn = JSON.parse(p.lines || '[]'); } catch(eL){ return fail('The report could not be read.'); }
+        if (!Array.isArray(lnIn)) return fail('The report could not be read.');
+        acR.lines = lnIn.map(function(x){ return String(x == null ? '' : x).replace(/\s+/g, ' ').trim().slice(0, 600); }).filter(Boolean).slice(0, 80);
+        if (p.town !== undefined) acR.town = String(p.town || '').trim().slice(0, 80);
+        if (p.position !== undefined) acR.position = String(p.position || '').trim().slice(0, 80);
+        if (p.date !== undefined) acR.date = /^\d{4}-\d\d-\d\d$/.test(String(p.date)) ? String(p.date) : '';
+        log(me, 'Saved an accomplishment report', acU.username, acM + ' · ' + acR.lines.length + ' line(s)'); }
+      acR.updatedBy = me.username; acR.updatedAt = now; return ok(me, { id: acId });
     }
     if (!adm) return fail('Only admins can do that.');
     if (a === 'markNoShow'){
@@ -1566,6 +1588,7 @@ function yes(v){ return v === true || v === 'on' || v === '1' || v === 'true'; }
     if (a === 'saveHoliday'){ if (!p.date || !String(p.name||'').trim()) return fail('Enter a date and a name.'); holidays = holidays.filter(function(h){ return h.date !== p.date; }); holidays.push({ date:p.date, name:p.name.trim(), kind:p.kind }); holidays.sort(function(x,y){ return x.date < y.date ? -1 : 1; }); log(me, 'Added a holiday', p.date, p.name); return ok(me); }
     if (a === 'deleteHoliday'){ holidays = holidays.filter(function(h){ return h.date !== p.date; }); log(me, 'Deleted a holiday', p.date); return ok(me); }
     if (a === 'saveSettings'){ var cap = Number(p.carryCap), wd = Number(p.workdays); if (!(cap >= 0)) return fail('Carry-over cap must be 0 (no limit) or a number of days.'); if (!(wd >= 15 && wd <= 26)) return fail('Workdays must be a whole number from 15 to 26.'); settings = Object.assign({}, settings, { workdays: wd, carryCap: cap, wellnessDays: p.wellnessDays == null ? settings.wellnessDays : Number(p.wellnessDays), tevBudget: p.tevBudget == null ? settings.tevBudget : Number(p.tevBudget) || 0 }); log(me, 'Changed settings', '', 'Carry-over cap: ' + (cap || 'no limit') + ' · Workdays: ' + wd); return ok(me); }
+    if (a === 'saveAccNoted'){ var nb = [String(p.name || '').trim().slice(0, 80), String(p.title || '').trim().slice(0, 80)]; if (!nb[0]) return fail('Write the name.'); settings = Object.assign({}, settings, { accNoted: nb }); log(me, 'Changed who notes accomplishment reports', '', nb.join(', ')); return ok(me); }
     if (a === 'backupToDrive'){ log(me, 'Saved a backup to Google Drive', 'Preview'); return ok(me, { url: 'https://drive.google.com/', name: 'PIO Overwatch — backup (preview)' }); }
     if (a === 'exportAll') return { ok:true, data: { exportedAt: now, exportedBy: me.username, users: users.map(pub), entries: copy(entries), divisions: copy(divisions), holidays: copy(holidays), settings: copy(settings), activity: copy(activity), travelOrders: copy(tos), leaves: copy(leaves), credits: copy(credits), tevs: copy(tevs) } };
     return fail('Unknown action.');

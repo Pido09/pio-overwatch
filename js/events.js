@@ -199,7 +199,7 @@ document.addEventListener('submit', function(ev){
   else if (kind === 'saveEvent'){ d.needs = [].map.call(f.querySelectorAll('input[name=need]:checked'), function(x){ return x.value; }); var wasNew = !d.id;
     p = act('saveEvent', d, wasNew ? 'Event added' : 'Event saved').then(function(r){ closeModal(); var ne = S.events.filter(function(x){ return x.id === (r && r.id); })[0];
       if (ne){ var dd = pd(ne.date); S.cal = { y: dd.getFullYear(), m: dd.getMonth() }; S.selDay = ''; S.pop = ''; render(); if (wasNew) setTimeout(function(){ evPrompt(ne); }, 250); } }); }
-  else if (kind === 'assignEvent'){ d.users = [].map.call(f.querySelectorAll('input[name=user]:checked'), function(x){ return x.value; }); d.id = M.id;
+  else if (kind === 'assignEvent'){ d.users = [].map.call(f.querySelectorAll('input[name=user]:checked'), function(x){ return x.value; }); d.id = M.id; var jbS = {}; d.users.forEach(function(u){ var j = (window.JOBSEL || {})[u]; if (j) jbS[u] = j; }); d.jobs = JSON.stringify(jbS);
     // multi-day: the days each person goes (only sent for people not going every day)
     var adEv = S.events.filter(function(x){ return x.id === M.id; })[0], adAll = adEv ? evDays(adEv) : [], adMap = {};
     if (adAll.length > 1 && f.querySelector('#asDays')){ var noDay = '';
