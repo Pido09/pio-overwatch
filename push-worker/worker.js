@@ -31,7 +31,7 @@ async function who(req, env){
   if (!f.username || !f.active || f.active.booleanValue !== true) return null;
   return f.username.stringValue;
 }
-/* 4:30 PM: everyone with phone alerts gets "send your accomplishment report"; tapping it opens today's daily report */
+/* 4:30 PM: everyone with phone alerts who has not submitted today gets "send your accomplishment report"; tapping it opens today's daily report */
 async function dailyReminder(env){
   const day = new Date(Date.now() + 8 * 36e5).toISOString().slice(0, 10);   // Manila date
   const keys = { publicKey: env.VAPID_PUBLIC, privateJwk: env.VAPID_PRIVATE, subject: env.VAPID_SUBJECT };
@@ -40,6 +40,7 @@ async function dailyReminder(env){
   do {
     const page = await env.SUBS.list({ prefix: 'u:', cursor: cursor }); cursor = page.list_complete ? null : page.cursor;
     for (const k of page.keys){
+      if (await env.SUBS.get('d:' + day + ':' + k.name.slice(2))) continue;   // already submitted today
       const subs = await getList(env, k.name), gone = [];
       for (const s of subs){ try { const st = await send(s, msg, keys); if (st === 404 || st === 410) gone.push(s.endpoint); } catch (e) {} }
       if (gone.length) await env.SUBS.put(k.name, JSON.stringify(subs.filter(function(s){ return gone.indexOf(s.endpoint) < 0; })));
@@ -75,6 +76,13 @@ export default {
       await env.SUBS.put('u:' + me, JSON.stringify(list));
       return json({ ok: true }, 200, cors);
     }
+    // a daily accomplishment report was submitted: no 4:30 reminder for that person that day
+    if (path === '/dailydone'){
+      const day = String(body.date || ''), u = String(body.u || me).slice(0, 60);
+      if (!/^\d{4}-\d\d-\d\d$/.test(day)) return json({ error: 'Bad date' }, 400, cors);
+      await env.SUBS.put('d:' + day + ':' + u, '1', { expirationTtl: 3 * 86400 });
+      return json({ ok: true }, 200, cors);
+    }
     if (path === '/notify'){
       const items = (Array.isArray(body.items) ? body.items : []).slice(0, 60);
       const keys = { publicKey: env.VAPID_PUBLIC, privateJwk: env.VAPID_PRIVATE, subject: env.VAPID_SUBJECT };
@@ -96,7 +104,7 @@ export default {
     }
     return json({ error: 'Not found' }, 404, cors);
   },
-  // Cron Triggers (wrangler.toml): every few hours read the Page's newest posts; at 4:30 PM on weekdays remind everyone to send their daily report
+  // Cron Triggers (wrangler.toml): every few hours read the Page's newest posts; at 4:30 PM on weekdays remind everyone who has not sent today's daily report
   async scheduled(event, env, ctx){
     if (event.cron === '30 8 * * 1-5'){ ctx.waitUntil(dailyReminder(env).catch(function(e){ console.log('daily reminder', e.message); })); return; }
     if (env.FB_TOKEN) ctx.waitUntil(fbScan(env).catch(function(e){ console.log('fb scan', e.message); }));

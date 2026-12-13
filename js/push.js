@@ -60,6 +60,26 @@ function pushSend(items){ if (items.length) pushPost('/notify', { items: items.s
   };
 })();
 
+/* a submitted daily report for today: the worker skips that person's 4:30 reminder */
+(function(){
+  var A = act;
+  act = function(a, p){
+    var r = A.apply(this, arguments);
+    if (a === 'saveDaily' && p && p.submit && p.date === today() && pushCfg() && typeof LIVE !== 'undefined' && LIVE)
+      r.then(function(){ return pushPost('/dailydone', { date: p.date, u: p.username || S.me.username }); }).catch(function(){});
+    return r;
+  };
+})();
+/* the "You're up to date" card asks people without phone alerts on this device to turn them on */
+function pushAskHtml(){
+  if (!pushReady() || typeof Notification === 'undefined') return '';
+  if (pushOnHere() && Notification.permission === 'granted') return '';
+  var t = '<b>' + ic('bell') + 'Turn on phone alerts</b><span>Get the 4:30 PM accomplishment report reminder, new dispatches and your turn on tasks, even when the app is closed.</span>';
+  if (isIOS() && !standalone()) return '<div class="upd-ask">' + t + '<span>On iPhone, add PIO Overwatch to your Home Screen first (Share, then Add to Home Screen) and open it from there.</span></div>';
+  var btn = '<button type="button" class="btn btn-primary btn-sm" data-act="notifOn">' + ic('bell') + 'Turn on notifications</button>';
+  if (Notification.permission === 'denied') return '<div class="upd-ask">' + t + btn + '<span class="upd-ask-n">If nothing happens, notifications are blocked for this site. Allow them in your browser’s site settings, then tap again.</span></div>';
+  return '<div class="upd-ask">' + t + btn + '</div>';
+}
 /* turning alerts on and off on this device */
 function u8(b64){ var s = atob(b64.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((b64.length + 3) % 4)), a = new Uint8Array(s.length); for (var i = 0; i < s.length; i++) a[i] = s.charCodeAt(i); return a; }
 function pushOn(){

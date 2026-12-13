@@ -1,9 +1,7 @@
 {
-  "ver": "v134",
+  "ver": "v135",
   "notes": [
-    "Daily accomplishment report: drafted from your day's work, submit it by 4:30 PM, copy it for the group chat or print it",
-    "Monthly report is built from your daily reports, one specific line per activity, for payroll",
-    "A 4:30 PM phone reminder opens today's daily report",
-    "Admins see who has submitted each day"
+    "Phone alerts: the update card asks you to turn them on so you get the 4:30 PM reminder",
+    "The 4:30 PM reminder skips anyone who already submitted today's report"
   ]
 }

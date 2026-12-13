@@ -4,7 +4,7 @@
    newest version and a few lines on what changed. When it differs from this page's APP_VER, a card offers
    a refresh. Checked when the app comes back to the front and every 10 minutes. Keep APP_VER, version.json
    and the cache name in sw.js the same when publishing. */
-var APP_VER = 'v134';
+var APP_VER = 'v135';
 (function(){
   var shown = null, last = 0;
   function check(force){
@@ -49,15 +49,19 @@ var APP_VER = 'v134';
   }
   /* after updating: a quiet card in the lower right that fades out after 5 seconds
      (it waits while the pointer is on it or it has keyboard focus, so it can be read) */
-  function showDone(v){
+  function showDone(v, n){
+    // live app: wait (up to 2 minutes) for sign-in so the alerts ask can show
+    if (typeof LIVE !== 'undefined' && LIVE && !(window.S && S.me) && (n || 0) < 120){ setTimeout(function(){ showDone(v, (n || 0) + 1); }, 1000); return; }
+    var ask = typeof pushAskHtml === 'function' ? pushAskHtml() : '';
     var notes = (v.notes || []).slice(0, 5), el = document.createElement('section');
     el.className = 'upd-done'; el.setAttribute('role', 'status'); el.setAttribute('aria-live', 'polite');
     el.innerHTML = '<div class="upd-h">' + ic('check') + '<div><b>You’re up to date</b><span>What’s new in this version:</span></div>' +
       '<button type="button" class="icon-btn" aria-label="Close">' + ic('x') + '</button></div>' +
-      '<ul>' + notes.map(function(n){ return '<li>' + esc(n) + '</li>'; }).join('') + '</ul><i class="upd-timer" aria-hidden="true"></i>';
+      '<ul>' + notes.map(function(n){ return '<li>' + esc(n) + '</li>'; }).join('') + '</ul>' + ask + (ask ? '' : '<i class="upd-timer" aria-hidden="true"></i>');
     document.body.appendChild(el);
     var t = null, gone = false, bar = el.querySelector('.upd-timer');
     var bye = function(){ if (gone) return; gone = true; el.classList.add('out'); setTimeout(function(){ el.remove(); }, 260); };
+    if (ask){ el.querySelector('.icon-btn').addEventListener('click', bye); el.addEventListener('click', function(ev){ if (ev.target.closest('[data-act="notifOn"]')) setTimeout(bye, 300); }); return; }
     var run = function(){ clearTimeout(t); bar.classList.remove('hold'); void bar.offsetWidth; bar.classList.add('go'); t = setTimeout(bye, 5000); };
     var hold = function(){ clearTimeout(t); bar.classList.remove('go'); bar.classList.add('hold'); };
     el.addEventListener('pointerenter', hold); el.addEventListener('pointerleave', function(){ if (!el.contains(document.activeElement)) run(); });
