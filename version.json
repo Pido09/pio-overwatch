@@ -1,12 +1,7 @@
 {
-  "ver": "v131",
+  "ver": "v132",
   "notes": [
-    "Share your year or month at PIO as a picture",
-    "Every recap, any time: open past years and months from Home or search",
-    "Travel orders show where they are: filed, prepared, printed, on the trip, done",
-    "Home tells you when to leave for tomorrow's event, with directions",
-    "A year ago today: what you covered on this date",
-    "Reminder for weekend or holiday work with no offset logged",
-    "Ctrl K opens search, and your travel and calendar filters are remembered"
+    "Your recap fits every phone: no more overlapping text or cut-off pages",
+    "Clearer numbers on recap pages, and tidier summary card on small screens"
   ]
 }

@@ -2364,3 +2364,51 @@ li.rv.sw-far[data-sw="no"]{background:color-mix(in srgb,var(--red) 26%,var(--sur
 .wr-ic.is-y{background:linear-gradient(135deg,#FFE066,#FF4FD8)} .wr-ic img{width:34px;height:34px;border-radius:50%;background:#fff}
 .wr-new{display:inline-block;margin-left:6px;padding:1px 7px;border-radius:999px;background:var(--brand-soft);color:var(--brand-strong);font-size:11px;font-weight:700;vertical-align:2px}
 .wr-li>svg.i{color:var(--muted)}
+
+/* ---------- recap: nothing overlaps or spills out of the frame ---------- */
+/* the content row may shrink; if a page is taller than the phone, it scrolls inside the frame
+   instead of pushing the progress bars, brand and buttons out */
+.wrap-s{grid-template-rows:auto auto minmax(0,1fr) auto}
+.wrap-c{min-height:0;max-height:100%;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none;padding:8px 8px 18px;margin:0 -8px}
+.wrap-c::-webkit-scrollbar{display:none}
+/* the big floating icon is a faint tint, so text and numbers on top of it stay readable */
+.wd-ic{opacity:.22;width:min(220px,30dvh);height:min(220px,30dvh);top:84px}
+/* names and places in the summary tiles: smaller than numbers, at most 2 lines */
+.wrap-sum-g div:nth-child(n+4) b{font-size:18px;line-height:1.15;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:normal;word-break:normal}
+.wrap-sum-g div{min-width:0}
+/* shorter phones (iPhone SE, small Androids): tighter spacing everywhere */
+@media (max-height:760px){
+  .wrap-s{padding:14px 18px 12px}
+  .wrap-brand{margin-top:10px}
+  .wrap-c{gap:4px;padding-bottom:10px}
+  .wrap-n{font-size:clamp(72px,24vw,112px)}
+  .wrap-c h2{font-size:clamp(26px,7vw,32px)}
+  .wrap-c p{font-size:15.5px}
+  .wd-seal{width:120px;height:120px;top:27%}
+  .wrap-week{height:130px}
+  .wrap-rank{gap:6px} .wrap-rank li{min-height:42px} .wrap-rank li:first-child{min-height:50px}
+  .wrap-avs .wrap-av{width:64px;height:64px}
+  .wrap-pb{width:104px;height:104px;border-radius:30px} .wrap-pb svg{width:56px;height:56px}
+  .wrap-sum{padding:12px;rotate:-1.5deg}
+  .wrap-sum-seal{width:36px;height:36px}
+  .wrap-sum-g{gap:6px;margin:10px 0 8px}
+  .wrap-sum-g div{padding:8px 10px}
+  .wrap-sum-g b{font-size:20px}
+  .wrap-sum-g div:nth-child(n+4) b{font-size:16px}
+  .wrap-sum-p{margin-top:6px;padding:4px 10px;font-size:13px}
+  .wrap-share{margin-top:10px;min-height:44px}
+  .wrap-c h2.wrap-bye{margin-top:6px;font-size:26px}
+}
+@media (max-height:640px){
+  .wd-ic{display:none}
+  .wrap-sum-g{grid-template-columns:1fr 1fr 1fr}
+  .wrap-sum-g b{font-size:18px} .wrap-sum-g span{font-size:11.5px}
+  .wd-star.s3,.wd-star.s2{display:none}
+  .wrap-sum-g div:nth-child(n+4) b{font-size:14px;-webkit-line-clamp:3}
+  .wrap-sum-f{font-size:10.5px}
+  .wrap-c h2.wrap-bye{font-size:22px} .wrap-c h2.wrap-bye+p{display:none}
+  .wrap-share{margin-top:8px}
+}
+.wf-night .wd-ic{top:84px;bottom:auto;right:22px;width:96px;height:96px;opacity:.35}
+.wf-map .wd-ic,.wf-week .wd-ic{top:84px;right:22px;width:96px;height:96px;opacity:.35}
+@media (max-height:760px){.wrap-week{height:112px}}
