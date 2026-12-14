@@ -2544,3 +2544,92 @@ li.rv.sw-far[data-sw="no"]{background:color-mix(in srgb,var(--red) 26%,var(--sur
   .pb-steps li{position:relative;flex-direction:column;gap:4px;text-align:center;font-size:12.5px}
   .pb-steps li+li::before{position:absolute;top:12px;right:calc(50% + 17px);width:calc(100% - 34px);margin:0}
 }
+
+/* ---------- v139 recap: story player, Wrapped-style motion, persona explained ---------- */
+.wrap-o>.wrap-s{grid-area:1/1}
+/* top row: brand, pause, sound, close */
+.wrap-bars{padding-right:0}
+.wrap-top{display:flex;align-items:center;gap:2px;margin:6px -10px 0 0}
+.wrap-top .wrap-brand{margin:0 auto 0 0}
+.wrap-ib{all:unset;box-sizing:border-box;cursor:pointer;width:44px;height:44px;display:grid;place-items:center;border-radius:50%;color:#fff;transition:transform .12s ease-out,background-color .15s ease-out}
+.wrap-ib svg{width:20px;height:20px}
+.wrap-ib:hover{background-color:rgba(255,255,255,.12)} .wrap-ib:active{transform:scale(.96)}
+.wrap-ib:focus-visible{outline:2px solid #fff;outline-offset:-2px}
+.wrap-top .wrap-x{position:static}
+.wrap-prev{transition:transform .12s ease-out} .wrap-prev:not([disabled]):active{transform:scale(.96)}
+/* progress: the current bar fills for as long as the page stays up; holding or pausing freezes it */
+.wrap-bars i.now::after{content:none}
+.wrap-bars i.now b{position:absolute;inset:0;background:#fff;transform-origin:left;animation:wFill var(--dur,.6s) linear both}
+.wrap-bars i.now:not([style]) b{animation:wBar .6s cubic-bezier(.2,0,0,1) both}
+.wrap-o.is-paused .wrap-bars b,.wrap-o.is-paused .wrap-deco,.wrap-o.is-paused .wrap-deco *{animation-play-state:paused}
+@keyframes wFill{from{transform:scaleX(0)}}
+/* page change: the new colour sweeps out from where you tapped; the old page sinks back */
+.wrap-s.is-next,.wrap-s.is-prev,.wrap-s.is-again{animation:wWipe .62s cubic-bezier(.2,0,0,1) both}
+.wrap-s.is-out{animation:wSink .5s ease-out both;pointer-events:none}
+@keyframes wWipe{from{clip-path:circle(0 at var(--ox,50%) var(--oy,50%))}to{clip-path:circle(150% at var(--ox,50%) var(--oy,50%))}}
+@keyframes wSink{to{transform:scale(.94);opacity:.5}}
+.wrap-s.is-prev .wrap-c>*{animation-name:wrapDown}
+@keyframes wrapDown{from{opacity:0;transform:translateY(-14px)}}
+/* slow aurora behind every page */
+.wrap-deco::before{content:"";position:absolute;inset:-30%;background:radial-gradient(38% 32% at 28% 30%,color-mix(in srgb,var(--a) 42%,transparent),transparent 70%),radial-gradient(34% 30% at 74% 72%,rgba(255,255,255,.13),transparent 70%);animation:wAurora 14s ease-in-out infinite alternate}
+@keyframes wAurora{to{transform:translate(8%,-6%) rotate(24deg) scale(1.12)}}
+/* kicker chip slides in, the big number lands out of a blur, then pops when the count ends */
+.wrap-c .wrap-k{animation:wKick .5s cubic-bezier(.2,0,0,1) both}
+@keyframes wKick{from{opacity:0;transform:translateX(-18px) scale(.9)}}
+.wrap-c .wrap-n{animation:wNum .8s cubic-bezier(.2,.9,.3,1.15) .12s both;transform-origin:left bottom}
+.wrap-c .wrap-n.is-pop{animation:wPop .38s cubic-bezier(.2,.9,.3,1.4)}
+.wrap-n.is-w{overflow-wrap:normal;word-break:normal;line-height:.95}
+@keyframes wNum{from{opacity:0;scale:.55;filter:blur(12px)}}
+@keyframes wPop{40%{scale:1.07}}
+/* headline words rise out of their own lines, one after another */
+.wrap-c h2.is-split{animation:none}
+.wx{display:inline-block;overflow:hidden;vertical-align:top;padding-bottom:.12em;margin-bottom:-.12em}
+.wx>span{display:inline-block;animation:wWord .7s cubic-bezier(.2,0,0,1) both;animation-delay:var(--d,0s)}
+@keyframes wWord{from{transform:translateY(110%) rotate(5deg)}}
+/* everything on a page fits the frame: wrapFit() shrinks a crowded page a little instead of letting it spill */
+.wrap-c>*{zoom:var(--z,1)}
+/* persona: a short drumroll, then the badge, the name out of a blur, the line, the proof */
+.wf-persona .wrap-pb{animation-delay:.3s!important}
+.wf-persona .wrap-pn{animation:wName .9s cubic-bezier(.2,0,0,1) .75s both}
+.wf-persona .wrap-pl{animation-delay:1.15s}
+.wf-persona .wrap-pw{animation-delay:1.45s}
+@keyframes wName{from{opacity:0;filter:blur(14px);scale:1.18;letter-spacing:.08em}}
+/* why this persona: your strongest numbers against the office */
+.wv-z.wf-why{background:radial-gradient(120% 70% at 80% 0%,#4A1675 0%,var(--b) 65%)}
+.wy-key{display:flex;gap:14px;font-size:12.5px;font-weight:700;opacity:.9;margin-top:2px}
+.wy-key span{display:inline-flex;align-items:center;gap:6px}
+.wy-key i,.wy-key em{display:block;width:16px;height:6px;border-radius:3px;background:var(--a)} .wy-key em{background:rgba(255,255,255,.4)}
+.wrap-why{list-style:none;margin:2px 0 4px;padding:0;display:grid;gap:8px}
+.wrap-why li{display:grid;grid-template-columns:40px minmax(0,1fr);gap:12px;align-items:start;padding:10px 12px;border-radius:18px;background:rgba(255,255,255,.08);animation:wrapUp .5s cubic-bezier(.2,0,0,1) both;animation-delay:calc(var(--k) * 120ms + .15s)}
+.wrap-why li:first-child{background:rgba(255,255,255,.15);box-shadow:inset 0 0 0 2px var(--a)}
+.wy-ic{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;background:rgba(255,255,255,.16);color:#fff}
+.wrap-why li:first-child .wy-ic{background:var(--a);color:#1A0624}
+.wy-ic svg{width:22px;height:22px}
+.wy-b{min-width:0}
+.wy-p{display:block;font-size:12px;font-weight:800;letter-spacing:.05em;text-transform:uppercase;opacity:.88}
+.wy-b b{display:block;font-family:var(--f-display);font-size:18px;font-weight:800;line-height:1.15;text-wrap:balance}
+.wy-bar{display:grid;gap:3px;margin:7px 0 5px}
+.wy-bar i,.wy-bar em{display:block;height:8px;border-radius:4px;transform-origin:left;animation:wGrow .9s cubic-bezier(.2,0,0,1) both;animation-delay:calc(var(--k) * 120ms + .35s)}
+.wy-bar i{width:var(--me);background:var(--a)} .wy-bar em{width:var(--avg);height:5px;background:rgba(255,255,255,.4)}
+.wy-s{display:block;font-size:12.5px;opacity:.9;font-variant-numeric:tabular-nums}
+.wrap-pb.is-sm{width:96px;height:96px;border-radius:28px;margin:0 0 6px} .wrap-pb.is-sm svg{width:52px;height:52px}
+.wf-why .wrap-c h2{font-size:clamp(24px,6.6vw,30px)}
+@media (max-height:760px){ .wrap-why{gap:6px} .wrap-why li{padding:8px 10px} .wy-b b{font-size:16px} .wrap-top{margin-top:4px} }
+@media (prefers-reduced-motion:reduce){ .wrap-deco::before,.wx>span,.wrap-why li,.wy-bar i,.wy-bar em{animation:none!important} }
+.wrap-c h2 b{color:var(--a)}
+.wrap-c{grid-template-columns:minmax(0,1fr)}
+@media (max-height:700px){ .wrap-why li{padding:7px 10px;gap:10px;grid-template-columns:34px minmax(0,1fr)} .wy-ic{width:34px;height:34px;border-radius:10px} .wy-ic svg{width:19px;height:19px} .wy-b b{font-size:15px} .wy-bar{margin:5px 0 3px} .wf-why .wrap-c h2{font-size:22px} .wf-why .wrap-c p{font-size:14px} .wy-key{display:none} }
+
+/* v139: offsets for staff (admin Home) */
+.so-wrap{display:grid;grid-template-columns:minmax(0,1fr);gap:14px}
+.so-acts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));gap:10px}
+.so-b{all:unset;box-sizing:border-box;cursor:pointer;display:grid;grid-template-columns:40px minmax(0,1fr) 18px;align-items:center;gap:12px;min-height:64px;padding:12px 14px;border-radius:14px;background:var(--surface-2,rgba(127,127,127,.08));box-shadow:inset 0 0 0 1px var(--line);transition:transform .12s ease-out,background-color .15s ease-out}
+.so-b:hover{background:var(--brand-soft,rgba(31,170,89,.12))} .so-b:active{transform:scale(.98)}
+.so-b:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+.so-b>svg:first-child{width:40px;height:40px;padding:9px;box-sizing:border-box;border-radius:12px;background:var(--brand-fill);color:#fff}
+.so-b>svg:last-child{width:18px;height:18px;color:var(--muted)}
+.so-b b{display:block;font-size:15px} .so-b small{display:block;font-size:13px;color:var(--muted);text-wrap:pretty}
+.so-h{margin:0;font-size:12.5px;font-weight:800;letter-spacing:.05em;text-transform:uppercase;color:var(--muted)}
+/* v139: on phones, a row's action button (Reschedule) drops below so the name is not cut short */
+@media (max-width:640px){ .row:has(>.acts){flex-wrap:wrap} .row:has(>.acts)>.body{flex:1 1 160px} .row:not(.rv)>.acts{flex:1 0 100%;padding-left:48px} }
+.tk-amp{margin:0 6px;color:var(--muted);font-weight:500}

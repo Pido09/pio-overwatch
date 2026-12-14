@@ -322,7 +322,7 @@ function trendChart(data){
 /* ---------- dashboard widgets ---------- */
 var WIDGETS = {
   admin: [
-    ['mine', 'Your offset', 12], ['kpis', 'Summary tiles', 12], ['balances', 'Staff balances', 7], ['queue', 'Needs you', 12],
+    ['mine', 'Your offset', 12], ['kpis', 'Summary tiles', 12], ['staffoff', 'Offsets for staff', 12], ['balances', 'Staff balances', 7], ['queue', 'Needs you', 12],
     ['trend', 'Earned vs used chart', 7], ['divisions', 'Balances by division', 5], ['daysoff', 'Upcoming days off', 6], ['holidays', 'Upcoming holidays', 6], ['activity', 'Recent activity', 12]
   ],
   employee: [
@@ -342,13 +342,15 @@ function widgetPrefs(){ ensureComing();
   try { saved = JSON.parse(lGet('pio_w_' + role) || 'null'); } catch(e){}
   // Phones start with a shorter dashboard; everything can be turned back on in Customize.
   // Admins start with what needs action ("Needs you", dispatches, tasks, summary, this week, who's out), then folded reference panels.
-  if ((!saved || !saved.order) && role === 'admin'){ var first = ['queue','mytrips','mytasks','kpis','week','out','coming','tos','daysoff','tevsum','balances'];
+  if ((!saved || !saved.order) && role === 'admin'){ var first = ['queue','mytrips','mytasks','kpis','staffoff','week','out','coming','tos','daysoff','tevsum','balances'];
     all = all.slice().sort(function(a, b){ var i = first.indexOf(a), j = first.indexOf(b); return (i < 0 ? 99 : i) - (j < 0 ? 99 : j); }); }
   else if (!saved || !saved.order){ var lead0 = ['queue','mytrips','mytasks'];
     all = all.slice().sort(function(a, b){ var i = lead0.indexOf(a), j = lead0.indexOf(b); return (i < 0 && j < 0) ? 0 : (i < 0 ? 99 : i) - (j < 0 ? 99 : j); }); }
   if (!saved || !saved.order) return { order: all, hidden: window.innerWidth < 700 ? (role === 'admin' ? ['balances','trend','divisions','daysoff','holidays','activity'] : role === 'regular' ? ['trend','recent','hero','holidays'] : ['trend','holidays','recent']) : [] };
   if (all.indexOf('queue') >= 0 && saved.order.indexOf('queue') < 0) saved.order.unshift('queue');
   if (all.indexOf('mytrips') >= 0 && saved.order.indexOf('mytrips') < 0) saved.order.splice(saved.order[0] === 'queue' ? 1 : 0, 0, 'mytrips');
+  // new in v139: the admin's offset shortcuts sit right under the summary, not at the bottom
+  if (all.indexOf('staffoff') >= 0 && saved.order.indexOf('staffoff') < 0){ var ki = saved.order.indexOf('kpis'); saved.order.splice(ki < 0 ? Math.min(3, saved.order.length) : ki + 1, 0, 'staffoff'); }
   if (all.indexOf('mytasks') >= 0 && saved.order.indexOf('mytasks') < 0) saved.order.splice(saved.order.indexOf('mytrips') + 1, 0, 'mytasks');
   all.forEach(function(id){ if (saved.order.indexOf(id) < 0) saved.order.push(id); });
   saved.order = saved.order.filter(function(id){ return all.indexOf(id) >= 0; });
@@ -423,7 +425,7 @@ function viewDashboard(){
   // Folded panels no longer stand as a wall of title-only cards: they become one short list at the end ("More on Home").
   var all = P.order.filter(function(id){ return P.hidden.indexOf(id) < 0 && W[id] && W[id](widgetDef(id)[2]); });
   // Your own boxes (Needs you, dispatches, tasks, this week...) fold in place to just their title; reference boxes go to the list.
-  var PRIMARY = ['queue','mytrips','mytasks','week','out','kpis','hero','mine','requests','recent'];
+  var PRIMARY = ['staffoff','queue','mytrips','mytasks','week','out','kpis','hero','mine','requests','recent'];
   var more = all.filter(function(id){ return F.indexOf(id) >= 0 && PRIMARY.indexOf(id) < 0; });
   var items = all.filter(function(id){ return more.indexOf(id) < 0; }).map(function(id){ return { id: id, f: F.indexOf(id) >= 0, n: widgetDef(id)[2] }; });
   var row = [], used = 0;
@@ -433,7 +435,7 @@ function viewDashboard(){
   items.forEach(function(it){ html += foldable(W[it.id](it.n), it.id, it.f); });
   if (more.length) html += '<section class="panel span-12 dash-more" aria-label="More on Home"><div class="panel-h"><h2>More on Home</h2></div><ul class="more-l">' +
     more.map(function(id){ return '<li><button type="button" class="more-r" data-act="wFold" data-w="' + id + '" aria-expanded="false"><span>' + esc(widgetDef(id)[1]) + '</span>' + ic('right') + '</button></li>'; }).join('') + '</ul></section>';
-  var actions = '<button class="btn btn-sun" data-act="requestModal">' + ic('plane') + 'Use offset</button>';
+  var actions = (adm ? '<button class="btn btn-ghost" data-act="personAdd" data-u="' + esc((staffPick(staff) || S.me).username) + '">' + ic('plus') + 'Offset for staff</button>' : '') + '<button class="btn btn-sun" data-act="requestModal">' + ic('plane') + 'Use offset</button>';
   return { eyebrow: fDate(today(), { weekday:'long', month:'long', day:'numeric', year:'numeric' }),
     title: greeting() + ', ' + esc(S.me.name.split(' ')[0]) + '!',
     sub: (adm ? officeToday() + (S.dashDiv === 'all' ? '' : ' · ' + esc(divOf(S.dashDiv).short)) : (S.me.division ? divChip(S.me.division) : '')) + (function(){ var q = quip(); return q ? ' ' + esc(q) : ''; })(),
@@ -474,6 +476,8 @@ function needsYouWidget(n){
   var head = tot || otherRev ? 'Needs you <span class="pill ' + (tot ? 'Pending' : 'off') + '">' + (tot || otherRev) + '</span>' : 'Since your last visit';
   return panel(head, 'bell', body, headBtn, span(n) + ' ny-panel' + (tot || otherRev ? '' : ' ny-quiet'));
 }
+/* who "Offset for staff" starts with: the first staff member who is not an admin */
+function staffPick(staff){ var o = staff.filter(function(u){ return u.username !== S.me.username; }); return o.filter(function(u){ return u.role !== 'admin'; })[0] || o[0]; }
 function adminWidgets(staff){
   var all = sumStats(staff), m = curMonth(), td = today(), mine = stats(S.me.username);
   var rows = staff.map(function(u){ return { u: u, s: stats(u.username) }; }).sort(function(a,b){ return byDiv(a.u, b.u); });
@@ -491,6 +495,16 @@ function adminWidgets(staff){
           '<td class="r"><button class="btn btn-sm btn-ghost" data-act="useModal" data-u="' + esc(r.u.username) + '"' + (r.s.avail > 0 && r.u.username !== S.me.username ? '' : ' disabled') + ' aria-label="Record offset use for ' + esc(r.u.name) + '">' + ic('minus') + 'Use</button></td></tr>'; }).join('') + '</tbody></table></div>'
         : empty('users', 'No staff here yet', 'Add employees in Staff, or pick another division.'), divSelect('dashDiv', S.dashDiv, 'Filter by division', true), span(n)); },
     queue: needsYouWidget,
+    staffoff: function(n){
+      var pick = staffPick(staff), adms = {};
+      S.users.forEach(function(u){ if (u.role === 'admin') adms[u.username] = 1; });
+      var recent = S.entries.filter(function(e){ return adms[e.createdBy] && e.createdBy !== e.username && e.status !== 'Rejected'; })
+        .sort(function(a, b){ return String(b.createdAt || '') < String(a.createdAt || '') ? -1 : 1; }).slice(0, 4);
+      return panel('Offsets for staff', 'plus', '<div class="panel-b so-wrap"><div class="so-acts">' +
+          '<button type="button" class="so-b" data-act="personAdd"' + (pick ? ' data-u="' + esc(pick.username) + '"' : '') + '>' + ic('plus') + '<span><b>Add an offset</b><small>Extra work someone did. Confirmed right away.</small></span>' + ic('right') + '</button>' +
+          '<button type="button" class="so-b" data-act="useModal">' + ic('plane') + '<span><b>Record a day off</b><small>A day off agreed in person.</small></span>' + ic('right') + '</button></div>' +
+          (recent.length ? '<h3 class="so-h">Latest added by admins</h3><ul class="list">' + recent.map(function(e){ return entryRow(e, { showName: true }); }).join('') + '</ul>' : '') + '</div>',
+        '<button class="btn btn-sm btn-ghost" data-go="records">See all</button>', span(n)); },
     trend: function(n){ return panel('Earned vs used, last 6 months', 'chart', trendChart(trendData(staff.map(function(u){ return u.username; }), 6)), '', span(n)); },
     divisions: function(n){
       var data = S.divisions.map(function(d){ var us = S.users.filter(function(u){ return u.active && u.division === d.id; }); return { d: d, n: us.length, v: sumStats(us).avail }; });

@@ -1,7 +1,7 @@
 /* =====================================================================
    Tasks: posts, pubmats, press releases, photo and video work, and anything else.
    A task follows a template: a chain of steps (for a post: layout, caption, proofreading, posting),
-   each with its own people, done in order. Who did each step, and any proofreading edits, are recorded.
+   each with its own people, done in order, except that the design and the caption run side by side. Who did each step, and any proofreading edits, are recorded.
    Admins and division leaders give tasks to anyone; anyone may give themselves a task.
    Finished steps, proofreading and dispatches feed the daily and monthly report.
    ===================================================================== */
@@ -12,7 +12,20 @@ function taskCanEdit(t){ return canLead() || taskSelf(t); }
 function taskDay(iso){ return iso ? ymd(new Date(iso)) : ''; }
 function tasksAll(){ return (S.tasks || []).filter(function(t){ return !t._del; }); }
 function taskSort(a, b){ var x = a.due || '9999', y = b.due || '9999'; return x < y ? -1 : x > y ? 1 : (a.createdAt < b.createdAt ? -1 : 1); }
-function taskCur(t){ var st = taskStepsOf(t); for (var i = 0; i < st.length; i++) if (!st[i].doneAt) return { i: i, s: st[i], steps: st }; return null; }
+function taskCur(t){
+  var st = taskStepsOf(t), open = taskOpenIdx(st); if (!open.length) return null;
+  // of the steps open now, the one that is yours: named on it first, then any you may do
+  var me = S.me && S.me.username, i = open.filter(function(k){ return st[k].who.indexOf(me) >= 0 && stepMine(t, k); })[0];
+  if (i == null) i = open.filter(function(k){ return S.me && stepMine(t, k); })[0]; if (i == null) i = open[0];
+  return { i: i, s: st[i], steps: st, open: open };
+}
+/* what the toast says after finishing step c.i */
+function taskAfter(c){
+  var rest = c.open.filter(function(k){ return k !== c.i; });
+  if (rest.length) return 'Waiting on ' + c.steps[rest[0]].name.toLowerCase();
+  var nx = c.steps.filter(function(s, k){ return k > c.i && !s.doneAt; })[0]; return nx ? 'Next: ' + nx.name : 'Task finished!';
+}
+function taskLastOne(c){ return c.steps.filter(function(s){ return !s.doneAt; }).length === 1; }
 function taskDoneN(t){ return taskStepsOf(t).filter(function(s){ return s.doneAt; }).length; }
 function taskWriter(t, i){ var st = taskStepsOf(t), w = st.slice(0, i).filter(function(s){ return s.type === 'work'; }).pop(); return w ? w.doneBy : ''; }
 /* may I do this step? (the engine checks the same) */
@@ -66,8 +79,8 @@ function stepWho(t, s){ return s.who.length ? s.who.map(function(u){ return shor
 /* the progress bar: "Assigned" plus one part per step; the part just finished grows in */
 function taskBar(t, big){
   var st = taskStepsOf(t), c = taskCur(t), grow = S.tkJust && S.tkJust.id === t.id ? S.tkJust.i : -9, back = t.sentBack && c;
-  var parts = [{ name: 'Assigned', on: true }].concat(st.map(function(s, i){ return { name: s.name, on: !!s.doneAt, next: c && c.i === i, grow: grow === i, type: s.type }; }));
-  return '<span class="tk-bar' + (big ? ' big' : '') + (back ? ' back' : '') + '" role="img" aria-label="' + esc(taskDoneN(t) + ' of ' + st.length + ' steps done' + (c ? '. Now: ' + c.s.name : '')) + '" style="--n:' + parts.length + '">' + parts.map(function(p){
+  var parts = [{ name: 'Assigned', on: true }].concat(st.map(function(s, i){ return { name: s.name, on: !!s.doneAt, next: c && c.open.indexOf(i) >= 0, grow: grow === i, type: s.type }; }));
+  return '<span class="tk-bar' + (big ? ' big' : '') + (back ? ' back' : '') + '" role="img" aria-label="' + esc(taskDoneN(t) + ' of ' + st.length + ' steps done' + (c ? '. Now: ' + c.open.map(function(k){ return st[k].name; }).join(' and ') : '')) + '" style="--n:' + parts.length + '">' + parts.map(function(p){
     return '<span class="tk-seg' + (p.on ? ' on' : '') + (p.next ? ' next' : '') + (p.grow ? ' grow' : '') + '"><i></i>' + (big ? '<small>' + esc(p.name.split(' ')[0]) + '</small>' : '') + '</span>'; }).join('') + '</span>';
 }
 /* one task row */
@@ -79,8 +92,10 @@ function taskRow(t, opts){
     : canTick ? '<button type="button" class="tk-check" data-act="taskDone" data-id="' + esc(t.id) + '" data-done="' + (done ? '0' : '1') + '" aria-pressed="' + done + '" aria-label="' + esc((done ? 'Mark not done: ' : 'Mark done: ') + t.title) + '">' + ic('tick') + '</button>'
     : '<span class="tk-check ro" aria-hidden="true">' + ic('tick') + '</span>';
   var from = t.createdBy && t.createdBy !== S.me.username && !(who.length === 1 && who[0] === t.createdBy) ? ' · from ' + esc(firstName(t.createdBy)) : '';
-  var now = !one && !done && c ? '<span class="tk-prog">' + taskBar(t) + '<span class="tk-now' + (t.sentBack ? ' back' : '') + '">' + (t.sentBack ? 'Sent back: ' : 'Now: ') + '<b>' + esc(c.s.name) + '</b>' +
-    (c.s.who.length ? '<span class="tk-nf">' + faces(c.s.who, 22, 2) + '</span>' : ' · ' + esc(stepWho(t, c.s))) + '</span></span>' : '';
+  var now = !one && !done && c ? '<span class="tk-prog">' + taskBar(t) + '<span class="tk-now' + (t.sentBack ? ' back' : '') + '">' + (t.sentBack ? 'Sent back: ' : 'Now: ') + (c.open.length > 1 && !t.sentBack
+      // the design and the caption side by side: name both, with their people
+      ? c.open.map(function(k){ var x = c.steps[k]; return '<b>' + esc(x.name.split(' ')[0]) + '</b>' + (x.who.length ? '<span class="tk-nf">' + faces(x.who, 22, 1) + '</span>' : ''); }).join('<span class="tk-amp">and</span>')
+      : '<b>' + esc(c.s.name) + '</b>' + (c.s.who.length ? '<span class="tk-nf">' + faces(c.s.who, 22, 2) + '</span>' : ' · ' + esc(stepWho(t, c.s)))) + '</span></span>' : '';
   return '<li class="row tk-row' + (done ? ' is-done' : '') + (myTurn(t) ? ' my-turn' : '') + '">' + lead +
     '<button type="button" class="tk-body" data-act="taskOpen" data-id="' + esc(t.id) + '"><span class="tk-t">' + esc(t.title) + '</span>' +
     '<span class="tk-m"><span class="tk-kind">' + ic(tpl.icon) + esc(t.template ? tpl.name : t.kind || 'Task') + '</span><span class="tk-due ' + due.cls + '">' + esc(due.txt) + '</span>' + from + '</span>' + now + '</button>' +
@@ -126,10 +141,10 @@ function taskView(t){
   var dd = taskDue(t), ev = t.eventId && S.events.filter(function(e){ return e.id === t.eventId; })[0], st = taskStepsOf(t), c = taskCur(t), nx = taskNext(t), tpl = taskTpl(t.template), me = S.me.username;
   var when = function(iso){ return iso ? fDate(taskDay(iso), { month: 'short', day: 'numeric' }) + ' · ' + new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : ''; };
   var who = function(u){ return '<span class="tk-who">' + avatarHtml(userOf(u) || { username: u, name: u }, 22) + esc(shortName(u) || u) + '</span>'; };
-  var lastDone = -1; st.forEach(function(s, i){ if (s.doneAt) lastDone = i; });
+  var lastDone = -1; st.forEach(function(s, i){ if (s.doneAt && (lastDone < 0 || String(s.doneAt) >= String(st[lastDone].doneAt))) lastDone = i; });
   var li = '<li class="tk-step on"><span class="tk-dot" aria-hidden="true">' + ic('tick') + '</span><div><b>Assigned</b><div class="tk-sd">By ' + who(t.createdBy) + ' · ' + esc(when(t.createdAt)) + '</div></div></li>' +
     st.map(function(s, i){
-      var cur = c && c.i === i, det = '';
+      var cur = c && c.open.indexOf(i) >= 0, det = '';
       if (s.doneAt) det = (s.type === 'proof' ? 'Read by ' : s.type === 'post' ? 'Posted by ' : 'Done by ') + who(s.doneBy) + (s.type === 'proof' ? ' · ' + (s.edits ? '<b class="tk-ed">made edits</b>' : 'no changes') : '') + ' · ' + esc(when(s.doneAt)) + (s.note ? '<div class="tk-pnote">“' + esc(s.note) + '”</div>' : '');
       else det = (s.who.length ? s.who.map(who).join(' ') : '<span class="hint">' + esc(stepWho(t, s)) + (s.type === 'proof' && taskWriter(t, i) ? ' (not ' + esc(firstName(taskWriter(t, i))) + ')' : '') + '</span>') +
         (cur && t.sentBack ? '<div class="tk-backnote">' + ic('flag') + 'Sent back by ' + esc(firstName(t.sentBack.by)) + ': “' + esc(t.sentBack.note) + '”</div>' : '');
@@ -163,7 +178,7 @@ document.addEventListener('submit', function(ev){
   var f = ev.target.closest && ev.target.closest('form[data-form="taskProof"]'); if (!f) return;
   ev.preventDefault(); ev.stopImmediatePropagation();
   var d = {}; new FormData(f).forEach(function(v, k){ d[k] = v; }); var t = taskById(d.id), c = t && taskCur(t);
-  var p = { id: d.id, step: 'done', edits: d.edits, note: d.note }; if (d.text != null) p.text = d.text;
+  var p = { id: d.id, step: 'done', si: c ? c.i : '', edits: d.edits, note: d.note }; if (d.text != null) p.text = d.text;
   var edited = d.edits === '1' || (d.text != null && d.text.trim() !== (t.caption || ''));
   taskGo(f.querySelector('[type=submit]'), d.id, c ? c.i : -1, act('taskStep', p, edited ? 'Proofread, with your edits noted' : 'Proofread. On to the next step.').then(closeModal));
 }, true);
@@ -190,7 +205,7 @@ document.addEventListener('submit', function(ev){
   ev.preventDefault(); ev.stopImmediatePropagation();
   var id = f.querySelector('input[name="id"]').value, text = f.querySelector('#cpT').value, t = taskById(id), c = t && taskCur(t);
   if (!text.trim()){ var e = document.getElementById('merr'); if (e) e.textContent = 'Write or paste the caption.'; return; }
-  taskGo(f.querySelector('[type=submit]'), id, c ? c.i : -1, act('taskStep', { id: id, step: 'done', text: text }, 'Caption saved. Next: ' + (c && c.steps[c.i + 1] ? c.steps[c.i + 1].name : 'done')).then(closeModal));
+  taskGo(f.querySelector('[type=submit]'), id, c ? c.i : -1, act('taskStep', { id: id, step: 'done', si: c ? c.i : '', text: text }, 'Caption saved. ' + (c ? taskAfter(c) : '')).then(closeModal));
 }, true);
 
 /* ---------- posting: copy the proofread caption, post it, then mark it posted ---------- */
@@ -204,7 +219,7 @@ document.addEventListener('submit', function(ev){
   var f = ev.target.closest && ev.target.closest('form[data-form="taskPost"]'); if (!f) return;
   ev.preventDefault(); ev.stopImmediatePropagation();
   var id = f.querySelector('input[name="id"]').value, t = taskById(id), c = t && taskCur(t);
-  taskGo(f.querySelector('[type=submit]'), id, c ? c.i : -1, act('taskStep', { id: id, step: 'done', note: f.querySelector('#poN').value }, 'Posted. Task finished!').then(closeModal));
+  taskGo(f.querySelector('[type=submit]'), id, c ? c.i : -1, act('taskStep', { id: id, step: 'done', si: c ? c.i : '', note: f.querySelector('#poN').value }, 'Posted. Task finished!').then(closeModal));
 }, true);
 /* Copy: the caption goes to the clipboard, ready to paste on Facebook */
 document.addEventListener('click', function(ev){
@@ -387,8 +402,8 @@ document.addEventListener('click', function(ev){
     if (step === 'done' && c && c.s.type === 'proof') return proofModal(ts);
     if (step === 'done' && c && isCaptionStep(c.s)) return captionModal(ts);
     if (step === 'done' && c && c.s.type === 'post') return postModal(ts);
-    var msg = step === 'undo' ? 'Step undone' : !c ? '' : c.i === c.steps.length - 1 ? (c.s.type === 'post' ? 'Posted. Task finished!' : 'Task finished!') : c.s.name + ' done. Next: ' + c.steps[c.i + 1].name;
-    taskGo(t, ts.id, step === 'done' && c ? c.i : -9, act('taskStep', { id: ts.id, step: step }, msg).then(function(){ if (document.querySelector('#modal .tk-view')) closeModal(); }));
+    var msg = step === 'undo' ? 'Step undone' : !c ? '' : taskLastOne(c) ? (c.s.type === 'post' ? 'Posted. Task finished!' : 'Task finished!') : c.s.name + ' done. ' + taskAfter(c);
+    taskGo(t, ts.id, step === 'done' && c ? c.i : -9, act('taskStep', { id: ts.id, step: step, si: c ? c.i : '' }, msg).then(function(){ if (document.querySelector('#modal .tk-view')) closeModal(); }));
     return;
   }
   if (a === 'tkBack'){

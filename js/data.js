@@ -1097,7 +1097,7 @@ function yes(v){ return v === true || v === 'on' || v === '1' || v === 'true'; }
     if (a === 'changePin'){ if (p.oldPin !== me.pin) return fail('Current PIN is wrong.'); if (!/^\d{4}$/.test(p.newPin)) return fail('PIN must be exactly 4 digits.'); me.pin = p.newPin; log(me, 'Changed own PIN', me.username); return ok(me); }
     /* tasks: admins and division leaders give tasks to anyone; everyone may give themselves a task.
        A task follows a template: a chain of steps, each with its own people (layout, caption, proofreading, posting...).
-       Steps are done in order; who did each one (and any proofreading edits) is recorded. */
+       Steps are done in order (the design and the caption side by side); who did each one (and any proofreading edits) is recorded. */
     /* ---------- Bantayog Publication: issues, articles, the editorial board's 1–5 scores, the leader's final lineup ---------- */
     if (/^(setBoard|savePub|pubStage|deletePub|savePubItem|deletePubItem|pubUnskip|pubCompile|scorePub|pubPick|ensurePubMonth|pubAutoVote)$/.test(a)){
       var bantOf = function(u){ var dv = divisions.filter(function(x){ return x.id === u.division; })[0]; return !!(dv && /bantayog/i.test(dv.name + ' ' + (dv.short || ''))); };
@@ -1249,11 +1249,16 @@ function yes(v){ return v === true || v === 'on' || v === '1' || v === 'true'; }
         log(me, all.length === 1 && all[0] === me.username ? 'Added a task for themselves' : 'Gave a task', all.join(', '), tkF.title); return ok(me, { id: tkN.id });
       }
       var tkO = tasks.filter(function(x){ return x.id === p.id; })[0]; if (!tkO) return fail('That task was not found.');
-      var st = taskStepsOf(tkO), cur = st.filter(function(s){ return !s.doneAt; })[0], ci = cur ? st.indexOf(cur) : st.length;
+      var st = taskStepsOf(tkO), openI = taskOpenIdx(st), cur, ci;
       var finish = function(){ tkO.steps = st; var last = !st.some(function(s){ return !s.doneAt; }); tkO.status = last ? 'Done' : 'Open'; tkO.doneBy = last ? me.username : ''; tkO.doneAt = last ? now : ''; tkO.updatedBy = me.username; tkO.updatedAt = now; delete tkO.flow; delete tkO.stage; };
       var mayDo = function(s){ if (s.type === 'post' && !canPostU(me.username)) return false; if (lead) return true; if (s.who.length) return s.who.indexOf(me.username) >= 0; return s.type === 'proof' || s.type === 'post' || tkO.assignees.indexOf(me.username) >= 0; };
+      // which open step: the one asked for; else the caption when a caption is sent; else the first one this person may do
+      ci = openI.indexOf(+p.si) >= 0 && p.si !== '' && p.si != null ? +p.si : p.text != null && p.step === 'done' ? openI.filter(function(k){ return isCaptionStep(st[k]); })[0] : undefined;
+      if (ci == null) ci = openI.filter(function(k){ return mayDo(st[k]); })[0]; if (ci == null) ci = openI.length ? openI[0] : st.length;
+      cur = st[ci];
+      if (a === 'taskStep' && p.step === 'done' && p.si !== '' && p.si != null && openI.indexOf(+p.si) < 0 && openI.length) return fail('That step isn’t open yet. Finish the steps before it first.');
       if (a === 'setTaskDone'){   // one-step tasks: the round check
-        if (st.length !== 1) return fail('This task has steps. Finish them one at a time.');
+        if (st.length !== 1) return fail('This task has steps. Finish each step on its own.');
         if (!mayDo(st[0])) return fail('Only the people on this task can mark it done.');
         var dn = yes(p.done); st[0] = Object.assign({}, st[0], { doneBy: dn ? me.username : '', doneAt: dn ? now : '' }); finish();
         log(me, dn ? 'Finished a task' : 'Reopened a task', tkO.assignees.join(', '), tkO.title); return ok(me);
@@ -1292,7 +1297,7 @@ function yes(v){ return v === true || v === 'on' || v === '1' || v === 'true'; }
           log(me, 'Sent a task back for changes', tkO.assignees.join(', '), tkO.title + ' · ' + st[wi].name); return ok(me);
         }
         if (p.step === 'undo'){
-          var li = -1; st.forEach(function(s, i){ if (s.doneAt) li = i; }); if (li < 0) return fail('No step is done yet.');
+          var li = -1; st.forEach(function(s, i){ if (s.doneAt && (li < 0 || String(s.doneAt) >= String(st[li].doneAt))) li = i; });   // the step finished last if (li < 0) return fail('No step is done yet.');
           if (!lead && st[li].doneBy !== me.username) return fail('Only the person who finished that step can undo it.');
           st[li] = Object.assign({}, st[li], { doneBy: '', doneAt: '', edits: false, note: '' }); finish();
           log(me, 'Undid a task step', tkO.assignees.join(', '), tkO.title + ' · ' + st[li].name); return ok(me);

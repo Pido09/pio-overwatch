@@ -4,7 +4,7 @@
    newest version and a few lines on what changed. When it differs from this page's APP_VER, a card offers
    a refresh. Checked when the app comes back to the front and every 10 minutes. Keep APP_VER, version.json
    and the cache name in sw.js the same when publishing. */
-var APP_VER = 'v138';
+var APP_VER = 'v139';
 (function(){
   var shown = null, last = 0;
   function check(force){
@@ -1280,19 +1280,20 @@ function wrapIn(d, p){ return (d || '').slice(0, p.length) === p; }
 function wrapData(u, p){
   p = String(p); var me = userOf(u) || S.me, months = {}, partners = {}, trips = 0, events = 0, places = {}, spots = {}, wk = [0, 0, 0, 0, 0, 0, 0], days = {}, early = null, solo = 0, earlyN = 0, lateN = 0, longest = 0, longTo = '', jobs = {}, jobEv = {};
   var bump = function(d){ var k = d.slice(0, 7); months[k] = (months[k] || 0) + 1; wk[(pd(d).getDay() + 6) % 7]++; days[d] = (days[d] || 0) + 1; };
-  var spot = function(x){ x = String(x || '').split(',')[0].trim(); if (x) spots[x] = (spots[x] || 0) + 1; };
+  var onTO = {};   // events already counted as a visit through their travel order
+  var spot = function(x, hint){ x = wrapTown(x, hint); if (x) spots[x] = (spots[x] || 0) + 1; };
   (S.travelOrders || []).forEach(function(t){
     if (t.status === 'Cancelled' || t._del || isOffsetTO(t) || !wrapIn(t.dateFrom, p) || (t.usernames || []).indexOf(u) < 0) return;
-    trips++; bump(t.dateFrom); if (t.destination){ places[t.destination.split(',')[0].trim()] = 1; spot(t.destination); }
+    trips++; bump(t.dateFrom); if (t.eventId) onTO[t.eventId] = 1; if (t.destination){ places[wrapTown(t.destination)] = 1; spot(t.destination); }
     if ((t.usernames || []).length === 1) solo++;
-    var len = t.dateTo && t.dateTo > t.dateFrom ? Math.round((pd(t.dateTo) - pd(t.dateFrom)) / 864e5) + 1 : 1; if (len > longest){ longest = len; longTo = (t.destination || t.event || '').split(',')[0].trim(); }
+    var len = t.dateTo && t.dateTo > t.dateFrom ? Math.round((pd(t.dateTo) - pd(t.dateFrom)) / 864e5) + 1 : 1; if (len > longest){ longest = len; longTo = t.destination ? wrapTown(t.destination) : String(t.event || '').split(',')[0].trim(); }
     (t.usernames || []).forEach(function(o){ if (o !== u) partners[o] = (partners[o] || 0) + 1; });
     if (typeof toJobs === 'function'){ var tj = toJobs(t); Object.keys(tj).forEach(function(n){ if (sameName(n, me.name || '')){ jobs[tj[n]] = (jobs[tj[n]] || 0) + 1; if (t.eventId) jobEv[t.eventId] = 1; } }); }
   });
   (S.events || []).forEach(function(e){
     if (e.status === 'Cancelled' || !wrapIn(e.date, p)) return;
     if (!evDays(e).some(function(d){ return evMine(e, u, d); })) return;
-    events++; bump(e.date); spot(e.venue);
+    events++; bump(e.date); wrapLearned(); if (!onTO[e.id]) spot(e.venue, WRAP_LEARN.toTown[e.id]);
     var jb = typeof evJobs === 'function' && !jobEv[e.id] ? evJobs(e)[u] : ''; if (jb) jobs[jb] = (jobs[jb] || 0) + 1;   // a job already counted on its travel order is not counted twice
     if (e.time && (!early || e.time < early.time)) early = e;
     if (e.time && e.time < '07:30') earlyN++;
@@ -1325,13 +1326,58 @@ function wrapData(u, p){
       if (ad < dd || (ad === dd && at.getHours() * 60 + at.getMinutes() <= 16 * 60 + 30)) onTime++;
     });
   });
+  // admin work: offsets reviewed, travel orders prepared for others, leaves recorded for others
+  var reviews = 0, prepared = 0, recorded = 0;
+  S.entries.forEach(function(e){ if (e.reviewedBy === u && e.username !== u && wrapIn(String(e.reviewedAt || e.date || '').slice(0, 10), p)) reviews++; });
+  (S.travelOrders || []).forEach(function(t){ if (t.createdBy === u && t.status !== 'Cancelled' && wrapIn(t.dateFrom, p) && (t.usernames || []).some(function(x){ return x !== u; })) prepared++; });
+  (S.leaves || []).forEach(function(l){ if (l.createdBy === u && l.username !== u && wrapIn(l.dateFrom, p)) recorded++; });
   var jobList = Object.keys(jobs).sort(function(a, b){ return jobs[b] - jobs[a]; }).map(function(k){ return [WRAP_JOB[k] || k, jobs[k], k]; });
-  return { reps: reps, repTasks: repTasks, onTime: onTime, jobs: jobList, jobN: function(k){ return jobs[k] || 0; }, weekend: wk[5] + wk[6], longTo: longTo, fin: fin, made: made, holN: holN, longest: longest, bal: bal, mon: wk[0], spotsN: Object.keys(spots).length, solo: solo, earlyN: earlyN, lateN: lateN, pals: Object.keys(partners).length, months: Object.keys(months).length, skills: skillsOf(me).length,
-    top: top, wk: wk, bigDay: bigDay, bigDayN: bigDay ? days[bigDay] : 0, early: early,
+  return { reviews: reviews, prepared: prepared, recorded: recorded, reps: reps, repTasks: repTasks, onTime: onTime, jobs: jobList, jobN: function(k){ return jobs[k] || 0; }, weekend: wk[5] + wk[6], longTo: longTo, fin: fin, made: made, holN: holN, longest: longest, bal: bal, mon: wk[0], spotsN: Object.keys(spots).length, solo: solo, earlyN: earlyN, lateN: lateN, pals: Object.keys(partners).length, months: Object.keys(months).length, skills: skillsOf(me).length,
+    top: top, towns: Object.keys(spots).filter(wrapIsTown).length, wk: wk, bigDay: bigDay, bigDayN: bigDay ? days[bigDay] : 0, early: early,
     p: p, name: (me.name || '').split(' ')[0], me: me, trips: trips, events: events, best: best, bestN: best ? months[best] : 0, pal: pal ? userOf(pal) : null, palN: pal ? partners[pal] : 0,
     places: Object.keys(places).length, earned: earned, used: used, skill: skillsOf(me)[0] || '' };
 }
-function wrapHas(d){ return !!(d.trips || d.events || d.earned || d.used || d.reps || d.fin); }
+/* places count by town: "Daet Town Plaza" and "Daet" are both Daet. Outside the 12 towns, the first part of the address is kept. */
+var WRAP_TOWNS = [['Jose Panganiban', /\b(jose\s+panganiban|j\.?\s*panganiban|panganiban)\b/i], ['San Lorenzo Ruiz', /\b(san\s+lorenzo(\s+ruiz)?|slr)\b/i], ['San Vicente', /\bsan\s+vicente\b/i],
+  ['Santa Elena', /\b(santa|sta\.?)\s*elena\b/i], ['Capalonga', /\bcapalonga\b/i], ['Paracale', /\bparacale\b/i], ['Mercedes', /\bmercedes\b/i], ['Talisay', /\btalisay\b/i],
+  ['Vinzons', /\bvinzons\b/i], ['Basud', /\bbasud\b/i], ['Labo', /\blabo\b/i], ['Daet', /\b(daet|provincial\s+capitol|capitol\s+grounds)\b/i]];
+/* barangays of Camarines Norte, from the official PSGC list: only names that belong to one town
+   and are not everyday words, people's names or saints shared with venues (Rizal, Mabini, Gubat, Bautista...) */
+var WRAP_BRGY = {"Basud":"angas|bactas|binatagan|caayunan|guinatungan|hinampacan|lidong|mampili|mandazo|mangcamagong|manmuntay|mantugawe|matnog|mocong|pagsangahan|pinagwarasan|taba taba|tacad|taisan|tuaca","Capalonga":"alayao|binawangan|calabaca|camagsaan|catabaguangan|catioan|itok|lucbanan|mactang|mataque|ubang","Daet":"alawihao|bagasbas|bibirao|borabod|calasgasan|camambugan|cobangbang|dogongan|gahonon|lag on|magang|mambalite|mancruz|pamorangon","San Lorenzo Ruiz":"daculang bolo|dagotdotan|langga|maisog|mampurog|manlimonsito|matacong","Jose Panganiban":"calero|dahican|dayhagan|larap|luklukan norte|luklukan sur|motherlode|nakalaya|santa milagrosa|santa rosa norte|santa rosa sur|tamisan","Labo":"anameam|baay|bagacay|bakiad|bayan bayan|benit|kalamunding|bulhao|cabatuhan|cabusay|canapawan|daguit|dumagmang|exciban|fundado|guisican|iberica|lugui|mabilo i|mabilo ii|macogon|mahawan hawan|malangcao basud|malasugui|malatap|malibago|maot|masalong|matanlang|napaod|pangpang|submakin|talobatib|tigbinan|tulay na lupa","Mercedes":"apuao|caringo|catandunganon|cayucyucan|colasi|gaboc|hamoraon|hinipaan|lanot|mambungalon|manguisoc|masalongsalong|matoogtoog|pambuhan|quinapaguian|tarum","Paracale":"batobalani|calaburnay|capacuan|casalugan|dalnac|dancalan|gumaus|labnig|macolabo island|malacbang|malaguit|mampungo|mangkasay|pinagbirayan malaki|pinagbirayan munti|talusan|tawig","San Vicente":"asdum|cabanbanan|calabagas|fabrica|iraya sur|man ogob","Santa Elena":"basiad|bulala|polungguitguit|guitol|kabuluan|kagtalaba|maulawin|patag ibaba|patag iraya|tabugon","Talisay":"binanuaan|caawigan|cahabaan|calintaan|gabon|itomang","Vinzons":"aguit it|banocboc|cagbalogo|calangcawan norte|calangcawan sur|mangcayo|mangcawayan|manlucugan|matango|napilihan|pinagtigasan|singi|sula"};
+/* landmarks whose town is certain */
+var WRAP_SPOTS = [['Daet', /\b(provincial\s+capitol|capitol\s+(grounds|compound|building)|sangguniang\s+panlalawigan|camarines\s+norte\s+provincial\s+hospital)\b/i]];
+var WRAP_BRGY_RX = null, WRAP_LEARN = null;
+function wrapNorm(x){ return ' ' + String(x || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim() + ' '; }
+/* the town a place is in, from the place alone: the town's name, a landmark, then a barangay; '' when unknown */
+function wrapTownOf(x){
+  x = String(x || ''); if (!x.trim()) return '';
+  var i; for (i = 0; i < WRAP_TOWNS.length; i++) if (WRAP_TOWNS[i][1].test(x)) return WRAP_TOWNS[i][0];
+  for (i = 0; i < WRAP_SPOTS.length; i++) if (WRAP_SPOTS[i][1].test(x)) return WRAP_SPOTS[i][0];
+  if (!WRAP_BRGY_RX) WRAP_BRGY_RX = Object.keys(WRAP_BRGY).map(function(t){ return [t, new RegExp(' (' + WRAP_BRGY[t] + ') ')]; });
+  var n = wrapNorm(x); for (i = 0; i < WRAP_BRGY_RX.length; i++) if (WRAP_BRGY_RX[i][1].test(n)) return WRAP_BRGY_RX[i][0];
+  return '';
+}
+function wrapVenueKey(x){ return wrapNorm(String(x || '').split(',')[0]).trim(); }
+/* the office's own records teach it: "Sangguniang Panlalawigan Hall, Daet" once means "Sangguniang Panlalawigan Hall" is in Daet,
+   and an event covered on a travel order is in that travel order's town */
+function wrapLearned(){
+  var sig = [(S.travelOrders || []).length, (S.events || []).length, (S.entries || []).length].join(':');
+  if (WRAP_LEARN && WRAP_LEARN.sig === sig) return WRAP_LEARN.map;
+  var votes = {}, vote = function(place, town){ var k = wrapVenueKey(place); if (!k || !town) return; votes[k] = votes[k] || {}; votes[k][town] = (votes[k][town] || 0) + 1; };
+  var toTown = {};
+  (S.travelOrders || []).forEach(function(t){ var tw = wrapTownOf(t.destination); vote(t.destination, tw); if (t.eventId && tw) toTown[t.eventId] = tw; });
+  (S.events || []).forEach(function(e){ vote(e.venue, wrapTownOf(e.venue) || toTown[e.id]); });
+  (S.entries || []).forEach(function(e){ vote(e.venue, wrapTownOf(e.venue)); });
+  var map = {}; Object.keys(votes).forEach(function(k){ var v = votes[k]; map[k] = Object.keys(v).sort(function(a, b){ return v[b] - v[a]; })[0]; });
+  WRAP_LEARN = { sig: sig, map: map, toTown: toTown }; return map;
+}
+/* places count by town: "Daet Town Plaza", "Bagasbas Beach" and "Daet" are all Daet. Outside the 12 towns, the first part of the address is kept. */
+function wrapTown(x, hint){
+  x = String(x || '').trim(); if (!x) return hint || '';
+  return wrapTownOf(x) || wrapLearned()[wrapVenueKey(x)] || hint || x.split(',')[0].trim();
+}
+function wrapIsTown(x){ return WRAP_TOWNS.some(function(t){ return t[0] === x; }); }
+function wrapHas(d){ return !!(d.trips || d.events || d.earned || d.used || d.reps || d.fin || d.made || d.reviews || d.prepared || d.recorded); }
 function pad2(n){ return (n < 10 ? '0' : '') + n; }
 var WRAP_JOB = { 'Photo Documentation': 'Photos', 'Video Documentation': 'Video', 'Livestreaming': 'Livestreams', 'News and Write-up': 'News and write-ups', 'Emcee or Hosting': 'Emcee or host' };
 /* each page: c colour set, f decoration, n the big number (counts up when it is a plain number), h headline, t line under it */
@@ -1339,7 +1385,8 @@ function wrapSlides(d){
   var yr = d.p.length === 4, nm = wrapName(d.p), s = [];
   s.push({ c: 'g', f: 'seal', i: 'star', k: yr ? d.p + (d.p === today().slice(0, 4) && !wrapYear() ? ' so far' : ' in review') : d.p === wrapLastMonth() ? 'Last month' : nm + ' ' + d.p.slice(0, 4), h: 'Your ' + nm + '<br>at PIO', t: esc(d.name) + ', let’s look back at your ' + (yr ? 'year' : 'month') + '.' });
   if (d.trips) s.push({ c: 'v', f: 'road', i: 'plane', k: 'On the road', n: d.trips, h: d.trips === 1 ? 'trip' : 'trips', t: 'Travel orders with your name on them' + (d.places > 1 ? ', to <b>' + d.places + ' different places</b>.' : '.') });
-  if (d.top.length > 1) s.push({ c: 't', f: 'map', i: 'flag', k: 'Your top places', list: d.top });
+  if (d.top.length > 1 || d.towns > 1) s.push({ c: 't', f: 'map', i: 'flag', k: d.top.every(function(x){ return wrapIsTown(x[0]); }) ? 'Your top towns' : 'Your top places', list: d.top.map(function(x){ return [x[0], x[1], x[1] + (x[1] === 1 ? ' visit' : ' visits')]; }),
+    h: d.towns ? '<b>' + d.towns + '</b> of the 12 towns' : '', t: d.towns ? (d.towns === 12 ? 'Every town in Camarines Norte. All of them.' : 'of Camarines Norte, on the ground with PIO.') : '' });
   if (d.events) s.push({ c: 'r', f: 'burst', i: 'camera', k: 'On the ground', n: d.events, h: d.events === 1 ? 'event covered' : 'events covered', t: d.best ? 'Your busiest month was <b>' + fMonth(d.best) + '</b>, with ' + d.bestN + '.' : 'Every one of them made it to the people.' });
   if (d.trips + d.events >= 3){ var wi = d.wk.indexOf(Math.max.apply(null, d.wk)), wn = dfmt({ weekday: 'long' }).format(pd('2024-01-0' + (wi + 1)));
     s.push({ c: 'y', f: 'week', i: 'cal', k: 'Your most active day', n: wn + 's', h: 'kept you the busiest', week: d.wk, wi: wi,
@@ -1352,11 +1399,14 @@ function wrapSlides(d){
   if (d.early) s.push({ c: 'd', f: 'night', i: d.early.time < '07:00' ? 'moon' : 'sun', k: 'Earliest call time', n: evTime(d.early.time), h: esc(d.early.title || d.early.name || 'An early event'), t: fDate(d.early.date, { weekday: 'long', month: 'long', day: 'numeric' }) + '. Salute to the early risers.' });
   if (d.pal) s.push({ c: 'n', f: 'pair', i: 'users', k: 'Your partner in the field', av: avatarHtml(d.me, 76, 'wrap-av') + avatarHtml(d.pal, 76, 'wrap-av'), n: esc(d.pal.name.split(' ')[0]), h: 'went out with you most', t: 'Together ' + d.palN + (d.palN === 1 ? ' time.' : ' times.') });
   if (d.fin || d.made) s.push({ c: 't', f: 'map', i: 'tick', k: 'Behind the desk', n: d.fin || d.made, h: d.fin ? (d.fin === 1 ? 'task step finished' : 'task steps finished') : 'tasks handed out', t: d.fin && d.made ? 'And you handed out <b>' + d.made + '</b> task' + (d.made === 1 ? '' : 's') + ' to the team.' : 'Pubmats, captions, photos: done and dusted.' });
+  var office = [['Offsets reviewed', d.reviews], ['Travel orders prepared', d.prepared], ['Leaves recorded', d.recorded], ['Tasks handed out', d.made]].filter(function(x){ return x[1]; }).sort(function(a, b){ return b[1] - a[1]; });
+  if (d.reviews + d.prepared + d.recorded) s.push({ c: 'o', f: 'map', i: 'shield', k: 'Running the office', list: office.map(function(x){ return [x[0], x[1], String(x[1])]; }), h: '<b>' + office.reduce(function(a, x){ return a + x[1]; }, 0) + '</b> things that kept PIO moving', t: 'The paperwork behind every trip, leave and offset.' });
   if (d.reps) s.push({ c: 'n', f: 'stars', i: 'pen', k: 'Your paper trail', n: d.repTasks, h: d.repTasks === 1 ? 'task written down' : 'tasks written down', t: 'In <b>' + d.reps + '</b> daily report' + (d.reps === 1 ? '' : 's') + (d.onTime ? ', ' + (d.onTime === d.reps ? 'every one' : d.onTime) + ' in by 4:30 PM.' : '.') });
   if (d.earned || d.used) s.push({ c: 'o', f: 'rings', i: 'clock', k: 'Time you earned', n: d.earned, frac: 1, h: d.earned === 1 ? 'offset day earned' : 'offset days earned', t: d.used ? 'You took <b>' + fD(d.used) + '</b> off. Rest is part of the work too.' : 'Remember to take your days off.' });
   if (yr && d.skill) s.push({ c: 'p', f: 'stars', i: 'star', k: 'What you bring', n: esc(d.skill), h: 'your skill on file', t: 'Thank you for lending it to the office.' });
   var ps = wrapPersona(d); d.persona = ps;
   s.push({ c: 'z', f: 'persona', i: ps.i, k: 'Your PIO persona', persona: ps });
+  s.push({ c: 'z', f: 'why', i: 'chart', k: 'Why this persona?', why: ps, h: ps.alt.length ? 'You stood out the most here' : 'Nothing stood out, and that is the point', t: ps.alt.length ? 'We compared your ' + (yr ? 'year' : 'month') + ' with ' + (ps.n > 1 ? 'all ' + ps.n + ' people' : 'everyone') + ' at PIO. Your strongest number picked your persona.' : 'You were there, steady, the whole ' + (yr ? 'year' : 'month') + '. Every office needs that.' });
   s.push({ c: 'g', f: 'card', d: d });
   return s;
 }
@@ -1397,7 +1447,7 @@ var WRAP_PERSONAS = [
   ['jack', 'sliders', 'The Jack of All Trades', 'Camera, mic, pen: you can do it all.', function(d){ return d.skills; }, 3, function(n){ return n + ' skills on file'; }],
   ['grind', 'clock', 'The Overtimer', 'You put in the extra hours, and earned every offset.', function(d){ return d.earned; }, 3, function(n){ return frac(n) + ' offset days earned'; }],
   ['finisher', 'tick', 'The Finisher', 'You never left a task half-done.', function(d){ return d.fin; }, 3, function(n){ return n + ' task steps finished'; }],
-  ['boss', 'list', 'The Delegator', 'You kept the whole team moving.', function(d){ return d.made; }, 4, function(n){ return n + ' tasks handed out'; }],
+  ['boss', 'list', 'The Delegator', 'You kept the whole team moving.', function(d){ return d.made; }, 3, function(n){ return n + ' tasks handed out'; }],
   ['holiday', 'monument', 'The Holiday Hero', 'Holidays off? Not for you. The province needed you.', function(d){ return d.holN; }, 1, function(n){ return n + (n === 1 ? ' holiday' : ' holidays') + ' on duty'; }],
   ['haul', 'route', 'The Long Hauler', 'Day trips are for beginners.', function(d){ return d.longest; }, 3, function(n){ return 'a ' + n + '-day trip'; }],
   ['regular', 'history', 'The Regular', 'They know you by name there.', function(d){ return d.top.length ? d.top[0][1] : 0; }, 3, function(n, d){ return n + ' visits to ' + d.top[0][0]; }],
@@ -1406,6 +1456,9 @@ var WRAP_PERSONAS = [
   ['monday', 'bell', 'The Monday Motivator', 'While everyone dreaded Mondays, you got going.', function(d){ return d.mon; }, 3, function(n){ return n + ' Monday assignments'; }],
   ['saver', 'pie', 'The Saver', 'You keep your offsets like savings. Treat yourself soon.', function(d){ return d.p.length === 4 ? d.bal : 0; }, 5, function(n){ return frac(n) + ' offset days in the bank'; }],
   ['rest', 'month', 'The Balanced One', 'Work hard, rest well. You did both.', function(d){ return d.used; }, 3, function(n){ return fD(n) + ' off taken'; }],
+  ['gate', 'shield', 'The Gatekeeper', 'Every offset passed through your hands, fair and square.', function(d){ return d.reviews; }, 3, function(n){ return n + ' offsets reviewed'; }],
+  ['dispatch', 'route', 'The Dispatcher', 'You sent the team out the door with their papers in order.', function(d){ return d.prepared; }, 2, function(n){ return n + ' travel orders prepared'; }],
+  ['keeper', 'folder', 'The Record Keeper', 'Every leave on file, every balance right.', function(d){ return d.recorded; }, 2, function(n){ return n + ' leaves recorded'; }],
   ['shutter', 'camera', 'The Shutterbug', 'If it moved, you had it in focus.', function(d){ return d.jobN('Photo Documentation'); }, 2, function(n){ return n + ' photo assignments'; }],
   ['director', 'eye', 'The Director', 'Rolling, always rolling.', function(d){ return d.jobN('Video Documentation'); }, 2, function(n){ return n + ' video assignments'; }],
   ['caster', 'radio', 'The Broadcaster', 'You took the province live.', function(d){ return d.jobN('Livestreaming'); }, 2, function(n){ return n + ' livestreams'; }],
@@ -1421,16 +1474,21 @@ var WRAP_ALL = {};
 function wrapPersona(d){
   // everyone's numbers for the same period (worked out once per period)
   var all = WRAP_ALL[d.p] || (WRAP_ALL[d.p] = (S.users || []).filter(function(x){ return x.active !== false; }).map(function(x){ return wrapData(x.username, d.p); }).filter(wrapHas));
-  var best = null;
+  var best = null, cands = [];
   WRAP_PERSONAS.forEach(function(P, k){
     var v = P[4](d); if (!(v >= P[5])) return;
-    var below = all.filter(function(o){ return P[4](o) < v; }).length, score = all.length > 1 ? below / (all.length - 1) : 0.5;
+    var vals = all.map(function(o){ return +P[4](o) || 0; });
+    var below = vals.filter(function(x){ return x < v; }).length, score = all.length > 1 ? below / (all.length - 1) : 0.5;
     if (P[0] === 'steady') score = Math.min(score, 0.3);   // the fallback: only wins when nothing else stands out
-    if (!best || score > best.score) best = { P: P, v: v, score: score };
+    var c = { P: P, v: v, score: score, avg: vals.length ? vals.reduce(function(a, x){ return a + x; }, 0) / vals.length : 0, mx: Math.max.apply(null, vals.concat([v])), rank: vals.filter(function(x){ return x > v; }).length + 1 };
+    if (P[0] !== 'steady') cands.push(c); else best = c;
   });
+  // the highest percentile wins; on a tie, the number furthest above the office average
+  cands.sort(function(a, b){ return b.score - a.score || b.v / (a.avg + b.avg ? b.avg || 0.1 : 1) - a.v / (a.avg + b.avg ? a.avg || 0.1 : 1); });
+  if (cands.length && (!best || cands[0].score >= best.score)) best = cands[0];
   if (!best) best = { P: WRAP_PERSONAS[WRAP_PERSONAS.length - 1], v: d.months, score: 0 };
   var top = Math.round((1 - best.score) * 100);
-  return { id: best.P[0], i: best.P[1], name: best.P[2], line: best.P[3].replace('{pal}', d.pal ? d.pal.name.split(' ')[0] : 'your partner'), why: best.P[6](best.v, d), rank: all.length > 3 && best.score >= 0.75 ? 'Top ' + Math.max(1, top) + '% in the office' : '' };
+  return { id: best.P[0], i: best.P[1], name: best.P[2], line: best.P[3].replace('{pal}', d.pal ? d.pal.name.split(' ')[0] : 'your partner'), why: best.P[6](best.v, d), n: all.length, alt: cands.slice(0, 3).map(function(c){ return { name: c.P[2], i: c.P[1], why: c.P[6](c.v, d), v: c.v, avg: c.avg, mx: c.mx || 1, rank: c.rank }; }), rank: all.length > 3 && best.rank === 1 ? 'The most in the office' : all.length > 3 && best.score >= 0.75 ? 'Top ' + Math.max(1, top) + '% in the office' : '' };
 }
 /* top places: a ranked list with bars; the week: seven bars, your day lit up */
 function wrapPersonaHtml(ps){
@@ -1439,7 +1497,7 @@ function wrapPersonaHtml(ps){
 }
 function wrapList(list){
   var mx = list[0][1];
-  return '<ol class="wrap-rank">' + list.map(function(r, k){ return '<li style="--w:' + Math.max(18, Math.round(r[1] / mx * 100)) + '%;--k:' + k + '"><span class="wr-n">' + (k + 1) + '</span><span class="wr-t">' + esc(r[0]) + '</span><span class="wr-c">' + r[1] + '×</span></li>'; }).join('') + '</ol>';
+  return '<ol class="wrap-rank">' + list.map(function(r, k){ return '<li style="--w:' + Math.max(18, Math.round(r[1] / mx * 100)) + '%;--k:' + k + '"><span class="wr-n">' + (k + 1) + '</span><span class="wr-t">' + esc(r[0]) + '</span><span class="wr-c">' + (r[2] != null ? esc(r[2]) : r[1] + '×') + '</span></li>'; }).join('') + '</ol>';
 }
 function wrapWeek(wk, wi){
   var mx = Math.max.apply(null, wk) || 1, L = ['M', 'T', 'W', 'T', 'F', 'S', 'S'], F = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
@@ -1448,38 +1506,170 @@ function wrapWeek(wk, wi){
 }
 function wrapCount(el, to, fr){
   if (!el || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-  var t0 = performance.now(), dur = 900;
-  (function step(t){ var k = Math.min(1, (t - t0) / dur), e = 1 - Math.pow(1 - k, 3), v = to * e;
-    el.textContent = fr ? frac(Math.round(v * 4) / 4) : String(Math.round(v)); if (k < 1) requestAnimationFrame(step); })(t0);
+  var t0 = performance.now() + 250, dur = 1100;
+  (function step(t){ var k = Math.max(0, Math.min(1, (t - t0) / dur)), e = 1 - Math.pow(1 - k, 3), v = to * e;
+    el.textContent = fr ? frac(Math.round(v * 4) / 4) : String(Math.round(v)); if (k < 1) requestAnimationFrame(step); else el.classList.add('is-pop'); })(t0);
 }
+/* "Why this persona?": your strongest numbers next to the office average */
+function wrapWhyHtml(ps){
+  if (!ps.alt.length) return '<div class="wrap-pb is-sm">' + ic(ps.i) + '</div>';
+  return '<div class="wy-key" aria-hidden="true"><span><i></i>You</span><span><em></em>Office average</span></div><ol class="wrap-why">' + ps.alt.map(function(a, k){
+    var me = Math.max(6, Math.round(a.v / a.mx * 100)), avg = Math.max(2, Math.round(a.avg / a.mx * 100));
+    return '<li style="--k:' + k + '"><span class="wy-ic">' + ic(a.i) + '</span><div class="wy-b"><span class="wy-p">' + esc(a.name) + (k ? '' : ' · yours') + '</span><b>' + esc(a.why) + '</b>' +
+      '<span class="wy-bar" style="--me:' + me + '%;--avg:' + avg + '%" role="img" aria-label="You ' + frac(a.v) + ', office average ' + frac(Math.round(a.avg * 10) / 10) + '"><i></i><em></em></span>' +
+      '<span class="wy-s">' + (a.rank === 1 ? 'The most in the office' : 'Number ' + a.rank + ' in the office') + ' · average ' + frac(Math.round(a.avg * 4) / 4) + '</span></div></li>';
+  }).join('') + '</ol>';
+}
+/* every word of a headline rises out of its own line, one after another */
+function wrapSplit(el, d0){
+  if (!el) return;
+  el.setAttribute('aria-label', el.innerText.replace(/\s+/g, ' ').trim());
+  var w = 0, walk = function(n){
+    [].slice.call(n.childNodes).forEach(function(c){
+      if (c.nodeType === 3){
+        var f = document.createDocumentFragment();
+        c.textContent.split(/(\s+)/).forEach(function(t){
+          if (!t) return;
+          if (/^\s+$/.test(t)){ f.appendChild(document.createTextNode(t)); return; }
+          var o = document.createElement('span'), i = document.createElement('span');
+          o.className = 'wx'; i.textContent = t; i.style.setProperty('--d', (d0 + w++ * 0.07).toFixed(2) + 's'); o.appendChild(i); f.appendChild(o);
+        });
+        n.replaceChild(f, c);
+      } else if (c.nodeType === 1 && c.tagName !== 'BR') walk(c);
+    });
+  };
+  walk(el); el.classList.add('is-split');
+}
+/* make long words fit the width, then make the whole page fit the height (no text spills or splits mid-word) */
+function wrapFit(c){
+  if (!c) return;
+  c.style.removeProperty('--z');
+  [].slice.call(c.querySelectorAll('.wrap-n.is-w, .wrap-pn')).forEach(function(n){
+    n.style.fontSize = ''; var w = n.clientWidth;
+    if (w && n.scrollWidth > w + 1) n.style.fontSize = Math.floor(parseFloat(getComputedStyle(n).fontSize) * w / n.scrollWidth * 0.97) + 'px';
+  });
+  var k = c.children; if (!k.length) return;
+  var cs = getComputedStyle(c), room = c.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
+  var need = function(){ var a = k[0], b = k[k.length - 1]; return b.offsetTop + b.offsetHeight - a.offsetTop; };
+  var z = 1, h = need();
+  for (var i = 0; i < 6 && h > room + 1 && z > 0.6; i++){ z = Math.max(0.6, z * Math.max(0.9, room / h)); c.style.setProperty('--z', z.toFixed(3)); h = need() * 1; }
+}
+
+/* ---------- recap music: an original loop, made on the spot with Web Audio (no files, no copyrighted songs) ---------- */
+var WrapMusic = (function(){
+  var ac = null, out, fx, timer = 0, next = 0, step = 0, noise = null, muted = false;
+  var BPM = 108, S16 = 60 / BPM / 4;
+  // Fmaj9 - Am7 - Dm9 - Bbmaj7 (bright, a little wistful), bass roots, an arpeggio on top
+  var CH = [[53, 57, 60, 64, 67], [57, 60, 64, 67, 71], [50, 53, 57, 60, 64], [46, 50, 53, 57, 62]], BASS = [41, 45, 38, 46];
+  var ARP = [0, 2, 4, 3, 1, 4, 2, 3], BASSPAT = { 0: 0, 3: 12, 6: 0, 8: 0, 10: 7, 14: 12 };
+  function hz(m){ return 440 * Math.pow(2, (m - 69) / 12); }
+  function env(g, t, a, peak, d){ g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(peak, t + a); g.gain.exponentialRampToValueAtTime(0.0001, t + a + d); }
+  function tone(t, f, type, peak, a, d, dest, cut){
+    var o = ac.createOscillator(), g = ac.createGain(); o.type = type; o.frequency.setValueAtTime(f, t);
+    var last = o;
+    if (cut){ var lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = cut; o.connect(lp); last = lp; }
+    last.connect(g); g.connect(dest || out); env(g, t, a, peak, d); o.start(t); o.stop(t + a + d + 0.05);
+  }
+  function kick(t, v){ var o = ac.createOscillator(), g = ac.createGain(); o.frequency.setValueAtTime(140, t); o.frequency.exponentialRampToValueAtTime(42, t + 0.14); o.connect(g); g.connect(out); env(g, t, 0.004, v, 0.32); o.start(t); o.stop(t + 0.4); }
+  function hiss(t, v, type, f, d){ var s = ac.createBufferSource(), b = ac.createBiquadFilter(), g = ac.createGain(); s.buffer = noise; b.type = type; b.frequency.value = f; s.connect(b); b.connect(g); g.connect(out); env(g, t, 0.002, v, d); s.start(t); s.stop(t + d + 0.05); }
+  function play(n, t){
+    var bar = Math.floor(n / 16) % 4, pos = n % 16, ch = CH[bar], intro = n < 32;
+    if (pos === 0){ ch.forEach(function(m, i){ tone(t, hz(m), i % 2 ? 'triangle' : 'sawtooth', 0.018, 0.5, S16 * 15, fx, 1400); }); }
+    if (!intro && (pos === 0 || pos === 8 || pos === 11)) kick(t, pos === 11 ? 0.32 : 0.5);
+    if (!intro && (pos === 4 || pos === 12)) hiss(t, 0.16, 'bandpass', 1800, 0.16);
+    if (pos % 2 === 0) hiss(t, pos % 4 === 2 ? 0.05 : 0.025, 'highpass', 7500, 0.05);
+    if (!intro && BASSPAT[pos] != null) tone(t, hz(BASS[bar] + BASSPAT[pos] - 12), 'triangle', 0.2, 0.005, S16 * 1.8, out, 600);
+    if (pos % 2 === 0) tone(t, hz(ch[ARP[(pos / 2) % 8]] + 12), 'square', intro ? 0.02 : 0.03, 0.003, 0.18, fx, 2600);
+  }
+  function tick(){ if (!ac) return; while (next < ac.currentTime + 0.15){ play(step++, next); next += S16; } }
+  function level(){ return muted ? 0.0001 : 0.5; }
+  return {
+    start: function(){
+      if (ac || !(window.AudioContext || window.webkitAudioContext)) return;
+      try {
+        ac = new (window.AudioContext || window.webkitAudioContext)();
+        var comp = ac.createDynamicsCompressor(); comp.connect(ac.destination);
+        out = ac.createGain(); out.gain.value = 0.0001; out.connect(comp);
+        var dl = ac.createDelay(1), fb = ac.createGain(), wet = ac.createGain(); fx = ac.createGain();
+        dl.delayTime.value = S16 * 3; fb.gain.value = 0.32; wet.gain.value = 0.35;
+        fx.connect(out); fx.connect(dl); dl.connect(fb); fb.connect(dl); dl.connect(wet); wet.connect(out);
+        noise = ac.createBuffer(1, ac.sampleRate, ac.sampleRate); var ch = noise.getChannelData(0); for (var i = 0; i < ch.length; i++) ch[i] = Math.random() * 2 - 1;
+        step = 0; next = ac.currentTime + 0.08;
+        out.gain.setTargetAtTime(level(), ac.currentTime, 0.6);
+        timer = setInterval(tick, 25); tick();
+        if (ac.state === 'suspended') ac.resume();
+      } catch(e){ ac = null; }
+    },
+    stop: function(){
+      if (!ac) return; var a = ac; ac = null; clearInterval(timer);
+      try { out.gain.setTargetAtTime(0.0001, a.currentTime, 0.12); } catch(e){}
+      setTimeout(function(){ try { a.close(); } catch(e){} }, 700);
+    },
+    mute: function(m){ muted = m; if (ac) out.gain.setTargetAtTime(level(), ac.currentTime, 0.15); },
+    wake: function(){ if (ac && ac.state === 'suspended') ac.resume(); },
+    sleep: function(){ if (ac && ac.state === 'running') ac.suspend(); }
+  };
+})();
+
 function wrapOpen(p){
   p = String(p || wrapYear() || wrapLastMonth()); WRAP_ALL = {};
   var d = wrapData(S.me.username, p), slides = wrapSlides(d), i = 0, nm = wrapName(p);
-  var o = document.createElement('div'); o.className = 'wrap-o'; o.setAttribute('role', 'dialog'); o.setAttribute('aria-modal', 'true'); o.setAttribute('aria-label', 'Your ' + nm + ' at PIO');
+  var still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var muted = lGet('pio_wrap_mute') === '1', held = false, paused = still, downAt = 0, ox = '50%', oy = '50%';
+  var o = document.createElement('div'); o.className = 'wrap-o' + (paused ? ' is-paused' : ''); o.setAttribute('role', 'dialog'); o.setAttribute('aria-modal', 'true'); o.setAttribute('aria-label', 'Your ' + nm + ' at PIO');
   document.body.appendChild(o); document.body.classList.add('locked');
   var back = document.activeElement;
-  function close(){ o.remove(); document.body.classList.remove('locked'); document.removeEventListener('keydown', key); lSet('pio_wrap_seen_' + p, '1'); render(); if (back && back.focus) back.focus(); }
-  function draw(){ var s = slides[i], num = typeof s.n === 'number';
-    o.innerHTML = '<div class="wrap-s wv-' + s.c + ' wf-' + s.f + '"><div class="wrap-deco" aria-hidden="true">' + (WRAP_DECO[s.f] || '') + (s.i && s.f !== 'seal' && s.f !== 'persona' ? '<span class="wd-ic">' + ic(s.i) + '</span>' : '') + '</div>' +
-      '<div class="wrap-bars">' + slides.map(function(x, k){ return '<i class="' + (k < i ? 'on' : k === i ? 'now' : '') + '"></i>'; }).join('') + '</div>' +
-      '<div class="wrap-brand"><img src="pio-logo.webp" alt="">PIO Overwatch</div>' +
-      '<button type="button" class="wrap-x" aria-label="Close">' + ic('x') + '</button>' +
+  WrapMusic.mute(muted); WrapMusic.start();
+  function close(){ WrapMusic.stop(); o.remove(); document.body.classList.remove('locked'); document.removeEventListener('keydown', key); document.removeEventListener('visibilitychange', vis); lSet('pio_wrap_seen_' + p, '1'); render(); if (back && back.focus) back.focus(); }
+  function dur(s){ return s.f === 'card' ? 0 : s.list || s.why || s.week ? 9 : s.persona ? 8 : 6.5; }
+  function sync(){
+    o.classList.toggle('is-paused', paused || held);
+    [].forEach.call(o.querySelectorAll('.wrap-pp'), function(pp){ pp.innerHTML = ic(paused ? 'play' : 'pause'); pp.setAttribute('aria-label', paused ? 'Play' : 'Pause'); });
+    [].forEach.call(o.querySelectorAll('.wrap-snd'), function(sn){ sn.innerHTML = ic(muted ? 'mute' : 'sound'); sn.setAttribute('aria-label', muted ? 'Turn music on' : 'Turn music off'); });
+  }
+  function draw(dir){ var s = slides[i], num = typeof s.n === 'number', t = dur(s);
+    var el = document.createElement('div');
+    el.className = 'wrap-s wv-' + s.c + ' wf-' + s.f + (dir ? ' is-' + dir : ' is-first');
+    el.style.setProperty('--ox', ox); el.style.setProperty('--oy', oy);
+    el.innerHTML = '<div class="wrap-deco" aria-hidden="true">' + (WRAP_DECO[s.f] || '') + (s.i && s.f !== 'seal' && s.f !== 'persona' && s.f !== 'why' ? '<span class="wd-ic">' + ic(s.i) + '</span>' : '') + '</div>' +
+      '<div class="wrap-bars">' + slides.map(function(x, k){ return k < i ? '<i class="on"></i>' : k === i ? '<i class="now"' + (t ? ' style="--dur:' + t + 's"' : '') + '><b></b></i>' : '<i></i>'; }).join('') + '</div>' +
+      '<div class="wrap-top"><div class="wrap-brand"><img src="pio-logo.webp" alt="">PIO Overwatch</div>' +
+      (still || !t ? '' : '<button type="button" class="wrap-ib wrap-pp"></button>') + '<button type="button" class="wrap-ib wrap-snd"></button>' +
+      '<button type="button" class="wrap-ib wrap-x" aria-label="Close">' + ic('x') + '</button></div>' +
       '<div class="wrap-c" aria-live="polite">' + (s.f === 'card' ? wrapCard(s.d) :
         (s.k ? '<span class="wrap-k">' + (s.i ? ic(s.i) : '') + s.k + '</span>' : '') + (s.av ? '<div class="wrap-avs">' + s.av + '</div>' : '') +
-        (s.list ? wrapList(s.list) : s.week ? wrapWeek(s.week, s.wi) : s.persona ? wrapPersonaHtml(s.persona) : '') +
-        (s.n != null ? '<div class="wrap-n">' + (num ? (s.frac ? frac(s.n) : s.n) : s.n) + '</div>' : '') + (s.h ? '<h2>' + s.h + '</h2>' : '') + (s.t ? '<p>' + s.t + '</p>' : '')) + '</div>' +
-      '<div class="wrap-nav"><button type="button" class="wrap-prev"' + (i ? '' : ' disabled') + ' aria-label="Back">' + ic('left') + '</button><span>' + (i + 1) + ' of ' + slides.length + '</span><button type="button" class="wrap-next">' + (i === slides.length - 1 ? 'Done' : 'Next') + ic('right') + '</button></div></div>';
-    if (num) wrapCount(o.querySelector('.wrap-n'), s.n, s.frac);
-    o.querySelector('.wrap-next').focus(); }
-  function go(k){ if (k >= slides.length) return close(); i = Math.max(0, k); draw(); }
-  function key(e){ if (e.key === 'Escape') close(); else if (e.key === 'ArrowRight') go(i + 1); else if (e.key === 'ArrowLeft') go(i - 1); }
+        (s.list ? wrapList(s.list) : s.week ? wrapWeek(s.week, s.wi) : s.persona ? wrapPersonaHtml(s.persona) : s.why ? wrapWhyHtml(s.why) : '') +
+        (s.n != null ? '<div class="wrap-n' + (num ? '' : ' is-w') + '">' + (num ? (s.frac ? frac(s.n) : s.n) : s.n) + '</div>' : '') + (s.h ? '<h2>' + s.h + '</h2>' : '') + (s.t ? '<p>' + s.t + '</p>' : '')) + '</div>' +
+      '<div class="wrap-nav"><button type="button" class="wrap-prev"' + (i ? '' : ' disabled') + ' aria-label="Back">' + ic('left') + '</button><span>' + (i + 1) + ' of ' + slides.length + '</span><button type="button" class="wrap-next">' + (i === slides.length - 1 ? 'Done' : 'Next') + ic('right') + '</button></div>';
+    // the old page stays underneath while the new colour sweeps in over it
+    [].slice.call(o.querySelectorAll('.wrap-s')).forEach(function(x){ if (x.classList.contains('is-out')) x.remove(); else { x.classList.add('is-out'); x.setAttribute('aria-hidden', 'true'); setTimeout(function(){ x.remove(); }, 700); } });
+    o.appendChild(el); sync();
+    var c = el.querySelector('.wrap-c');
+    if (!still && s.f !== 'card') wrapSplit(c.querySelector('h2'), s.n != null || s.list || s.week ? 0.42 : 0.2);
+    wrapFit(c);
+    if (num) wrapCount(c.querySelector('.wrap-n'), s.n, s.frac);
+    var bar = el.querySelector('.wrap-bars .now b'); if (bar && t) bar.addEventListener('animationend', function(){ if (slides[i] === s && !paused){ ox = '50%'; oy = '50%'; go(i + 1, 'next'); } });
+    el.querySelector('.wrap-next').focus({ preventScroll: true }); }
+  function go(k, dir){ if (k >= slides.length) return close(); if (k < 0) return; var was = i; i = k; if (i !== was || !dir) draw(dir || 'next'); else draw('again'); }
+  function key(e){ ox = '50%'; oy = '50%'; if (e.key === 'Escape') close(); else if (e.key === 'ArrowRight') go(i + 1, 'next'); else if (e.key === 'ArrowLeft' && i) go(i - 1, 'prev'); else if (e.key === ' ' && !still && !e.target.closest('button')){ e.preventDefault(); paused = !paused; sync(); } }
+  function vis(){ if (document.hidden){ WrapMusic.sleep(); held = true; } else { WrapMusic.wake(); held = false; } sync(); }
+  // press and hold anywhere to pause, like a story; a quick tap moves on (left third goes back)
+  o.addEventListener('pointerdown', function(e){ WrapMusic.wake(); if (e.target.closest('button')) return; downAt = Date.now(); held = true; sync(); });
+  ['pointerup', 'pointercancel', 'pointerleave'].forEach(function(n){ o.addEventListener(n, function(){ if (held && !document.hidden){ held = false; sync(); } }); });
   o.addEventListener('click', function(e){
+    var sb = o.querySelector('.wrap-s:not(.is-out)'), b = sb ? sb.getBoundingClientRect() : o.getBoundingClientRect();
+    ox = Math.round(e.clientX - b.left) + 'px'; oy = Math.round(e.clientY - b.top) + 'px';
     if (e.target.closest('.wrap-x')) return close();
-    if (e.target.closest('.wrap-prev')) return go(i - 1);
-    if (e.target.closest('.wrap-next')) return go(i + 1);
-    var r = o.getBoundingClientRect(); go(e.clientX < r.left + r.width / 3 ? i - 1 : i + 1);   // tap the left third to go back
+    if (e.target.closest('.wrap-snd')){ muted = !muted; lSet('pio_wrap_mute', muted ? '1' : ''); WrapMusic.mute(muted); if (!muted) WrapMusic.start(); return sync(); }
+    if (e.target.closest('.wrap-pp')){ paused = !paused; return sync(); }
+    if (e.target.closest('.wrap-prev')) return go(i - 1, 'prev');
+    if (e.target.closest('.wrap-next')) return go(i + 1, 'next');
+    if (e.target.closest('button, a')) return;
+    if (downAt && Date.now() - downAt > 350) return;   // that was a hold, not a tap
+    var r = o.getBoundingClientRect();
+    if (e.clientX < r.left + r.width / 3) go(i - 1, 'prev'); else go(i + 1, 'next');
   });
-  document.addEventListener('keydown', key); draw();
+  document.addEventListener('keydown', key); document.addEventListener('visibilitychange', vis); draw();
 }
 (function(){
   var VD = viewDashboard;

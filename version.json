@@ -1,7 +1,10 @@
 {
-  "ver": "v138",
+  "ver": "v139",
   "notes": [
-    "Task rows, publication steps and Settings tabs fit phones better",
-    "Clearer grey text in pop-ups, bigger tap targets, no zoom when typing daily tasks on iPhone"
+    "Admins: a new Offsets for staff card on Home to add an offset or record a day off for anyone",
+    "Tasks: the design and the caption can now be done at the same time",
+    "Recap: places are counted by town, with how many of the 12 towns you reached",
+    "Recap: music, smoother animations, and a slide explaining your persona",
+    "Recap: admins get personas too (Gatekeeper, Dispatcher, Record Keeper)"
   ]
 }

@@ -139,7 +139,11 @@ var ICONS = {
   megaphone:'<path d="M3 10v4h3l7 4V6l-7 4z"/><path d="M17 9a4 4 0 0 1 0 6"/>',
   pen:'<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>',
   radio:'<circle cx="12" cy="12" r="2"/><path d="M8.5 8.5a5 5 0 0 0 0 7M15.5 8.5a5 5 0 0 1 0 7M5.6 5.6a9 9 0 0 0 0 12.8M18.4 5.6a9 9 0 0 1 0 12.8"/>',
-  star:'<path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/>'
+  star:'<path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/>',
+  play:'<path d="M8 5.5v13l10.5-6.5z"/>',
+  pause:'<path d="M8.5 5.5v13M15.5 5.5v13"/>',
+  sound:'<path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5zM15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/>',
+  mute:'<path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5zM16 9.5l5 5M21 9.5l-5 5"/>'
 };
 var DIV_ICONS = ['camera','monument','folder','megaphone','pen','radio','users','star'];
 var SWATCHES = ['#0B2C6E','#1D4ED8','#C8202A','#16803A','#F2B233','#6D28D9','#0F766E','#FFFFFF'];
@@ -186,6 +190,15 @@ var TASK_TPL = [
 var POST_DIV_RX = /bantayog|social media|special project/i;
 function divCanPost(divId, divs){ var d = (divs || (typeof S !== 'undefined' && S.divisions) || []).filter(function(x){ return x.id === divId; })[0]; return !!(d && POST_DIV_RX.test(d.name + ' ' + (d.short || ''))); }
 function isCaptionStep(s){ return s.type === 'work' && /caption/i.test(s.name || ''); }
+/* steps open right now: work steps side by side (the design and the caption) run at the same time;
+   proofreading and posting wait until every step before them is done */
+function taskOpenIdx(st){
+  var i0 = -1; for (var i = 0; i < st.length; i++) if (!st[i].doneAt){ i0 = i; break; }
+  if (i0 < 0) return [];
+  if (st[i0].type !== 'work') return [i0];
+  var a = i0, b = i0; while (a > 0 && st[a - 1].type === 'work') a--; while (b < st.length - 1 && st[b + 1].type === 'work') b++;
+  var out = []; for (var k = a; k <= b; k++) if (!st[k].doneAt) out.push(k); return out;
+}
 function taskTpl(id){ return TASK_TPL.filter(function(t){ return t.id === id; })[0] || TASK_TPL[TASK_TPL.length - 1]; }
 /* a task's steps; older tasks without steps are one step done by everyone on it */
 function taskStepsOf(t){

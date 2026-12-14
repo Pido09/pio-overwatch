@@ -295,6 +295,16 @@ withState(Object.assign({}, base, { me: users[0] }), function(){
   r = E.run('adm', 'taskStep', { id: id, step: 'done' });
   check('the last step finishes the task', r.ok && find(id).status === 'Done' && find(id).doneBy === 'adm');
   check('only the person who did a step can undo it', !E.run('bob', 'taskStep', { id: id, step: 'undo' }).ok && E.run('adm', 'taskStep', { id: id, step: 'undo' }).ok && find(id).status === 'Open');
+  // the design and the caption run side by side; proofreading waits for both
+  r = E.run('lead', 'saveTask', { title: 'Pubmat: road safety week', template: 'pubmat', who: [['bob'], ['lead'], [], ['adm']], due: D(3) });
+  const pid = r.ok && r.data.id;
+  r = E.run('lead', 'taskStep', { id: pid, step: 'done', text: 'Drive safe this week.' });
+  check('the caption can be written before the design is done', r.ok && find(pid).steps[1].doneBy === 'lead' && !find(pid).steps[0].doneAt, r.error);
+  check('proofreading waits for the design too', !E.run('adm', 'taskStep', { id: pid, step: 'done', si: 2 }).ok || !find(pid).steps[2].doneAt);
+  { const w0 = Date.now(); while (Date.now() - w0 < 3); }   // a later time, so undo can tell which step was finished last
+  check('the designer can still finish the design', E.run('bob', 'taskStep', { id: pid, step: 'done' }).ok && find(pid).steps[0].doneBy === 'bob');
+  check('undo takes back the step finished last', E.run('bob', 'taskStep', { id: pid, step: 'undo' }).ok && !find(pid).steps[0].doneAt && find(pid).steps[1].doneAt);
+  check('a step picked by number must be open', !E.run('bob', 'taskStep', { id: pid, step: 'done', si: 3 }).ok || !find(pid).steps[3].doneAt);
   // staff: tasks for themselves only
   r = E.run('bob', 'saveTask', { title: 'Caption for the clean-up drive', template: 'release', who: [['lead'], [], ['lead']] });
   const own = r.ok && find(r.data.id);
@@ -328,10 +338,10 @@ withState(Object.assign({}, base, { me: users[0] }), function(){
   const st = Object.assign({}, base, { divisions: [{ id: 'd1', name: 'Social Media and Production Division', short: 'Social Media' }], events: [], travelOrders: [] });
   let before, after;
   withState(Object.assign({}, st, { tasks: mk(0) }), function(){ before = G.pushSnap(); });
-  check('a new task alerts the first step its turn, the rest that they are on it', before.some(function(a){ return a.to === 'bob' && /^turn:P:0/.test(a.id); }) && before.some(function(a){ return a.to === 'ann' && a.id === 'new:P'; }), before);
+  check('a new task alerts the designer and the caption writer at once (they work side by side)', before.some(function(a){ return a.to === 'bob' && /^turn:P:0/.test(a.id); }) && before.some(function(a){ return a.to === 'ann' && /^turn:P:1/.test(a.id); }), before);
   withState(Object.assign({}, st, { tasks: mk(1) }), function(){ after = G.pushSnap(); });
   const d = G.pushDiff(before, after);
-  check('finishing the design alerts the caption writer', d.length === 1 && d[0].to === 'ann' && /^turn:P:1/.test(d[0].id), d);
+  check('finishing the design alerts nobody new while the caption is still open', d.length === 0, d);
   withState(Object.assign({}, st, { tasks: mk(2) }), function(){ after = G.pushSnap(); });
   check('nobody is alerted about their own change', G.pushSnap && after.every(function(a){ return a.to !== 'adm'; }));
   withState(Object.assign({}, st, { events: [{ id: 'E', title: 'Board session', date: D(1), dateTo: D(1), status: 'Confirmed', kind: 'tasking', assigned: ['bob'] }], tasks: [] }), function(){ after = G.pushSnap(); });
@@ -435,6 +445,17 @@ withState(Object.assign({}, base, { me: users[0] }), function(){
   const old = G.pubHead({ fbId: '1_2', title: 'MAKULAY AT MASAYANG PARADA NG…', summary: 'UNIVERSITY OF CAMARINES NORTE\n\nMasigla ang parada.' });
   check('headlines cut short in earlier uploads are put back together', old.head === 'MAKULAY AT MASAYANG PARADA NG UNIVERSITY OF CAMARINES NORTE' && old.rest === 'Masigla ang parada.', old);
   check('posts already in an issue are judged the same way', G.pubItemWhy({ fbId: '1_2', title: 'Happy Friday everyone', summary: '' }) === 'headline' && G.pubItemWhy({ fbId: '1_3', title: 'Facebook post', summary: '' }) === 'shared' && G.pubItemWhy({ title: 'Added by hand', summary: '' }) === '');
+})();
+
+/* ---------- recap: places count by town ---------- */
+(function(){
+  const T = G.wrapTown;
+  check('recap: a venue with the town name counts as that town', T('Daet Town Plaza') === 'Daet' && T('Sta. Elena Gym') === 'Santa Elena' && T('Brgy. Hall, J. Panganiban') === 'Jose Panganiban');
+  check('recap: a barangay tells the town', T('Bagasbas Beach') === 'Daet' && T('Talobatib Covered Court') === 'Labo' && T('Barangay Hall, Dahican') === 'Jose Panganiban');
+  check('recap: the capitol counts as Daet', T('Provincial Capitol Grounds') === 'Daet' && T('Sangguniang Panlalawigan Hall') === 'Daet');
+  check('recap: everyday words are not mistaken for barangays', T('Rizal Park') === 'Rizal Park' && T('Mabini Hall') === 'Mabini Hall' && T('Laboratory school') === 'Laboratory school');
+  check('recap: places outside the province keep their name', T('Naga City, Camarines Sur') === 'Naga City');
+  check('recap: a travel order\'s town is used when the venue says nothing', T('Covered Court', 'Labo') === 'Labo');
 })();
 
 report();

@@ -23,10 +23,13 @@ function pushAlertsFor(u){
   });
   tasksAll().forEach(function(t){
     if (t.status === 'Done') return; var c = taskCur(t); if (!c) return; var s = c.s, turn = false;
-    if (c.steps.length === 1) turn = (s.who.length ? s.who : t.assignees || []).indexOf(u) >= 0;
-    else if (s.type === 'post') turn = (s.who.length ? s.who.indexOf(u) >= 0 : (t.assignees || []).indexOf(u) >= 0) && divCanPost((userOf(u) || {}).division);
-    else if (s.who.length) turn = s.who.indexOf(u) >= 0 && !(s.type === 'proof' && taskWriter(t, c.i) === u);
-    else if (s.type === 'proof') turn = taskWriter(t, c.i) !== u && skillsOf(u).indexOf('Writer') >= 0;   // open proofreading: the writers
+    // the design and the caption can be open together: the alert is for whichever open step is theirs
+    c.open.some(function(k){ var x = c.steps[k], ok = false;
+      if (c.steps.length === 1) ok = (x.who.length ? x.who : t.assignees || []).indexOf(u) >= 0;
+      else if (x.type === 'post') ok = (x.who.length ? x.who.indexOf(u) >= 0 : (t.assignees || []).indexOf(u) >= 0) && divCanPost((userOf(u) || {}).division);
+      else if (x.who.length) ok = x.who.indexOf(u) >= 0 && !(x.type === 'proof' && taskWriter(t, k) === u);
+      else if (x.type === 'proof') ok = taskWriter(t, k) !== u && skillsOf(u).indexOf('Writer') >= 0;   // open proofreading: the writers
+      if (ok){ turn = true; s = x; c = { i: k, s: x, steps: c.steps, open: c.open }; } return ok; });
     if (turn) out.push({ to: u, id: 'turn:' + t.id + ':' + c.i + ':' + (t.sentBack ? t.sentBack.at : ''),
       title: t.sentBack ? 'Sent back to you: ' + s.name : 'Your turn: ' + s.name,
       body: t.title + (t.sentBack ? ' · “' + t.sentBack.note + '”' : t.due ? ' · ' + taskDue(t).txt : ''), url: './#tasks' });
