@@ -21,7 +21,7 @@ var SET_TABS = [['rules', 'Office rules'], ['holidays', 'Holidays'], ['tev', 'TE
 document.addEventListener('click', function(ev){ var t = ev.target.closest('[data-act="setTab"]'); if (!t) return; S.setTab = t.dataset.t; render(); });
 (function(){
   var st = document.createElement('style');
-  st.textContent = '.settabs>[data-tab]{display:none}' + SET_TABS.map(function(t){ return '.settabs.st-' + t[0] + '>[data-tab=' + t[0] + ']{display:block}'; }).join('') + '.settabs>.tabs{justify-self:start;width:max-content;max-width:100%;overflow-x:auto}';
+  st.textContent = '.settabs>[data-tab]{display:none}' + SET_TABS.map(function(t){ return '.settabs.st-' + t[0] + '>[data-tab=' + t[0] + ']{display:block}'; }).join('') + '.settabs>.tabs{justify-self:start;width:max-content;max-width:100%;overflow-x:auto}@media (max-width:640px){.settabs>.tabs{width:auto;justify-self:stretch}.settabs>.tabs button{flex:1 1 auto}}';
   document.head.appendChild(st);
 })();
 

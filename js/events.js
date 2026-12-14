@@ -330,7 +330,7 @@ window.addEventListener('resize', function(){ var n = window.innerWidth <= 640; 
    Each cell is given its column name, which the phone styles show as a label. */
 function cardLabels(root){
   (root || document).querySelectorAll('table.cards').forEach(function(t){
-    var heads = Array.prototype.map.call(t.querySelectorAll('thead th'), function(th){ return th.textContent.trim(); });
+    var heads = Array.prototype.map.call(t.querySelectorAll('thead th'), function(th){ return th.dataset.label || th.textContent.trim(); });
     t.querySelectorAll('tbody tr:not(.grp)').forEach(function(tr){
       Array.prototype.forEach.call(tr.children, function(td, i){ if (heads[i]) td.setAttribute('data-label', heads[i]); else td.removeAttribute('data-label'); });
     });

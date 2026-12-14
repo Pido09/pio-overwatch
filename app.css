@@ -2,7 +2,7 @@
    woven with a banig pattern; panels rise over its lower edge on a 12-column widget grid. */
 :root{
   --bg:#EEF3EF; --surface:#FFFFFF; --surface-2:#F3F7F4; --line:#E0E8E2; --line-strong:#C7D4CB; --field-line:#7A8E81;
-  --ink:#0E1E33; --ink-2:#34465A; --muted:#5D6D7D;
+  --ink:#0E1E33; --ink-2:#34465A; --muted:#56667A;
   --brand:#16803A; --brand-fill:#16803A; --brand-strong:#0F6B2E; --brand-soft:#E2F2E7; --brand-glow:#0F6B2E; --mint:#5BD077;
   --gold:#8A5A0B; --gold-soft:#FCF1DC; --sun:#F5B92E;
   --red:#B42318; --red-soft:#FDE8E6;
@@ -2519,3 +2519,28 @@ li.rv.sw-far[data-sw="no"]{background:color-mix(in srgb,var(--red) 26%,var(--sur
 /* Records: the small kind label above each title (Offset, Leave, Travel order, TEV, Daily report) */
 .rk{display:flex;align-items:center;gap:5px;font-size:12px;font-weight:600;color:var(--muted);margin-bottom:2px}
 .rk .i{width:13px;height:13px}
+
+/* v138 review: contrast, tap sizes and phone layouts */
+.pb-avg small{font-size:12px}
+@media (pointer:coarse){
+  .ac-t{font-size:16px}                         /* under 16px, iPhones zoom in when you tap a task */
+  .tabs button{min-height:44px}
+  .tk-quick .chip,.pb-pick .chip,.jb-chip{min-height:40px}
+  .pb-all{min-height:40px;padding:6px 14px}
+  .linkish{min-height:40px}
+  .to-head{min-height:40px}
+  .tk-row>.tk-next{min-height:44px;width:44px}
+}
+@media (max-width:640px){
+  /* task rows: title and progress get the full width, people and the next-step button sit underneath */
+  .tk-row{display:grid;grid-template-columns:34px minmax(0,1fr) auto;column-gap:10px;row-gap:8px;align-items:start}
+  .tk-row>.tk-body{grid-column:2/4}
+  .tk-row>.tk-faces{grid-row:2;grid-column:2;justify-self:start;align-self:center}
+  .tk-row>.tk-next{grid-row:2;grid-column:3}
+  .tk-prog{flex-wrap:wrap;row-gap:6px}
+  /* publication steps: three equal columns, number over label, a line between the numbers */
+  .pb-head>.pb-steps{flex:1 1 100%}
+  .pb-steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0}
+  .pb-steps li{position:relative;flex-direction:column;gap:4px;text-align:center;font-size:12.5px}
+  .pb-steps li+li::before{position:absolute;top:12px;right:calc(50% + 17px);width:calc(100% - 34px);margin:0}
+}
