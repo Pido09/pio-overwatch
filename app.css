@@ -2170,7 +2170,7 @@ li.rv.sw-far[data-sw="no"]{background:color-mix(in srgb,var(--red) 26%,var(--sur
 /* ---------- your year / month at PIO (a story, Spotify-style) ---------- */
 .wrap-card{all:unset;box-sizing:border-box;grid-column:1/-1;cursor:pointer;position:relative;overflow:hidden;display:grid;grid-template-columns:auto 1fr auto;align-items:center;column-gap:14px;padding:16px 18px;border-radius:var(--r);color:#fff;background:linear-gradient(120deg,#1DB954 0%,#0B6B2E 45%,#5B3FC4 100%);background-size:200% 100%;animation:wcShift 8s ease-in-out infinite alternate}
 .wrap-card.is-m{background-image:linear-gradient(120deg,#F5B92E 0%,#D9480F 50%,#B4235A 100%)}
-.wrap-card-seal{grid-row:1/4;width:52px;height:52px;border-radius:50%;background:#fff;padding:3px;animation:wSpin 14s linear infinite}
+.wrap-card-seal{grid-row:1/4;width:52px;height:52px;border-radius:50%;background:#fff;padding:3px}
 .wrap-card .wrap-k{grid-column:2;font-size:12px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:rgba(255,255,255,.9)}
 .wrap-card b{grid-column:2;font-family:var(--f-display);font-size:20px;font-weight:800}
 .wrap-card span:not(.wrap-k){grid-column:2;font-size:13.5px;color:rgba(255,255,255,.95)}
@@ -2191,7 +2191,7 @@ li.rv.sw-far[data-sw="no"]{background:color-mix(in srgb,var(--red) 26%,var(--sur
 .wd-ring{width:420px;height:420px;border-radius:50%;border:34px solid var(--a);opacity:.28;left:50%;top:44%;translate:-50% -50%;animation:wPulse 4s ease-in-out infinite}
 .wd-ring.r2{width:600px;height:600px;border-width:18px;opacity:.16;animation-delay:-1.3s}
 .wd-ring.r3{width:250px;height:250px;border-width:50px;opacity:.2;animation-delay:-2.6s}
-.wd-seal{position:absolute;left:50%;top:30%;width:150px;height:150px;translate:-50% -50%;border-radius:50%;background:#fff;padding:6px;box-shadow:0 20px 50px -18px rgba(0,0,0,.6);animation:wSealIn .9s cubic-bezier(.2,.9,.3,1.2) both,wSpin 30s linear .9s infinite}
+.wd-seal{position:absolute;left:50%;top:30%;width:150px;height:150px;translate:-50% -50%;border-radius:50%;background:#fff;padding:6px;box-shadow:0 20px 50px -18px rgba(0,0,0,.6);animation:wSealIn .9s cubic-bezier(.2,.9,.3,1.2) both}
 /* diagonal road stripes */
 .wd-road{width:160%;height:70px;left:-30%;top:22%;rotate:-14deg;background:repeating-linear-gradient(90deg,var(--a) 0 70px,transparent 70px 110px);opacity:.5;animation:wRoad 3s linear infinite}
 .wd-road.r2{top:36%;height:26px;opacity:.3;animation-duration:2s;animation-direction:reverse}
@@ -2251,7 +2251,7 @@ li.rv.sw-far[data-sw="no"]{background:color-mix(in srgb,var(--red) 26%,var(--sur
 @keyframes wSpin{to{rotate:360deg}}
 @keyframes wBlob{to{transform:translate(-40px,50px) rotate(40deg) scale(1.12)}}
 @keyframes wPulse{50%{scale:1.08}}
-@keyframes wSealIn{from{opacity:0;scale:.3;rotate:-120deg}}
+@keyframes wSealIn{from{opacity:0;scale:.3}}
 @keyframes wRoad{to{background-position:110px 0}}
 @keyframes wTwinkle{50%{scale:.7;rotate:45deg}}
 @keyframes wConf{to{background-position:0 110px,40px 120px,20px 190px}}
@@ -2633,3 +2633,15 @@ li.rv.sw-far[data-sw="no"]{background:color-mix(in srgb,var(--red) 26%,var(--sur
 /* v139: on phones, a row's action button (Reschedule) drops below so the name is not cut short */
 @media (max-width:640px){ .row:has(>.acts){flex-wrap:wrap} .row:has(>.acts)>.body{flex:1 1 160px} .row:not(.rv)>.acts{flex:1 0 100%;padding-left:48px} }
 .tk-amp{margin:0 6px;color:var(--muted);font-weight:500}
+/* v140: the last recap page shows the real share picture */
+.wrap-poster{all:unset;box-sizing:border-box;cursor:pointer;justify-self:center;display:block;height:min(52vh,500px);aspect-ratio:9/16;border-radius:18px;overflow:hidden;rotate:-2deg;
+  background:linear-gradient(160deg,#0B3D20,#1E0F4D);box-shadow:0 24px 60px -18px rgba(0,0,0,.75),0 0 0 1px rgba(255,255,255,.12);
+  opacity:0;scale:.92;transition:opacity .5s cubic-bezier(.2,0,0,1),scale .6s cubic-bezier(.2,.9,.3,1.15),rotate .3s cubic-bezier(.2,0,0,1)}
+.wrap-poster.is-in{opacity:1;scale:1}
+.wrap-poster img{display:block;width:100%;height:100%;object-fit:cover}
+.wrap-poster:hover{rotate:0deg}
+.wrap-poster:active{scale:.97}
+.wrap-poster:focus-visible{outline:3px solid #fff;outline-offset:4px}
+.wf-card .wrap-bye{margin-top:14px}
+@media (max-height:700px){ .wrap-poster{height:46vh} }
+@media (prefers-reduced-motion:reduce){ .wrap-poster{transition:none;rotate:0deg} }

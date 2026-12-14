@@ -4,7 +4,7 @@
    newest version and a few lines on what changed. When it differs from this page's APP_VER, a card offers
    a refresh. Checked when the app comes back to the front and every 10 minutes. Keep APP_VER, version.json
    and the cache name in sw.js the same when publishing. */
-var APP_VER = 'v139';
+var APP_VER = 'v140';
 (function(){
   var shown = null, last = 0;
   function check(force){
@@ -1333,7 +1333,7 @@ function wrapData(u, p){
   (S.leaves || []).forEach(function(l){ if (l.createdBy === u && l.username !== u && wrapIn(l.dateFrom, p)) recorded++; });
   var jobList = Object.keys(jobs).sort(function(a, b){ return jobs[b] - jobs[a]; }).map(function(k){ return [WRAP_JOB[k] || k, jobs[k], k]; });
   return { reviews: reviews, prepared: prepared, recorded: recorded, reps: reps, repTasks: repTasks, onTime: onTime, jobs: jobList, jobN: function(k){ return jobs[k] || 0; }, weekend: wk[5] + wk[6], longTo: longTo, fin: fin, made: made, holN: holN, longest: longest, bal: bal, mon: wk[0], spotsN: Object.keys(spots).length, solo: solo, earlyN: earlyN, lateN: lateN, pals: Object.keys(partners).length, months: Object.keys(months).length, skills: skillsOf(me).length,
-    top: top, towns: Object.keys(spots).filter(wrapIsTown).length, wk: wk, bigDay: bigDay, bigDayN: bigDay ? days[bigDay] : 0, early: early,
+    top: top, towns: Object.keys(spots).filter(wrapIsTown).length, townList: Object.keys(spots).filter(wrapIsTown), byMonth: months, byDay: days, wk: wk, bigDay: bigDay, bigDayN: bigDay ? days[bigDay] : 0, early: early,
     p: p, name: (me.name || '').split(' ')[0], me: me, trips: trips, events: events, best: best, bestN: best ? months[best] : 0, pal: pal ? userOf(pal) : null, palN: pal ? partners[pal] : 0,
     places: Object.keys(places).length, earned: earned, used: used, skill: skillsOf(me)[0] || '' };
 }
@@ -1411,13 +1411,10 @@ function wrapSlides(d){
   return s;
 }
 /* the last page: everything on one card, like a summary you could screenshot */
+/* the last page shows the very picture you can share; it is drawn once the page opens */
 function wrapCard(d){
-  var row = function(v, l){ return '<div><b>' + v + '</b><span>' + l + '</span></div>'; };
-  return '<div class="wrap-sum"><div class="wrap-sum-top"><img src="pio-logo.webp" alt="" class="wrap-sum-seal"><div><b>' + esc(d.me.name || d.name) + '</b><span>' + (d.p.length === 4 ? d.p + ' at PIO' : wrapName(d.p) + ' ' + d.p.slice(0, 4) + ' at PIO') + '</span></div></div>' +
-    (d.persona ? '<div class="wrap-sum-p">' + ic(d.persona.i) + esc(d.persona.name) + '</div>' : '') +
-    '<div class="wrap-sum-g">' + row(d.trips, d.trips === 1 ? 'trip' : 'trips') + row(d.events, d.events === 1 ? 'event' : 'events') + row(frac(d.earned), 'offset days') + row(d.pal ? esc(d.pal.name.split(' ')[0]) : '—', 'top partner') +
-      (d.top.length ? row(esc(d.top[0][0]), 'top place') : '') + (d.trips + d.events >= 3 ? row(dfmt({ weekday: 'short' }).format(pd('2024-01-0' + (d.wk.indexOf(Math.max.apply(null, d.wk)) + 1))), 'busiest day') : '') + '</div>' +
-    '<div class="wrap-sum-f">Provincial Information Office · Camarines Norte</div></div>' +
+  var sum = (d.me.name || d.name) + ', ' + wrapName(d.p) + ' at PIO: ' + d.trips + ' trips, ' + d.events + ' events, ' + frac(d.earned) + ' offset days' + (d.persona ? ', ' + d.persona.name : '') + (d.top.length ? ', top town ' + d.top[0][0] : '') + '.';
+  return '<button type="button" class="wrap-poster wrap-share-pic" aria-label="Your recap picture: ' + esc(sum) + ' Tap to share or save it."><img alt=""></button>' +
     '<h2 class="wrap-bye">Salamat, ' + esc(d.name) + '.</h2><p>See you in ' + wrapNext(d.p) + '.</p>';
 }
 var WRAP_DECO = {
@@ -1508,7 +1505,9 @@ function wrapCount(el, to, fr){
   if (!el || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   var t0 = performance.now() + 250, dur = 1100;
   (function step(t){ var k = Math.max(0, Math.min(1, (t - t0) / dur)), e = 1 - Math.pow(1 - k, 3), v = to * e;
-    el.textContent = fr ? frac(Math.round(v * 4) / 4) : String(Math.round(v)); if (k < 1) requestAnimationFrame(step); else el.classList.add('is-pop'); })(t0);
+    var txt = fr ? frac(Math.round(v * 4) / 4) : String(Math.round(v));
+    if (txt !== el.textContent && t - (el._tk || 0) > 55 && k > 0 && k < 1){ el._tk = t; WrapMusic.sfx('tick'); }
+    el.textContent = txt; if (k < 1) requestAnimationFrame(step); else { el.classList.add('is-pop'); if (to) WrapMusic.sfx('ding'); } })(t0);
 }
 /* "Why this persona?": your strongest numbers next to the office average */
 function wrapWhyHtml(ps){
@@ -1556,22 +1555,27 @@ function wrapFit(c){
 }
 
 /* ---------- recap music: an original loop, made on the spot with Web Audio (no files, no copyrighted songs) ---------- */
+/* The recap's soundtrack and sound effects, all made in the browser (original, nothing copied).
+   The song is drawn once into a recording and played as a seamless loop, so a busy slide or a slow
+   phone can never make it skip or stop. Effects play on top; the music ducks under the big moments. */
 var WrapMusic = (function(){
-  var ac = null, out, fx, timer = 0, next = 0, step = 0, noise = null, muted = false;
-  var BPM = 108, S16 = 60 / BPM / 4;
+  var ac = null, cx, out, fx, master, mus, sfxBus, src = null, noise = null, muted = false, song = null, want = false, ours = false;
+  var BPM = 108, S16 = 60 / BPM / 4, BAR = S16 * 16, T0 = 0.05;
   // Fmaj9 - Am7 - Dm9 - Bbmaj7 (bright, a little wistful), bass roots, an arpeggio on top
   var CH = [[53, 57, 60, 64, 67], [57, 60, 64, 67, 71], [50, 53, 57, 60, 64], [46, 50, 53, 57, 62]], BASS = [41, 45, 38, 46];
   var ARP = [0, 2, 4, 3, 1, 4, 2, 3], BASSPAT = { 0: 0, 3: 12, 6: 0, 8: 0, 10: 7, 14: 12 };
   function hz(m){ return 440 * Math.pow(2, (m - 69) / 12); }
   function env(g, t, a, peak, d){ g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(peak, t + a); g.gain.exponentialRampToValueAtTime(0.0001, t + a + d); }
-  function tone(t, f, type, peak, a, d, dest, cut){
-    var o = ac.createOscillator(), g = ac.createGain(); o.type = type; o.frequency.setValueAtTime(f, t);
+  function tone(t, f, type, peak, a, d, dest, cut, glide){
+    var o = cx.createOscillator(), g = cx.createGain(); o.type = type; o.frequency.setValueAtTime(f, t);
+    if (glide) o.frequency.exponentialRampToValueAtTime(glide, t + a + d);
     var last = o;
-    if (cut){ var lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = cut; o.connect(lp); last = lp; }
+    if (cut){ var lp = cx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = cut; o.connect(lp); last = lp; }
     last.connect(g); g.connect(dest || out); env(g, t, a, peak, d); o.start(t); o.stop(t + a + d + 0.05);
   }
-  function kick(t, v){ var o = ac.createOscillator(), g = ac.createGain(); o.frequency.setValueAtTime(140, t); o.frequency.exponentialRampToValueAtTime(42, t + 0.14); o.connect(g); g.connect(out); env(g, t, 0.004, v, 0.32); o.start(t); o.stop(t + 0.4); }
-  function hiss(t, v, type, f, d){ var s = ac.createBufferSource(), b = ac.createBiquadFilter(), g = ac.createGain(); s.buffer = noise; b.type = type; b.frequency.value = f; s.connect(b); b.connect(g); g.connect(out); env(g, t, 0.002, v, d); s.start(t); s.stop(t + d + 0.05); }
+  function kick(t, v){ var o = cx.createOscillator(), g = cx.createGain(); o.frequency.setValueAtTime(140, t); o.frequency.exponentialRampToValueAtTime(42, t + 0.14); o.connect(g); g.connect(out); env(g, t, 0.004, v, 0.32); o.start(t); o.stop(t + 0.4); }
+  function hiss(t, v, type, f, d, dest, f2){ var s = cx.createBufferSource(), b = cx.createBiquadFilter(), g = cx.createGain(); s.buffer = noise; b.type = type; b.frequency.setValueAtTime(f, t); if (f2) b.frequency.exponentialRampToValueAtTime(f2, t + d); b.Q.value = f2 ? 1.2 : 0.7; s.connect(b); b.connect(g); g.connect(dest || out); env(g, t, f2 ? d * 0.45 : 0.002, v, f2 ? d * 0.55 : d); s.start(t); s.stop(t + d + 0.05); }
+  function makeNoise(c){ var n = c.createBuffer(1, c.sampleRate, c.sampleRate), ch = n.getChannelData(0); for (var i = 0; i < ch.length; i++) ch[i] = Math.random() * 2 - 1; return n; }
   function play(n, t){
     var bar = Math.floor(n / 16) % 4, pos = n % 16, ch = CH[bar], intro = n < 32;
     if (pos === 0){ ch.forEach(function(m, i){ tone(t, hz(m), i % 2 ? 'triangle' : 'sawtooth', 0.018, 0.5, S16 * 15, fx, 1400); }); }
@@ -1581,37 +1585,93 @@ var WrapMusic = (function(){
     if (!intro && BASSPAT[pos] != null) tone(t, hz(BASS[bar] + BASSPAT[pos] - 12), 'triangle', 0.2, 0.005, S16 * 1.8, out, 600);
     if (pos % 2 === 0) tone(t, hz(ch[ARP[(pos / 2) % 8]] + 12), 'square', intro ? 0.02 : 0.03, 0.003, 0.18, fx, 2600);
   }
-  function tick(){ if (!ac) return; while (next < ac.currentTime + 0.15){ play(step++, next); next += S16; } }
+  /* draw 2 intro bars + 8 bars once; bars 6-10 loop forever (bar 6 already carries the echo of bar 5, so the seam is clean) */
+  function record(done){
+    if (song) return done(song);
+    var OC = window.OfflineAudioContext || window.webkitOfflineAudioContext; if (!OC) return;
+    var sr = 44100, oc = new OC(2, Math.ceil((T0 + BAR * 10 + 0.5) * sr), sr);
+    cx = oc; noise = makeNoise(oc); out = oc.createGain(); out.connect(oc.destination);
+    var dl = oc.createDelay(1), fb = oc.createGain(), wet = oc.createGain(); fx = oc.createGain();
+    dl.delayTime.value = S16 * 3; fb.gain.value = 0.32; wet.gain.value = 0.35;
+    fx.connect(out); fx.connect(dl); dl.connect(fb); fb.connect(dl); dl.connect(wet); wet.connect(out);
+    for (var n = 0; n < 160; n++) play(n, T0 + n * S16);
+    var p = oc.startRendering(); var fin = function(b){ song = b; done(b); };
+    if (p && p.then) p.then(fin); else oc.oncomplete = function(e){ fin(e.renderedBuffer); };
+  }
+  function begin(b){
+    if (!ac || src || !want) return;
+    src = ac.createBufferSource(); src.buffer = b; src.loop = true; src.loopStart = T0 + BAR * 6; src.loopEnd = T0 + BAR * 10;
+    src.connect(mus); src.start(ac.currentTime + 0.03);
+  }
   function level(){ return muted ? 0.0001 : 0.5; }
+  /* ---- sound effects, made on the spot on the live sound card ---- */
+  var FX = {
+    swoosh: function(t, back){ hiss(t, 0.11, 'bandpass', back ? 2600 : 380, 0.34, sfxBus, back ? 380 : 2600); },
+    tick: function(t){ tone(t, 2100, 'sine', 0.045, 0.001, 0.03, sfxBus); },
+    ding: function(t){ tone(t, hz(84), 'sine', 0.13, 0.004, 0.9, sfxBus); tone(t + 0.07, hz(91), 'sine', 0.09, 0.004, 1.1, sfxBus); tone(t, hz(96), 'triangle', 0.025, 0.003, 0.5, sfxBus); },
+    pluck: function(t, k){ tone(t, hz([72, 76, 79, 84, 88][k % 5]), 'triangle', 0.08, 0.003, 0.28, sfxBus, 3200); },
+    blip: function(t, k){ tone(t, hz(67 + k * 4), 'sine', 0.06, 0.003, 0.22, sfxBus, 0, hz(79 + k * 4)); },
+    roll: function(t){ for (var j = 0; j < 14; j++){ var at = t + 0.55 * (1 - Math.pow(1 - j / 14, 1.6)); hiss(at, 0.03 + j * 0.008, 'bandpass', 1900, 0.07, sfxBus); } },
+    reveal: function(t){ // cymbal swell, then a bright chord and a bell as the name lands
+      hiss(t, 0.09, 'highpass', 5000, 1.6, sfxBus);
+      [65, 69, 72, 76, 81].forEach(function(m, i){ tone(t, hz(m), i % 2 ? 'triangle' : 'sawtooth', 0.035, 0.01, 1.4, sfxBus, 2400); });
+      tone(t + 0.04, hz(93), 'sine', 0.1, 0.004, 1.6, sfxBus); tone(t, hz(41), 'sine', 0.22, 0.01, 0.9, sfxBus);
+    },
+    chime: function(t){ [72, 76, 79, 84].forEach(function(m, i){ tone(t + i * 0.09, hz(m + 12), 'sine', 0.08, 0.004, 0.9, sfxBus); }); }
+  };
   return {
     start: function(){
-      if (ac || !(window.AudioContext || window.webkitAudioContext)) return;
-      try {
-        ac = new (window.AudioContext || window.webkitAudioContext)();
-        var comp = ac.createDynamicsCompressor(); comp.connect(ac.destination);
-        out = ac.createGain(); out.gain.value = 0.0001; out.connect(comp);
-        var dl = ac.createDelay(1), fb = ac.createGain(), wet = ac.createGain(); fx = ac.createGain();
-        dl.delayTime.value = S16 * 3; fb.gain.value = 0.32; wet.gain.value = 0.35;
-        fx.connect(out); fx.connect(dl); dl.connect(fb); fb.connect(dl); dl.connect(wet); wet.connect(out);
-        noise = ac.createBuffer(1, ac.sampleRate, ac.sampleRate); var ch = noise.getChannelData(0); for (var i = 0; i < ch.length; i++) ch[i] = Math.random() * 2 - 1;
-        step = 0; next = ac.currentTime + 0.08;
-        out.gain.setTargetAtTime(level(), ac.currentTime, 0.6);
-        timer = setInterval(tick, 25); tick();
-        if (ac.state === 'suspended') ac.resume();
-      } catch(e){ ac = null; }
+      want = true;
+      if (!ac){
+        var AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
+        try {
+          ac = new AC(); cx = ac; ours = false;
+          var comp = ac.createDynamicsCompressor(); comp.connect(ac.destination);
+          master = ac.createGain(); master.gain.value = 0.0001; master.connect(comp);
+          mus = ac.createGain(); mus.gain.value = 1; mus.connect(master);
+          sfxBus = ac.createGain(); sfxBus.gain.value = 1; sfxBus.connect(master);
+          master.gain.setTargetAtTime(level(), ac.currentTime, 0.6);
+          // a phone may pause the sound by itself (a call, the lock screen): pick it back up
+          ac.onstatechange = function(){ if (ac && !ours && ac.state !== 'running' && ac.state !== 'closed' && !document.hidden) ac.resume(); };
+          if (ac.state === 'suspended') ac.resume();
+        } catch(e){ ac = null; return; }
+      }
+      var live = ac; record(function(b){ if (ac !== live) return; cx = ac; noise = makeNoise(ac); begin(b); });
     },
     stop: function(){
-      if (!ac) return; var a = ac; ac = null; clearInterval(timer);
-      try { out.gain.setTargetAtTime(0.0001, a.currentTime, 0.12); } catch(e){}
+      want = false; if (!ac) return; var a = ac, m = master; ac = null; src = null;
+      try { m.gain.setTargetAtTime(0.0001, a.currentTime, 0.12); } catch(e){}
       setTimeout(function(){ try { a.close(); } catch(e){} }, 700);
     },
-    mute: function(m){ muted = m; if (ac) out.gain.setTargetAtTime(level(), ac.currentTime, 0.15); },
-    wake: function(){ if (ac && ac.state === 'suspended') ac.resume(); },
-    sleep: function(){ if (ac && ac.state === 'running') ac.suspend(); }
+    mute: function(m){ muted = m; if (ac) master.gain.setTargetAtTime(level(), ac.currentTime, 0.15); },
+    wake: function(){ ours = false; if (ac && ac.state !== 'running') ac.resume(); },
+    sleep: function(){ ours = true; if (ac && ac.state === 'running') ac.suspend(); },
+    /* play a sound effect now (or `at` seconds from now); quiet while muted */
+    sfx: function(name, at, k){
+      if (!ac || muted || ac.state !== 'running' || !FX[name] || !noise) return;
+      cx = ac; try { FX[name](ac.currentTime + (at || 0) + 0.01, k || 0); } catch(e){}
+    },
+    /* let the music step back for a big moment */
+    duck: function(sec){ if (!ac) return; var t = ac.currentTime; mus.gain.cancelScheduledValues(t); mus.gain.setTargetAtTime(0.3, t, 0.08); mus.gain.setTargetAtTime(1, t + (sec || 1.5), 0.4); }
   };
 })();
 
+function wrapPosterIn(el, d){
+  var b = el.querySelector('.wrap-poster img'); if (!b) return;
+  if (!d.persona) d.persona = wrapPersona(d);
+  wrapShareBlob(d).then(function(blob){ b.onload = function(){ b.parentNode.classList.add('is-in'); }; b.src = URL.createObjectURL(blob); }).catch(function(){ b.parentNode.hidden = true; });
+}
+function wrapSounds(s, dir){
+  if (dir) WrapMusic.sfx('swoosh', 0, dir === 'prev' ? 1 : 0);   // a rising swoosh forward, a falling one back
+  if (s.persona){ WrapMusic.duck(2.6); WrapMusic.sfx('roll', 0.1); WrapMusic.sfx('reveal', 0.75); }
+  else if (s.list) s.list.slice(0, 5).forEach(function(r, k){ WrapMusic.sfx('pluck', 0.1 + k * 0.09, k); });
+  else if (s.why && s.why.alt) s.why.alt.forEach(function(r, k){ WrapMusic.sfx('blip', 0.35 + k * 0.12, k); });
+  else if (s.f === 'card'){ WrapMusic.duck(1.2); WrapMusic.sfx('chime', 0.2); }
+  else if (s.f === 'seal' && !dir) WrapMusic.sfx('chime', 0.5);
+}
+var WRAP_CLOSE = null;   // closes the recap that is open, so two can never run (and stop each other's music)
 function wrapOpen(p){
+  if (WRAP_CLOSE) WRAP_CLOSE(true);
   p = String(p || wrapYear() || wrapLastMonth()); WRAP_ALL = {};
   var d = wrapData(S.me.username, p), slides = wrapSlides(d), i = 0, nm = wrapName(p);
   var still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -1620,7 +1680,8 @@ function wrapOpen(p){
   document.body.appendChild(o); document.body.classList.add('locked');
   var back = document.activeElement;
   WrapMusic.mute(muted); WrapMusic.start();
-  function close(){ WrapMusic.stop(); o.remove(); document.body.classList.remove('locked'); document.removeEventListener('keydown', key); document.removeEventListener('visibilitychange', vis); lSet('pio_wrap_seen_' + p, '1'); render(); if (back && back.focus) back.focus(); }
+  var gone = false;
+  function close(swap){ if (gone) return; gone = true; WRAP_CLOSE = null; if (!swap) WrapMusic.stop(); o.remove(); document.body.classList.remove('locked'); document.removeEventListener('keydown', key); document.removeEventListener('visibilitychange', vis); lSet('pio_wrap_seen_' + p, '1'); render(); if (back && back.focus) back.focus(); }
   function dur(s){ return s.f === 'card' ? 0 : s.list || s.why || s.week ? 9 : s.persona ? 8 : 6.5; }
   function sync(){
     o.classList.toggle('is-paused', paused || held);
@@ -1648,10 +1709,12 @@ function wrapOpen(p){
     if (!still && s.f !== 'card') wrapSplit(c.querySelector('h2'), s.n != null || s.list || s.week ? 0.42 : 0.2);
     wrapFit(c);
     if (num) wrapCount(c.querySelector('.wrap-n'), s.n, s.frac);
+    wrapSounds(s, dir);
+    if (s.f === 'card') wrapPosterIn(el, d);
     var bar = el.querySelector('.wrap-bars .now b'); if (bar && t) bar.addEventListener('animationend', function(){ if (slides[i] === s && !paused){ ox = '50%'; oy = '50%'; go(i + 1, 'next'); } });
     el.querySelector('.wrap-next').focus({ preventScroll: true }); }
   function go(k, dir){ if (k >= slides.length) return close(); if (k < 0) return; var was = i; i = k; if (i !== was || !dir) draw(dir || 'next'); else draw('again'); }
-  function key(e){ ox = '50%'; oy = '50%'; if (e.key === 'Escape') close(); else if (e.key === 'ArrowRight') go(i + 1, 'next'); else if (e.key === 'ArrowLeft' && i) go(i - 1, 'prev'); else if (e.key === ' ' && !still && !e.target.closest('button')){ e.preventDefault(); paused = !paused; sync(); } }
+  function key(e){ ox = '50%'; oy = '50%'; if (e.key === 'Escape') close(); else if (e.key === 'ArrowRight') go(i + 1, 'next'); else if (e.key === 'ArrowLeft' && i) go(i - 1, 'prev'); else if (e.key === ' ' && !still && !(e.target.closest && e.target.closest('button'))){ e.preventDefault(); paused = !paused; sync(); } }
   function vis(){ if (document.hidden){ WrapMusic.sleep(); held = true; } else { WrapMusic.wake(); held = false; } sync(); }
   // press and hold anywhere to pause, like a story; a quick tap moves on (left third goes back)
   o.addEventListener('pointerdown', function(e){ WrapMusic.wake(); if (e.target.closest('button')) return; downAt = Date.now(); held = true; sync(); });
@@ -1669,7 +1732,7 @@ function wrapOpen(p){
     var r = o.getBoundingClientRect();
     if (e.clientX < r.left + r.width / 3) go(i - 1, 'prev'); else go(i + 1, 'next');
   });
-  document.addEventListener('keydown', key); document.addEventListener('visibilitychange', vis); draw();
+  document.addEventListener('keydown', key); document.addEventListener('visibilitychange', vis); WRAP_CLOSE = close; draw();
 }
 (function(){
   var VD = viewDashboard;
@@ -1694,40 +1757,109 @@ document.addEventListener('click', function(ev){ var t = ev.target.closest('[dat
    ===================================================================== */
 
 /* ---------- share your recap: the summary card drawn as a picture (1080 × 1920) ---------- */
+/* the share picture: a story-sized poster (1080 × 1920) with the persona, the numbers, the towns and the months */
+var WRAP_TOWN_SHORT = { 'Jose Panganiban': 'J. Panganiban', 'San Lorenzo Ruiz': 'San Lorenzo Ruiz', 'Santa Elena': 'Sta. Elena' };
 function wrapShareBlob(d){
   var W = 1080, H = 1920, c = document.createElement('canvas'); c.width = W; c.height = H; var g = c.getContext('2d');
-  var rr = function(x, y, w, h, r, fill){ g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); g.fillStyle = fill; g.fill(); };
-  var fit = function(t, max, size, weight){ var s = size; do { g.font = weight + ' ' + s + 'px Montserrat, sans-serif'; s -= 2; } while (g.measureText(t).width > max && s > 20); return t; };
-  var seal = new Image(); seal.src = 'pio-logo.webp';
-  return Promise.all([document.fonts ? document.fonts.load('900 80px Montserrat') : 0, document.fonts ? document.fonts.load('800 40px Montserrat') : 0,
-    new Promise(function(r){ seal.onload = r; seal.onerror = r; })]).then(function(){
-    var bg = g.createLinearGradient(0, 0, W, H); bg.addColorStop(0, '#0A3A1D'); bg.addColorStop(.55, '#0E5A2C'); bg.addColorStop(1, '#2A1670'); g.fillStyle = bg; g.fillRect(0, 0, W, H);
-    // colour shapes
-    g.globalAlpha = .55; g.fillStyle = '#1DB954'; g.beginPath(); g.arc(W - 80, 180, 330, 0, 7); g.fill();
-    g.fillStyle = '#A78BFA'; g.globalAlpha = .35; g.beginPath(); g.arc(60, H - 200, 380, 0, 7); g.fill(); g.globalAlpha = 1;
-    // confetti
-    var cols = ['#FFD23F', '#FF6B9A', '#4CC9F0', '#C6F432'];
-    for (var k = 0; k < 70; k++){ g.fillStyle = cols[k % 4]; g.beginPath(); g.arc((k * 197) % W, (k * 331) % H, 5 + (k % 3) * 2, 0, 7); g.fill(); }
-    // header
-    if (seal.naturalWidth){ g.fillStyle = '#fff'; g.beginPath(); g.arc(W / 2, 250, 118, 0, 7); g.fill(); g.drawImage(seal, W / 2 - 110, 140, 220, 220); }
-    g.textAlign = 'center'; g.fillStyle = '#fff';
-    g.font = '800 40px Montserrat, sans-serif'; g.fillText(d.p.length === 4 ? 'MY ' + d.p + ' AT PIO' : 'MY ' + wrapName(d.p).toUpperCase() + ' ' + d.p.slice(0, 4) + ' AT PIO', W / 2, 450);
-    fit(d.me.name || d.name, W - 160, 84, 900); g.fillText(d.me.name || d.name, W / 2, 560);
-    // persona pill
-    if (d.persona){ var pt = d.persona.name; g.font = '800 46px Montserrat, sans-serif'; var pw = g.measureText(pt).width + 90;
-      var pg = g.createLinearGradient(W / 2 - pw / 2, 0, W / 2 + pw / 2, 0); pg.addColorStop(0, '#FFE066'); pg.addColorStop(1, '#FF4FD8'); rr(W / 2 - pw / 2, 610, pw, 96, 48, pg);
-      g.fillStyle = '#1A0624'; g.fillText(pt, W / 2, 674); }
-    // tiles
-    var tiles = [[String(d.trips), d.trips === 1 ? 'trip' : 'trips', '#EDE7FF'], [String(d.events), d.events === 1 ? 'event' : 'events', '#FFE3EC'], [frac(d.earned), 'offset days', '#FFF3C4'],
-      [d.pal ? d.pal.name.split(' ')[0] : '—', 'top partner', '#DDF3FB'], [d.top.length ? d.top[0][0] : '—', 'top place', '#D9F7F2'],
-      [d.trips + d.events >= 3 ? dfmt({ weekday: 'long' }).format(pd('2024-01-0' + (d.wk.indexOf(Math.max.apply(null, d.wk)) + 1))) : '—', 'busiest day', '#EEFBC9']];
-    rr(70, 770, W - 140, 900, 48, '#fff');
-    tiles.forEach(function(t, k){ var x = 110 + (k % 2) * 440, y = 810 + Math.floor(k / 2) * 280; rr(x, y, 420, 250, 32, t[2]);
-      g.textAlign = 'left'; g.fillStyle = '#111'; fit(t[0], 360, 96, 900); g.fillText(t[0], x + 32, y + 140);
-      g.font = '700 34px "Public Sans", sans-serif'; g.fillStyle = '#444'; g.fillText(t[1], x + 32, y + 206); });
-    g.textAlign = 'center'; g.fillStyle = '#1B7A3A'; g.font = '800 30px Montserrat, sans-serif'; g.fillText('PROVINCIAL INFORMATION OFFICE · CAMARINES NORTE', W / 2, 1640);
-    g.fillStyle = '#fff'; g.font = '900 72px Montserrat, sans-serif'; g.fillText('Salamat!', W / 2, 1790);
-    g.font = '700 34px "Public Sans", sans-serif'; g.globalAlpha = .9; g.fillText('PIO Overwatch', W / 2, 1850); g.globalAlpha = 1;
+  var F = 'Montserrat, sans-serif', B = '"Public Sans", sans-serif';
+  var LIME = '#C6F432', PINK = '#FF4FD8', SUN = '#FFE066', SKY = '#4CC9F0', INK = '#160A22';
+  var path = function(x, y, w, h, r){ r = Math.min(r, w / 2, h / 2); g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); };
+  var rr = function(x, y, w, h, r, fill){ path(x, y, w, h, r); g.fillStyle = fill; g.fill(); };
+  var font = function(sz, wt, fam){ g.font = (wt || 800) + ' ' + sz + 'px ' + (fam || F); };
+  var fit = function(t, max, size, wt, fam){ var sz = size; do { font(sz, wt, fam); sz -= 2; } while (g.measureText(t).width > max && sz > 16); };
+  var text = function(t, x, y, col, al){ g.fillStyle = col; g.textAlign = al || 'left'; g.fillText(t, x, y); };
+  var wrapLines = function(t, max){ var w = String(t).split(' '), out = [], cur = ''; w.forEach(function(x){ var n = cur ? cur + ' ' + x : x; if (g.measureText(n).width > max && cur){ out.push(cur); cur = x; } else cur = n; }); if (cur) out.push(cur); return out; };
+  var img = function(src){ var im = new Image(); return new Promise(function(r){ im.onload = function(){ r(im); }; im.onerror = function(){ r(null); }; im.src = src; }); };
+  var icon = function(n, col){ return img('data:image/svg+xml;charset=utf-8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="96" height="96" fill="none" stroke="' + col + '" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + (ICONS[n] || ICONS.star) + '</svg>')); };
+  var ps = d.persona, yr = d.p.length === 4;
+  return Promise.all([document.fonts ? document.fonts.load('900 80px Montserrat') : 0, document.fonts ? document.fonts.load('800 40px Montserrat') : 0, document.fonts ? document.fonts.load('600 30px "Public Sans"') : 0,
+    img('pio-logo.webp'), icon(ps ? ps.i : 'star', INK)]).then(function(r){
+    var seal = r[3], pic = r[4];
+    /* ---- background: deep green into violet, glowing blobs, a faint grid, confetti ---- */
+    var bg = g.createLinearGradient(0, 0, W * 0.4, H); bg.addColorStop(0, '#04170B'); bg.addColorStop(.5, '#0B3D20'); bg.addColorStop(1, '#1E0F4D'); g.fillStyle = bg; g.fillRect(0, 0, W, H);
+    [[W - 60, 260, 420, '#1DB954', .5], [80, 1180, 380, '#7C3AED', .45], [W - 120, 1700, 360, PINK, .28], [200, 120, 260, LIME, .18]].forEach(function(b){
+      var rg = g.createRadialGradient(b[0], b[1], 0, b[0], b[1], b[2]); rg.addColorStop(0, b[3]); rg.addColorStop(1, 'rgba(0,0,0,0)'); g.globalAlpha = b[4]; g.fillStyle = rg; g.fillRect(b[0] - b[2], b[1] - b[2], b[2] * 2, b[2] * 2); });
+    g.globalAlpha = .05; g.strokeStyle = '#fff'; g.lineWidth = 2; for (var gx = 0; gx <= W; gx += 90){ g.beginPath(); g.moveTo(gx, 0); g.lineTo(gx, H); g.stroke(); } for (var gy = 0; gy <= H; gy += 90){ g.beginPath(); g.moveTo(0, gy); g.lineTo(W, gy); g.stroke(); }
+    g.globalAlpha = .75; var cols = [SUN, PINK, SKY, LIME];
+    // confetti only along the edges and around the title, never over the cards
+    for (var k = 0; k < 40; k++){ var side = k % 4, cy = (k * 389 + 70) % H, cx = side === 0 ? 18 + (k * 7) % 34 : side === 1 ? W - 18 - (k * 11) % 34 : side === 2 ? 640 + (k * 53) % 380 : 700 + (k * 37) % 330; if (side > 1) cy = 190 + (k * 97) % 330; g.save(); g.translate(cx, cy); g.rotate(k); g.fillStyle = cols[k % 4]; if (k % 3) g.fillRect(-9, -3, 18, 6); else { g.beginPath(); g.arc(0, 0, 5, 0, 7); g.fill(); } g.restore(); }
+    g.globalAlpha = 1;
+
+    /* ---- header ---- */
+    if (seal){ g.fillStyle = '#fff'; g.beginPath(); g.arc(112, 112, 46, 0, 7); g.fill(); g.drawImage(seal, 70, 70, 84, 84); }
+    font(30, 800); text('PIO OVERWATCH', 178, 104, '#fff'); font(24, 600, B); text('Provincial Information Office', 178, 138, 'rgba(255,255,255,.7)');
+    var tag = yr ? d.p + ' RECAP' : 'MONTHLY RECAP'; font(26, 900); var tw = g.measureText(tag).width + 48; rr(W - 70 - tw, 80, tw, 60, 30, LIME); text(tag, W - 70 - tw / 2, 120, INK, 'center');
+
+    /* ---- title ---- */
+    fit(d.me.name || d.name, W - 140, 64, 800); text(d.me.name || d.name, 70, 262, '#fff');
+    var big = yr ? d.p : wrapName(d.p).split(' ')[0].toUpperCase(); fit(big, W - 140, yr ? 250 : 170, 900);
+    var tg = g.createLinearGradient(70, 0, 70 + g.measureText(big).width, 0); tg.addColorStop(0, SUN); tg.addColorStop(.55, PINK); tg.addColorStop(1, SKY);
+    text(big, 64, yr ? 470 : 440, tg);
+    font(40, 800); text(yr ? 'MY YEAR AT PIO' : 'MY ' + d.p.slice(0, 4) + ' MONTH AT PIO', 72, 515, '#fff');
+
+    /* ---- persona card ---- */
+    var py = 550, ph = 280;
+    var pg = g.createLinearGradient(70, py, W - 70, py + ph); pg.addColorStop(0, SUN); pg.addColorStop(1, PINK); rr(70, py, W - 140, ph, 44, pg);
+    g.save(); path(70, py, W - 140, ph, 44); g.clip(); g.globalAlpha = .18; g.fillStyle = '#fff'; for (var sx = -200; sx < W; sx += 70){ g.beginPath(); g.moveTo(sx, py + ph); g.lineTo(sx + 160, py); g.lineTo(sx + 190, py); g.lineTo(sx + 30, py + ph); g.fill(); } g.restore(); g.globalAlpha = 1;
+    rr(110, py + 40, 150, 150, 40, 'rgba(255,255,255,.55)'); if (pic) g.drawImage(pic, 137, py + 67, 96, 96);
+    font(26, 900); text('MY PERSONA', 296, py + 72, 'rgba(22,10,34,.7)');
+    fit(ps ? ps.name : 'The Steady One', W - 140 - 260, 66, 900); text(ps ? ps.name : 'The Steady One', 294, py + 142, INK);
+    if (ps && ps.rank){ font(24, 900); var rt = ps.rank.toUpperCase(), rw = g.measureText(rt).width + 40; rr(296, py + 164, rw, 44, 22, INK); text(rt, 296 + rw / 2, py + 195, SUN, 'center'); }
+    if (ps && ps.line){ fit(ps.line, W - 140 - 80, 30, 600, B); text(ps.line, 110, py + 246, INK); }
+
+    /* ---- the big three ---- */
+    var ny = 860, nums = [[String(d.trips), d.trips === 1 ? 'trip' : 'trips', SKY], [String(d.events), d.events === 1 ? 'event covered' : 'events covered', PINK], [frac(d.earned), 'offset days', LIME]];
+    nums.forEach(function(n, i){ var x = 70 + i * 320; rr(x, ny, 300, 170, 36, 'rgba(255,255,255,.08)'); rr(x + 30, ny + 140, 60, 8, 4, n[2]);
+      fit(n[0], 250, 96, 900); text(n[0], x + 28, ny + 96, '#fff'); font(26, 700, B); text(n[1], x + 30, ny + 128, 'rgba(255,255,255,.75)'); });
+
+    /* ---- quick facts ---- */
+    var facts = [];
+    if (d.pal) facts.push(['Top partner', d.pal.name.split(' ')[0]]);
+    if (d.trips + d.events >= 2) facts.push(['Busiest day', ['Mondays', 'Tuesdays', 'Wednesdays', 'Thursdays', 'Fridays', 'Saturdays', 'Sundays'][d.wk.indexOf(Math.max.apply(null, d.wk))]]);
+    if (d.longest > 1 && d.longTo) facts.push(['Longest trip', d.longest + ' days']);
+    else if (d.bigDay && d.bigDayN > 1) facts.push(['Biggest day', fDate(d.bigDay, { month: 'short', day: 'numeric' })]);
+    var fy = 1055, fw = facts.length ? (W - 140 - (facts.length - 1) * 20) / facts.length : 0;
+    facts.slice(0, 3).forEach(function(f, i){ var x = 70 + i * (fw + 20); rr(x, fy, fw, 100, 30, 'rgba(255,255,255,.95)');
+      font(20, 800); text(f[0].toUpperCase(), x + 26, fy + 36, '#6B5A7A'); fit(f[1], fw - 52, 36, 900); text(f[1], x + 26, fy + 80, INK); });
+    var cy0 = facts.length ? 1180 : 1055;
+
+    /* ---- top towns + the months ---- */
+    var cw = (W - 160) / 2, ch = 330;
+    rr(70, cy0, cw, ch, 36, 'rgba(255,255,255,.08)');
+    font(24, 900); text(d.top.every(function(x){ return wrapIsTown(x[0]); }) ? 'TOP TOWNS' : 'TOP PLACES', 100, cy0 + 52, LIME);
+    var top = d.top.slice(0, 3), mx = top.length ? top[0][1] : 1;
+    if (!top.length){ font(28, 600, B); text('No trips this time', 100, cy0 + 110, 'rgba(255,255,255,.7)'); }
+    top.forEach(function(t, i){ var y = cy0 + 82 + i * 72, bw = Math.max(90, (cw - 60) * t[1] / mx);
+      rr(100, y, bw, 58, 18, i ? 'rgba(255,255,255,.14)' : LIME);
+      font(26, 900); text(String(i + 1), 120, y + 39, i ? '#fff' : INK); fit(t[0], cw - 170, 28, 800); text(t[0], 152, y + 39, i ? '#fff' : INK);
+      font(24, 800); text(String(t[1]), 100 + cw - 60 - 16, y + 39, i ? 'rgba(255,255,255,.8)' : (bw > cw - 120 ? INK : '#fff'), 'right'); });
+
+    var mx0 = 90 + cw; rr(mx0, cy0, cw, ch, 36, 'rgba(255,255,255,.08)');
+    var bars, lbl;
+    if (yr){ bars = []; for (var m = 1; m <= 12; m++) bars.push(d.byMonth[d.p + '-' + (m < 10 ? '0' : '') + m] || 0); lbl = 'JFMAMJJASOND'.split(''); }
+    else { bars = d.wk.slice(); lbl = 'MTWTFSS'.split(''); }
+    var bmax = Math.max.apply(null, bars) || 1, bi = bars.indexOf(bmax);
+    font(24, 900); text(yr ? 'MONTH BY MONTH' : 'DAY BY DAY', mx0 + 30, cy0 + 52, SKY);
+    var bw2 = (cw - 60) / bars.length;
+    bars.forEach(function(v, i){ var hgt = v ? Math.max(14, 170 * v / bmax) : 6, x = mx0 + 30 + i * bw2;
+      rr(x + 3, cy0 + 270 - hgt, bw2 - 6, hgt, Math.min(10, (bw2 - 6) / 2), i === bi && v ? SKY : 'rgba(255,255,255,.25)');
+      font(20, 800); text(lbl[i], x + bw2 / 2, cy0 + 306, i === bi && v ? SKY : 'rgba(255,255,255,.6)', 'center'); });
+    if (bars.some(Boolean)){ font(24, 700, B); text(yr ? 'Busiest: ' + wrapName(d.best || '').split(' ')[0] : '', mx0 + 30, cy0 + 86, 'rgba(255,255,255,.75)'); }
+
+    /* ---- the 12 towns, the ones you reached lit up ---- */
+    var ty = cy0 + ch + 25, all = WRAP_TOWNS.map(function(t){ return t[0]; }).sort(), got = d.townList || [];
+    rr(70, ty, W - 140, 270, 36, 'rgba(255,255,255,.08)');
+    font(24, 900); text('THE 12 TOWNS OF CAMARINES NORTE', 100, ty + 52, SUN);
+    font(24, 900); text(got.length + ' / 12', W - 100, ty + 52, '#fff', 'right');
+    var pw = (W - 200 - 3 * 14) / 4;
+    all.forEach(function(t, i){ var x = 100 + (i % 4) * (pw + 14), y = ty + 76 + Math.floor(i / 4) * 62, on = got.indexOf(t) >= 0;
+      rr(x, y, pw, 52, 26, on ? SUN : 'rgba(255,255,255,.07)'); if (!on){ g.strokeStyle = 'rgba(255,255,255,.18)'; g.lineWidth = 2; path(x + 1, y + 1, pw - 2, 50, 25); g.stroke(); }
+      fit(WRAP_TOWN_SHORT[t] || t, pw - 30, 24, on ? 900 : 700); text(WRAP_TOWN_SHORT[t] || t, x + pw / 2, y + 34, on ? INK : 'rgba(255,255,255,.55)', 'center'); });
+
+    /* ---- sign-off ---- */
+    var fy2 = ty + 270;
+    font(60, 900); text('Salamat!', W / 2, fy2 + 56, '#fff', 'center');
+    font(22, 700, B); text('Provincial Information Office · Camarines Norte', W / 2, fy2 + 90, 'rgba(255,255,255,.7)', 'center');
     return new Promise(function(r){ c.toBlob(r, 'image/png'); });
   });
 }
@@ -1743,13 +1875,13 @@ function wrapShare(d, btn){
 }
 (function(){
   var WC = wrapCard;
-  wrapCard = function(d){ return WC(d).replace('<h2 class="wrap-bye">', '<button type="button" class="wrap-share">' + ic('upload') + (navigator.canShare ? 'Share my recap' : 'Save as picture') + '</button><h2 class="wrap-bye">'); };
+  wrapCard = function(d){ return WC(d).replace('</button><h2 class="wrap-bye">', '</button>' + '<button type="button" class="wrap-share">' + ic('upload') + (navigator.canShare ? 'Share my recap' : 'Save as picture') + '</button><h2 class="wrap-bye">'); };
   // the share button sits on the last page; hand it the period's numbers
   var WO = wrapOpen;
   wrapOpen = function(p){
     WO(p); var o = document.querySelector('.wrap-o'); if (!o) return;
     var per = String(p || wrapYear() || wrapLastMonth());
-    o.addEventListener('click', function(e){ var b = e.target.closest('.wrap-share'); if (!b) return; e.stopPropagation();
+    o.addEventListener('click', function(e){ var b = e.target.closest('.wrap-share, .wrap-share-pic'); if (!b) return; e.stopPropagation(); if (b.classList.contains('wrap-share-pic')) b = o.querySelector('.wrap-s:not(.is-out) .wrap-share') || b;
       var d = wrapData(S.me.username, per); d.persona = wrapPersona(d); wrapShare(d, b); }, true);
   };
 })();
@@ -1876,30 +2008,6 @@ function trkMini(t, words){
   var TR = toRow;
   toRow = function(t){ var h = TR(t); if (t.status === 'Cancelled') return h; return h.replace(/<span class="to-sum"><span class="pill [^"]*">[^<]*<\/span>/, '<span class="to-sum">' + trkMini(t, true)); };
 })();
-
-/* share picture: persona icon and its line, works for months too */
-var WSB = wrapShareBlob;
-function svgImg(name, col){
-  var svg = ic(name).replace('<svg class="i"', '<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" fill="none" stroke="' + col + '" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"');
-  return new Promise(function(r){ var im = new Image(); im.onload = function(){ r(im); }; im.onerror = function(){ r(null); }; im.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg); });
-}
-wrapShareBlob = function(d){
-  var ps = d.persona;
-  if (!ps) return WSB(d);
-  // draw the base picture, then lay the persona icon and line over it
-  return Promise.all([WSB(d), svgImg(ps.i || 'star', '#1A0624')]).then(function(r){
-    var blob = r[0], icon = r[1];
-    return new Promise(function(res){
-      var im = new Image(); im.onload = function(){
-        var c = document.createElement('canvas'); c.width = im.width; c.height = im.height; var g = c.getContext('2d'); g.drawImage(im, 0, 0);
-        g.font = '800 46px Montserrat, sans-serif'; var pw = g.measureText(ps.name).width + 90, x0 = 540 - pw / 2;
-        if (icon){ g.fillStyle = '#FFE066'; g.beginPath(); g.arc(x0 - 58, 658, 46, 0, 7); g.fill(); g.drawImage(icon, x0 - 86, 630, 56, 56); }
-        if (ps.line){ g.textAlign = 'center'; g.fillStyle = 'rgba(255,255,255,.92)'; g.font = '600 30px "Public Sans", sans-serif'; g.fillText(String(ps.line).slice(0, 60), 540, 745); }
-        URL.revokeObjectURL(im.src); c.toBlob(res, 'image/png');
-      }; im.src = URL.createObjectURL(blob);
-    });
-  });
-};
 
 /* ---------- every recap, any time: past years, this year so far, and past months ---------- */
 function wrapPeriods(u){
