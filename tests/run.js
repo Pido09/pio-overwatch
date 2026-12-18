@@ -458,6 +458,20 @@ withState(Object.assign({}, base, { me: users[0] }), function(){
   check('recap: a travel order\'s town is used when the venue says nothing', T('Covered Court', 'Labo') === 'Labo');
 })();
 
+/* ---------- 12. weekly accomplishment report ---------- */
+(function(){
+  const E = engine({ users: [{ username: 'adm', name: 'Admin One', role: 'admin', active: true },
+    { username: 'bob', name: 'Bob Cruz', role: 'employee', active: true },
+    { username: 'ana', name: 'Ana Cruz', role: 'employee', active: true }] });
+  const ws = G.accWeekStart(D(0)), fut = G.accWeekStart(D(14));
+  const r = E.run('bob', 'saveWeekly', { week: ws, lines: JSON.stringify(['Video documentation: Flag ceremony']), submit: '1' });
+  const doc = E.dump().accomps && E.dump().accomps[0];
+  check('staff can save their weekly accomplishment report', r.ok && doc && doc.weekly && doc.weekly[ws] && doc.weekly[ws].lines[0] === 'Video documentation: Flag ceremony', r.error || doc);
+  check('future weekly reports are refused', !E.run('bob', 'saveWeekly', { week: fut, lines: ['Future item'] }).ok);
+  check('staff cannot edit another person\'s weekly report', !E.run('bob', 'saveWeekly', { username: 'ana', week: ws, lines: ['Other user'] }).ok);
+  check('an invalid week date is refused', !E.run('bob', 'saveWeekly', { week: 'not-a-date', lines: ['Bad week'] }).ok);
+})();
+
 report();
 function report(){
   console.log('');

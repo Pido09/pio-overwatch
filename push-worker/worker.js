@@ -31,16 +31,22 @@ async function who(req, env){
   if (!f.username || !f.active || f.active.booleanValue !== true) return null;
   return f.username.stringValue;
 }
-/* 4:30 PM: everyone with phone alerts who has not submitted today gets "send your accomplishment report"; tapping it opens today's daily report */
-async function dailyReminder(env){
-  const day = new Date(Date.now() + 8 * 36e5).toISOString().slice(0, 10);   // Manila date
+/* Friday 4:30 PM: everyone with phone alerts who has not submitted this week gets "send your accomplishment report"; tapping it opens this week's report */
+function manilaWeekStart(){
+  const d = new Date(Date.now() + 8 * 36e5);
+  const w = d.getUTCDay();
+  d.setUTCDate(d.getUTCDate() - (w === 0 ? 6 : w - 1));
+  return d.toISOString().slice(0, 10);
+}
+async function weeklyReminder(env){
+  const wk = manilaWeekStart();
   const keys = { publicKey: env.VAPID_PUBLIC, privateJwk: env.VAPID_PRIVATE, subject: env.VAPID_SUBJECT };
-  const msg = { title: 'Accomplishment report', body: 'It’s 4:30. Send your accomplishment report for today.', url: './?go=daily#accomp', tag: 'daily:' + day };
+  const msg = { title: 'Weekly accomplishment report', body: 'It’s Friday 4:30. Send your accomplishment report for this week.', url: './?go=weekly#accomp', tag: 'weekly:' + wk };
   let cursor;
   do {
     const page = await env.SUBS.list({ prefix: 'u:', cursor: cursor }); cursor = page.list_complete ? null : page.cursor;
     for (const k of page.keys){
-      if (await env.SUBS.get('d:' + day + ':' + k.name.slice(2))) continue;   // already submitted today
+      if (await env.SUBS.get('w:' + wk + ':' + k.name.slice(2))) continue;   // already submitted this week
       const subs = await getList(env, k.name), gone = [];
       for (const s of subs){ try { const st = await send(s, msg, keys); if (st === 404 || st === 410) gone.push(s.endpoint); } catch (e) {} }
       if (gone.length) await env.SUBS.put(k.name, JSON.stringify(subs.filter(function(s){ return gone.indexOf(s.endpoint) < 0; })));
@@ -76,11 +82,11 @@ export default {
       await env.SUBS.put('u:' + me, JSON.stringify(list));
       return json({ ok: true }, 200, cors);
     }
-    // a daily accomplishment report was submitted: no 4:30 reminder for that person that day
-    if (path === '/dailydone'){
-      const day = String(body.date || '');
-      if (!/^\d{4}-\d\d-\d\d$/.test(day)) return json({ error: 'Bad date' }, 400, cors);
-      await env.SUBS.put('d:' + day + ':' + me, '1', { expirationTtl: 3 * 86400 });
+    // a weekly accomplishment report was submitted: no Friday 4:30 reminder for that person that week
+    if (path === '/weekdone' || path === '/dailydone'){
+      const wk = String(body.week || body.date || '');
+      if (!/^\d{4}-\d\d-\d\d$/.test(wk)) return json({ error: 'Bad date' }, 400, cors);
+      await env.SUBS.put('w:' + wk + ':' + me, '1', { expirationTtl: 10 * 86400 });
       return json({ ok: true }, 200, cors);
     }
     if (path === '/notify'){
@@ -104,9 +110,9 @@ export default {
     }
     return json({ error: 'Not found' }, 404, cors);
   },
-  // Cron Triggers (wrangler.toml): every few hours read the Page's newest posts; at 4:30 PM on weekdays remind everyone who has not sent today's daily report
+  // Cron Triggers (wrangler.toml): every few hours read the Page's newest posts; at 4:30 PM on Fridays remind everyone who has not sent this week's report
   async scheduled(event, env, ctx){
-    if (event.cron === '30 8 * * 1-5'){ ctx.waitUntil(dailyReminder(env).catch(function(e){ console.log('daily reminder', e.message); })); return; }
+    if (event.cron === '30 8 * * 5' || event.cron === '30 8 * * 1-5'){ ctx.waitUntil(weeklyReminder(env).catch(function(e){ console.log('weekly reminder', e.message); })); return; }
     if (env.FB_TOKEN) ctx.waitUntil(fbScan(env).catch(function(e){ console.log('fb scan', e.message); }));
   }
 };

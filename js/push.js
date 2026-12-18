@@ -63,13 +63,13 @@ function pushSend(items){ if (items.length) pushPost('/notify', { items: items.s
   };
 })();
 
-/* a submitted daily report for today: the worker skips that person's 4:30 reminder */
+/* a submitted weekly report: the worker skips that person's Friday 4:30 reminder */
 (function(){
   var A = act;
   act = function(a, p){
     var r = A.apply(this, arguments);
-    if (a === 'saveDaily' && p && p.submit && p.date === today() && pushCfg() && typeof LIVE !== 'undefined' && LIVE)
-      r.then(function(){ return pushPost('/dailydone', { date: p.date, u: p.username || S.me.username }); }).catch(function(){});
+    if (a === 'saveWeekly' && p && p.submit && p.week && pushCfg() && typeof LIVE !== 'undefined' && LIVE)
+      r.then(function(){ return pushPost('/weekdone', { week: p.week }); }).catch(function(){});
     return r;
   };
 })();
@@ -77,7 +77,7 @@ function pushSend(items){ if (items.length) pushPost('/notify', { items: items.s
 function pushAskHtml(){
   if (!pushReady() || typeof Notification === 'undefined') return '';
   if (pushOnHere() && Notification.permission === 'granted') return '';
-  var t = '<b>' + ic('bell') + 'Turn on phone alerts</b><span>Get the 4:30 PM accomplishment report reminder, new dispatches and your turn on tasks, even when the app is closed.</span>';
+  var t = '<b>' + ic('bell') + 'Turn on phone alerts</b><span>Get the Friday 4:30 PM accomplishment report reminder, new dispatches and your turn on tasks, even when the app is closed.</span>';
   if (isIOS() && !standalone()) return '<div class="upd-ask">' + t + '<span>On iPhone, add PIO Overwatch to your Home Screen first (Share, then Add to Home Screen) and open it from there.</span></div>';
   var btn = '<button type="button" class="btn btn-primary btn-sm" data-act="notifOn">' + ic('bell') + 'Turn on notifications</button>';
   if (Notification.permission === 'denied') return '<div class="upd-ask">' + t + btn + '<span class="upd-ask-n">If nothing happens, notifications are blocked for this site. Allow them in your browser’s site settings, then tap again.</span></div>';

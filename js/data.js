@@ -1457,15 +1457,24 @@ function yes(v){ return v === true || v === 'on' || v === '1' || v === 'true'; }
       });
       log(me, 'Reported someone who did not report for work', rpC.r.title || rpC.r.event, rpN + ' person(s)'); return ok(me, { sent: rpN });
     }
-    /* accomplishment reports: one per person per month, and the daily "What I did today" notes */
-    if (a === 'saveAccomp' || a === 'saveDaily'){
+    /* accomplishment reports: one per person per month, with weekly (and legacy daily) notes */
+    if (a === 'saveAccomp' || a === 'saveWeekly' || a === 'saveDaily'){
       // everyone, admins too, edits only their own report (admins can read everyone's)
       if (p.username && p.username !== me.username) return fail('You can only edit your own report.');
       var acU = me;
-      var acM = a === 'saveDaily' ? String(p.date || '').slice(0, 7) : String(p.month || ''); if (!/^\d{4}-\d\d$/.test(acM)) return fail('Pick a month.');
+      var acM = a === 'saveDaily' ? String(p.date || '').slice(0, 7) : a === 'saveWeekly' ? String(p.week || '').slice(0, 7) : String(p.month || '');
+      if (!/^\d{4}-\d\d$/.test(acM)) return fail('Pick a month.');
       var acId = acU.username + '_' + acM, acR = accomps.filter(function(x){ return x.id === acId; })[0];
-      if (!acR){ acR = { id: acId, username: acU.username, month: acM, lines: null, daily: {}, date: '' }; accomps.push(acR); }
-      if (a === 'saveDaily'){ if (!/^\d{4}-\d\d-\d\d$/.test(String(p.date))) return fail('Pick a day.');
+      if (!acR){ acR = { id: acId, username: acU.username, month: acM, lines: null, daily: {}, weekly: {}, date: '' }; accomps.push(acR); }
+      if (a === 'saveWeekly'){
+        if (!/^\d{4}-\d\d-\d\d$/.test(String(p.week))) return fail('Pick a week.');
+        if (String(p.week) > new Date(Date.now() + 8 * 36e5).toISOString().slice(0, 10)) return fail('That week has not come yet.');
+        var wIn = []; try { wIn = p.lines ? JSON.parse(p.lines) : String(p.text || '').split(/\n+/); } catch(eW){ return fail('The report could not be read.'); }
+        var wLn = (Array.isArray(wIn) ? wIn : []).map(function(x){ return String(x == null ? '' : x).replace(/\s+/g, ' ').trim().slice(0, 600); }).filter(Boolean).slice(0, 60);
+        var wl = Object.assign({}, acR.weekly || {}), wOld = wl[p.week];
+        if (wLn.length) wl[p.week] = { lines: wLn, at: p.submit ? now : ((wOld && wOld.at) || ''), by: me.username }; else delete wl[p.week];
+        acR.weekly = wl;
+      } else if (a === 'saveDaily'){ if (!/^\d{4}-\d\d-\d\d$/.test(String(p.date))) return fail('Pick a day.');
         if (String(p.date) > new Date(Date.now() + 8 * 36e5).toISOString().slice(0, 10)) return fail('That day has not come yet.');
         var dIn = []; try { dIn = p.lines ? JSON.parse(p.lines) : String(p.text || '').split(/\n+/); } catch(eD){ return fail('The report could not be read.'); }
         var dLn = (Array.isArray(dIn) ? dIn : []).map(function(x){ return String(x == null ? '' : x).replace(/\s+/g, ' ').trim().slice(0, 600); }).filter(Boolean).slice(0, 40);

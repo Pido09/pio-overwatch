@@ -4,7 +4,7 @@
    newest version and a few lines on what changed. When it differs from this page's APP_VER, a card offers
    a refresh. Checked when the app comes back to the front and every 10 minutes. Keep APP_VER, version.json
    and the cache name in sw.js the same when publishing. */
-var APP_VER = 'v141';
+var APP_VER = 'v142';
 (function(){
   var shown = null, last = 0;
   function check(force){
@@ -1314,17 +1314,30 @@ function wrapData(u, p){
   var hol = {}; (S.holidays || []).forEach(function(h){ hol[h.date] = 1; });
   var holN = Object.keys(days).filter(function(x){ return hol[x]; }).length;
   var bal = 0; try { bal = stats(u).avail; } catch(e){}
-  // daily accomplishment reports: how many sent, how many tasks written, how many in before 4:30 PM
+  // accomplishment reports (weekly + legacy daily): how many sent, how many tasks written, how many in before 4:30 PM
   var reps = 0, repTasks = 0, onTime = 0;
   (S.accomps || []).forEach(function(doc){
-    if (doc.username !== u || !doc.daily) return;
-    Object.keys(doc.daily).forEach(function(dd){
-      if (!wrapIn(dd, p) || typeof accDay !== 'function') return;
-      var r = accDay(u, dd); if (!r || !r.at || !r.lines.length) return;
-      reps++; repTasks += r.lines.length;
-      var at = new Date(r.at), ad = at.getFullYear() + '-' + pad2(at.getMonth() + 1) + '-' + pad2(at.getDate());
-      if (ad < dd || (ad === dd && at.getHours() * 60 + at.getMinutes() <= 16 * 60 + 30)) onTime++;
-    });
+    if (doc.username !== u) return;
+    if (doc.weekly && typeof accWeek === 'function'){
+      Object.keys(doc.weekly).forEach(function(ws){
+        var due = addDays(ws, 4);
+        if (!wrapIn(ws, p) && !wrapIn(due, p)) return;
+        var r = accWeek(u, ws); if (!r || !r.at || !r.lines.length) return;
+        reps++; repTasks += r.lines.length;
+        var at = new Date(r.at), ad = at.getFullYear() + '-' + pad2(at.getMonth() + 1) + '-' + pad2(at.getDate());
+        if (ad < due || (ad === due && at.getHours() * 60 + at.getMinutes() <= 16 * 60 + 30)) onTime++;
+      });
+    }
+    if (doc.daily){
+      Object.keys(doc.daily).forEach(function(dd){
+        if (!wrapIn(dd, p)) return;
+        var v = doc.daily[dd], lines = (v && v.lines) ? v.lines : (Array.isArray(v) ? v : []);
+        if (!v || !v.at || !lines.length) return;
+        reps++; repTasks += lines.length;
+        var at = new Date(v.at), ad = at.getFullYear() + '-' + pad2(at.getMonth() + 1) + '-' + pad2(at.getDate());
+        if (ad < dd || (ad === dd && at.getHours() * 60 + at.getMinutes() <= 16 * 60 + 30)) onTime++;
+      });
+    }
   });
   // admin work: offsets reviewed, travel orders prepared for others, leaves recorded for others
   var reviews = 0, prepared = 0, recorded = 0;
@@ -1401,7 +1414,7 @@ function wrapSlides(d){
   if (d.fin || d.made) s.push({ c: 't', f: 'map', i: 'tick', k: 'Behind the desk', n: d.fin || d.made, h: d.fin ? (d.fin === 1 ? 'task step finished' : 'task steps finished') : 'tasks handed out', t: d.fin && d.made ? 'And you handed out <b>' + d.made + '</b> task' + (d.made === 1 ? '' : 's') + ' to the team.' : 'Pubmats, captions, photos: done and dusted.' });
   var office = [['Offsets reviewed', d.reviews], ['Travel orders prepared', d.prepared], ['Leaves recorded', d.recorded], ['Tasks handed out', d.made]].filter(function(x){ return x[1]; }).sort(function(a, b){ return b[1] - a[1]; });
   if (d.reviews + d.prepared + d.recorded) s.push({ c: 'o', f: 'map', i: 'shield', k: 'Running the office', list: office.map(function(x){ return [x[0], x[1], String(x[1])]; }), h: '<b>' + office.reduce(function(a, x){ return a + x[1]; }, 0) + '</b> things that kept PIO moving', t: 'The paperwork behind every trip, leave and offset.' });
-  if (d.reps) s.push({ c: 'n', f: 'stars', i: 'pen', k: 'Your paper trail', n: d.repTasks, h: d.repTasks === 1 ? 'task written down' : 'tasks written down', t: 'In <b>' + d.reps + '</b> daily report' + (d.reps === 1 ? '' : 's') + (d.onTime ? ', ' + (d.onTime === d.reps ? 'every one' : d.onTime) + ' in by 4:30 PM.' : '.') });
+  if (d.reps) s.push({ c: 'n', f: 'stars', i: 'pen', k: 'Your paper trail', n: d.repTasks, h: d.repTasks === 1 ? 'task written down' : 'tasks written down', t: 'In <b>' + d.reps + '</b> accomplishment report' + (d.reps === 1 ? '' : 's') + (d.onTime ? ', ' + (d.onTime === d.reps ? 'every one' : d.onTime) + ' in by 4:30 PM.' : '.') });
   if (d.earned || d.used) s.push({ c: 'o', f: 'rings', i: 'clock', k: 'Time you earned', n: d.earned, frac: 1, h: d.earned === 1 ? 'offset day earned' : 'offset days earned', t: d.used ? 'You took <b>' + fD(d.used) + '</b> off. Rest is part of the work too.' : 'Remember to take your days off.' });
   if (yr && d.skill) s.push({ c: 'p', f: 'stars', i: 'star', k: 'What you bring', n: esc(d.skill), h: 'your skill on file', t: 'Thank you for lending it to the office.' });
   var ps = wrapPersona(d); d.persona = ps;
