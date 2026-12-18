@@ -538,8 +538,8 @@ function dailyCard(){
   viewDashboard = function(){
     var r = VD(); if (!S.me || !r || typeof r.body !== 'string') return r;
     var c = dailyCard(); if (!c) return r;
-    var at = r.body.indexOf('<div class="grid">');
-    if (at >= 0) r.body = r.body.slice(0, at + 18) + c + r.body.slice(at + 18); else r.body = c + r.body;
+    var at = r.body.indexOf('<div class="grid dash">');
+    if (at >= 0) r.body = r.body.slice(0, at + 23) + c + r.body.slice(at + 23); else r.body = c + r.body;
     return r;
   };
 })();

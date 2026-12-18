@@ -78,9 +78,9 @@ export default {
     }
     // a daily accomplishment report was submitted: no 4:30 reminder for that person that day
     if (path === '/dailydone'){
-      const day = String(body.date || ''), u = String(body.u || me).slice(0, 60);
+      const day = String(body.date || '');
       if (!/^\d{4}-\d\d-\d\d$/.test(day)) return json({ error: 'Bad date' }, 400, cors);
-      await env.SUBS.put('d:' + day + ':' + u, '1', { expirationTtl: 3 * 86400 });
+      await env.SUBS.put('d:' + day + ':' + me, '1', { expirationTtl: 3 * 86400 });
       return json({ ok: true }, 200, cors);
     }
     if (path === '/notify'){
