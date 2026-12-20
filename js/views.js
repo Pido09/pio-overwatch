@@ -9,7 +9,7 @@ function navItems(){
   // staff and division leaders: four main places, everything else folded under More
   var main = [['dashboard','grid','Home','Main'],['calendar','cal','Calendar','Main'],['tasks','tick','Tasks','Main'],['travel','route','My travel orders','Main']];
   if (hasLeaves()) main.push(['leaves','plane','My leaves','Main']);
-  var more = [['log','plus','Offsets','More'],['tev','peso','TEVs','More'],['monthly','month','Monthly','More'],['records','list','Records','More']];
+  var more = isCOS() ? [['records','list','Records','More']] : [['log','plus','Offsets','More'],['tev','peso','TEVs','More'],['monthly','month','Monthly','More'],['records','list','Records','More']];
   if (!hasLeaves() && wlOnly()) more.push(['leaves','plane','Wellness leave','More']);
   if (typeof pubCanSee === 'function' && pubCanSee()) more.push(['pub','news','Publication','More']);
   return main.concat(more);
@@ -63,8 +63,8 @@ function render(){
   if (!S.me){ app.innerHTML = banner + (S.needsSetup ? viewSetup() : viewLogin()); return; }
   var nav = navItems(), pc = isAdmin() ? pending().filter(canReview).length : 0;
   function navBtn(n){ return '<button data-go="' + n[0] + '" data-tip="' + esc(n[2]) + '"' + (S.view === n[0] ? ' aria-current="page"' : '') + '>' + ic(n[1]) + '<span>' + n[2] + '</span>' + navBadge(n[0], pc) + '</button>'; }
-  var tabs = isAdmin() ? nav.slice(0, 5) : nav.filter(navMain).slice(0, 4);
-  var tabMore = !isAdmin() && nav.length > tabs.length;
+  var tabs = isAdmin() ? nav.slice(0, 4) : nav.filter(navMain).slice(0, 4);
+  var tabMore = nav.length > tabs.length;
   var views = { pub: viewPub, tasks: viewTasks, dashboard: viewDashboard, log: viewLog, approvals: viewApprovals, calendar: viewCalendar, events: viewCalendar, inventory: viewInventory, monthly: viewMonthly, records: viewRecords, staff: viewStaff, settings: viewSettings, availability: viewCalendar, travel: viewTravel, leaves: viewLeaves, tev: viewTEV, accomp: typeof viewAccomp === 'function' ? viewAccomp : viewDashboard };
   if (!views[S.view] || ((['staff','approvals','settings'].indexOf(S.view) >= 0 && !isAdmin()) || (S.view === 'inventory' && !inProd()))) S.view = 'dashboard';
   var v = views[S.view]();
@@ -276,7 +276,7 @@ function entryRow(e, opts){
   else if (opts.review && !canReview(e)) acts = '<div class="acts"><span class="pill off">Needs another admin</span></div>';
   else if (opts.review) acts = '<div class="acts">' + shortNote(e) + '<button class="btn btn-sm btn-primary" data-act="review" data-id="' + e.id + '" data-d="Confirmed"' + (useShort(e) ? ' data-override="1"' : '') + '>' + (use ? (useShort(e) ? 'Approve anyway' : 'Approve') : 'Confirm') + '</button><button class="btn btn-sm btn-danger" data-act="rejectModal" data-id="' + e.id + '">Reject</button></div>';
   else if (use && e.status === 'Confirmed' && !e.toId && e.date >= today() && (isAdmin() || e.username === S.me.username)) acts = '<div class="acts"><button class="btn btn-sm btn-ghost" data-act="moveUse" data-id="' + e.id + '">Reschedule</button></div>';
-  return '<li class="row tap' + (opts.review ? ' rv' : '') + '" data-entry="' + e.id + '" tabindex="0"><span class="mark ' + cls + '">' + ic(use ? 'plane' : (CAT_ICON[e.category] || 'plus')) + '</span>' +
+  return '<li class="row tap' + (opts.review ? ' rv' : '') + '" data-entry="' + e.id + '" role="button" tabindex="0"><span class="mark ' + cls + '">' + ic(use ? 'plane' : (CAT_ICON[e.category] || 'plus')) + '</span>' +
     '<div class="body"><div class="t">' + title + '</div><div class="m">' + meta + '</div>' + (toPill(e) ? '<div class="m">' + toPill(e) + '</div>' : '') + '</div>' +
     (e.type === 'EARN' && e.category !== 'Travel order' && typeof toOn === 'function' && toOn(e.username, e.date) ? '<span class="pill Rejected" title="This person is on a travel order on this date">On TO</span>' : '') +
     (e._saving ? '<span class="pill off">Saving…</span>' : opts.review || e.status === 'Confirmed' ? '' : '<span class="pill ' + e.status + '">' + e.status + '</span>') +
@@ -408,6 +408,7 @@ function quip(){
   var span = lw ? fDate(lw.start, { month:'short', day:'numeric' }) + '–' + fDate(lw.end, { month:'short', day:'numeric' }) : '';
   if (lw && lw.now) return 'Long weekend until ' + fDate(lw.end, { weekday:'long', month:'short', day:'numeric' }) + (lw.holiday ? ' (' + lw.holiday.name + ').' : '.');
   if (lw) return 'Long weekend ahead: ' + span + (lw.holiday ? ' (' + lw.holiday.name + ')' : '') + '.';
+  if (isCOS()) return '';
   var st = stats(S.me.username);
   if (br && st.free >= 1) return br.holiday.name + ' is on a ' + fDate(br.date, { weekday:'long' }) + '. A day off on ' + fDate(br.bridge, { weekday:'long', month:'short', day:'numeric' }) + ' makes a 4-day weekend.';
   if (st.avail >= 1) return fD(st.avail) + ' of offset available.';
@@ -435,7 +436,7 @@ function viewDashboard(){
   items.forEach(function(it){ html += foldable(W[it.id](it.n), it.id, it.f); });
   if (more.length) html += '<section class="panel span-12 dash-more" aria-label="More on Home"><div class="panel-h"><h2>More on Home</h2></div><ul class="more-l">' +
     more.map(function(id){ return '<li><button type="button" class="more-r" data-act="wFold" data-w="' + id + '" aria-expanded="false"><span>' + esc(widgetDef(id)[1]) + '</span>' + ic('right') + '</button></li>'; }).join('') + '</ul></section>';
-  var actions = (adm ? '<button class="btn btn-ghost" data-act="personAdd" data-u="' + esc((staffPick(staff) || S.me).username) + '">' + ic('plus') + 'Offset for staff</button>' : '') + '<button class="btn btn-sun" data-act="requestModal">' + ic('plane') + 'Use offset</button>';
+  var actions = (adm ? '<button class="btn btn-ghost" data-act="personAdd" data-u="' + esc((staffPick(staff) || S.me).username) + '">' + ic('plus') + 'Offset for staff</button>' : '') + '<button class="btn btn-sun" data-act="requestModal">' + ic('plane') + (isCOS() ? 'Request day off' : 'Use offset') + '</button>';
   return { eyebrow: fDate(today(), { weekday:'long', month:'long', day:'numeric', year:'numeric' }),
     title: greeting() + ', ' + esc(S.me.name.split(' ')[0]) + '!',
     sub: (adm ? officeToday() + (S.dashDiv === 'all' ? '' : ' · ' + esc(divOf(S.dashDiv).short)) : (S.me.division ? divChip(S.me.division) : '')) + (function(){ var q = quip(); return q ? ' ' + esc(q) : ''; })(),
@@ -484,15 +485,17 @@ function adminWidgets(staff){
   var stToday = { to: 0, off: 0 }; staff.forEach(function(u){ var s = typeof statusOn === 'function' && statusOn(u.username, td); if (s){ if (s.kind === 'to') stToday.to++; else stToday.off++; } });
   var inOff = Math.max(0, staff.length - stToday.to - stToday.off);
   return {
-    mine: function(n){ return '<button class="mine ' + span(n) + '" data-act="requestModal"><span class="k">Your offset</span><b>' + fD(mine.avail) + ' available</b><span class="hint">' + (mine.month ? '+' + fD(mine.month) + ' this month · ' : '') + (mine.pendN + mine.reqN ? (mine.pendN + mine.reqN) + ' waiting for another admin' : 'Nothing waiting') + '</span><span class="go">Use offset' + ic('right') + '</span></button>'; },
+    mine: function(n){ return isCOS()
+      ? '<button class="mine ' + span(n) + '" data-act="requestModal"><span class="k">Your day offs</span><b>' + fD(mine.usedM) + ' this month</b><span class="hint">' + (mine.reqN ? mine.reqN + ' waiting for another admin' : 'Nothing waiting') + '</span><span class="go">Request day off' + ic('right') + '</span></button>'
+      : '<button class="mine ' + span(n) + '" data-act="requestModal"><span class="k">Your offset</span><b>' + fD(mine.avail) + ' available</b><span class="hint">' + (mine.month ? '+' + fD(mine.month) + ' this month · ' : '') + (mine.pendN + mine.reqN ? (mine.pendN + mine.reqN) + ' waiting for another admin' : 'Nothing waiting') + '</span><span class="go">Use offset' + ic('right') + '</span></button>'; },
     kpis: function(n){ return '<div class="tiles ' + span(n) + '">' +
       tile('In office today', inOff + ' / ' + staff.length, (stToday.to ? stToday.to + ' on travel' : 'No one on travel') + (stToday.off ? ' · ' + stToday.off + ' off' : ''), '', 'users', 'data-act="dayPop" data-d="' + td + '"') +
-      tile('Your offset', fD(mine.avail), (mine.month ? '+' + fD(mine.month) + ' this month · ' : '') + (mine.pendN + mine.reqN ? (mine.pendN + mine.reqN) + ' waiting for another admin' : 'Tap to use offset'), '', 'shield', 'data-act="requestModal"') +
+      (isCOS() ? tile('Your day offs', fD(mine.usedM) + ' / mo', mine.reqN ? mine.reqN + ' waiting for another admin' : 'Tap to request day off', '', 'plane', 'data-act="requestModal"') : tile('Your offset', fD(mine.avail), (mine.month ? '+' + fD(mine.month) + ' this month · ' : '') + (mine.pendN + mine.reqN ? (mine.pendN + mine.reqN) + ' waiting for another admin' : 'Tap to use offset'), '', 'shield', 'data-act="requestModal"')) +
       tile(mShort(m) + ' so far', '+' + fD(all.month), 'Usable on ' + closesOn(m), '', 'month', 'data-go="monthly"') +
       tile('Used in ' + mShort(m), fD(all.usedM), '', '', 'plane', 'data-rec="type:USE"') + '</div>'; },
     balances: function(n){ return panel('Staff balances', 'users', rows.length ? '<div class="table-wrap"><table class="cards"><thead><tr><th>Employee</th><th class="r">Available</th><th class="r">This month</th><th></th></tr></thead><tbody>' +
         rows.map(function(r){ return '<tr class="tap" data-grp="' + esc(r.u.division) + '" data-person="' + esc(r.u.username) + '" tabindex="0"><td><b>' + esc(r.u.name) + '</b><div class="hint">' + esc(r.u.empType) + '</div></td><td class="r num"><b>' + fD(r.s.avail) + '</b>' + (r.s.reqDays ? '<div class="hint">' + fD(r.s.reqDays) + ' requested</div>' : '') + '</td><td class="r num">' + (r.s.month ? '+' + fD(r.s.month) : '—') + '</td>' +
-          '<td class="r"><button class="btn btn-sm btn-ghost" data-act="useModal" data-u="' + esc(r.u.username) + '"' + (r.s.avail > 0 && r.u.username !== S.me.username ? '' : ' disabled') + ' aria-label="Record offset use for ' + esc(r.u.name) + '">' + ic('minus') + 'Use</button></td></tr>'; }).join('') + '</tbody></table></div>'
+          '<td class="r"><button class="btn btn-sm btn-ghost" data-act="useModal" data-u="' + esc(r.u.username) + '"' + ((r.s.avail > 0 || isCOS(r.u)) && r.u.username !== S.me.username ? '' : ' disabled') + ' aria-label="' + (isCOS(r.u) ? 'Record day off' : 'Record offset use') + ' for ' + esc(r.u.name) + '">' + ic('minus') + (isCOS(r.u) ? 'Day off' : 'Use') + '</button></td></tr>'; }).join('') + '</tbody></table></div>'
         : empty('users', 'No staff here yet', 'Add employees in Staff, or pick another division.'), divSelect('dashDiv', S.dashDiv, 'Filter by division', true), span(n)); },
     queue: needsYouWidget,
     staffoff: function(n){
@@ -519,23 +522,29 @@ function adminWidgets(staff){
   };
 }
 function empWidgets(){
-  var st = stats(S.me.username), m = curMonth(), td = today();
+  var st = stats(S.me.username), m = curMonth(), td = today(), cos = isCOS();
   return {
     queue: needsYouWidget,
-    hero: function(n){ return '<section class="hero ' + span(n) + '"><button class="hero-main" data-go="monthly"><span class="k">Available offset</span><span class="big">' + fD(st.avail) + '</span>' +
-      '<span class="sub">' + (st.reqDays ? fD(st.reqDays) + ' requested · ' + fD(Math.max(st.free, 0)) + ' free to request' : 'Tap to see each month') + '</span></button>' +
-      '<div class="hero-r"><button class="box" data-go="monthly"><span>' + fMonth(m) + ' so far</span><b>+' + fD(st.month) + '</b><span>Usable on ' + closesOn(m) + '</span></button>' +
-      '<button class="btn btn-sun" data-act="requestModal"' + (st.free > 0 || st.month > 0 ? '' : ' disabled') + '>' + ic('plane') + 'Use offset</button></div></section>'; },
-    kpis: function(n){ return '<div class="tiles three ' + span(n) + '">' +
+    hero: function(n){
+      if (cos) return '<section class="hero ' + span(n) + '"><button class="hero-main" data-go="records"><span class="k">Day offs</span><span class="big">' + fD(st.usedY) + '</span>' +
+        '<span class="sub">' + (st.reqN ? fD(st.reqDays) + ' waiting for approval' : 'Used this year · tap for records') + '</span></button>' +
+        '<div class="hero-r"><button class="box" data-go="records"><span>Contract of Service</span><b>No offsets</b><span>Request day offs anytime</span></button>' +
+        '<button class="btn btn-sun" data-act="requestModal">' + ic('plane') + 'Request day off</button></div></section>';
+      return '<section class="hero ' + span(n) + '"><button class="hero-main" data-go="monthly"><span class="k">Available offset</span><span class="big">' + fD(st.avail) + '</span>' +
+        '<span class="sub">' + (st.reqDays ? fD(st.reqDays) + ' requested · ' + fD(Math.max(st.free, 0)) + ' free to request' : 'Tap to see each month') + '</span></button>' +
+        '<div class="hero-r"><button class="box" data-go="monthly"><span>' + fMonth(m) + ' so far</span><b>+' + fD(st.month) + '</b><span>Usable on ' + closesOn(m) + '</span></button>' +
+        '<button class="btn btn-sun" data-act="requestModal"' + (st.free > 0 || st.month > 0 ? '' : ' disabled') + '>' + ic('plane') + 'Use offset</button></div></section>';
+    },
+    kpis: function(n){ if (cos) return ''; return '<div class="tiles three ' + span(n) + '">' +
       tile('To review', fD(st.pending + st.reqDays), (st.pendN + st.reqN) + ' not yet reviewed', st.pendN + st.reqN ? 'warn' : '', 'clock', 'data-rec="status:Pending"') +
       tile('Earned this year', fD(st.earnedY), 'Confirmed in ' + td.slice(0,4), '', 'plus', 'data-rec="type:EARN"') +
       tile('Used this year', fD(st.usedY), st.lastUse ? 'Last day off ' + fDate(st.lastUse) : 'No days off yet', '', 'plane', 'data-rec="type:USE"') + '</div>'; },
-    recent: function(n){ var list = sorted(S.entries.filter(function(e){ return e.type === 'EARN'; })).slice(0, 6);
+    recent: function(n){ if (cos) return ''; var list = sorted(S.entries.filter(function(e){ return e.type === 'EARN'; })).slice(0, 6);
       return panel('Recent offsets', 'list', list.length ? '<ul class="list">' + list.map(function(e){ return entryRow(e); }).join('') + '</ul>' : empty('plus', 'No offsets logged yet', 'When you work beyond the ' + S.settings.workdays + '-day schedule, log it with the event and venue.', '<button class="btn btn-primary" data-go="log">' + ic('plus') + 'Log your first offset</button>'),
         '<button class="btn btn-sm btn-ghost" data-go="records">See all</button>', span(n)); },
     requests: function(n){ var list = S.entries.filter(function(e){ return e.type === 'USE' && (e.date >= td || e.status === 'Pending'); }).sort(function(a,b){ return a.date < b.date ? -1 : 1; });
-      return panel('My days off', 'plane', list.length ? '<ul class="list">' + list.map(function(e){ return entryRow(e); }).join('') + '</ul>' : empty('plane', 'No days off planned', 'Use offset on your balance card. An admin approves it.'), '', span(n)); },
-    trend: function(n){ return panel('My last 6 months', 'chart', trendChart(trendData([S.me.username], 6)), '', span(n)); },
+      return panel('My days off', 'plane', list.length ? '<ul class="list">' + list.map(function(e){ return entryRow(e); }).join('') + '</ul>' : empty('plane', 'No days off planned', cos ? 'Request a day off anytime. An admin approves it.' : 'Use offset on your balance card. An admin approves it.', cos ? '<button class="btn btn-primary" data-act="requestModal">' + ic('plane') + 'Request day off</button>' : ''), '', span(n)); },
+    trend: function(n){ if (cos) return ''; return panel('My last 6 months', 'chart', trendChart(trendData([S.me.username], 6)), '', span(n)); },
     holidays: function(n){ return holidayWidget(n); }
   };
 }
@@ -543,7 +552,7 @@ function holidayWidget(n){
   var td = today(), list = S.holidays.filter(function(h){ return h.date >= td; }).slice(0, 5);
   return panel('Upcoming holidays', 'flag', list.length ? '<ul class="list">' + list.map(function(h){
     var days = Math.round((pd(h.date) - pd(td)) / 864e5);
-    return '<li class="row tap" data-calday="' + h.date + '" tabindex="0"><span class="mark hol">' + ic('flag') + '</span><div class="body"><div class="t">' + esc(h.name) + '</div><div class="m">' + fDate(h.date, { weekday:'long', month:'long', day:'numeric' }) + '</div></div><span class="pill hol">' + (days === 0 ? 'Today' : days === 1 ? 'Tomorrow' : 'In ' + days + ' days') + '</span></li>';
+    return '<li class="row tap" data-calday="' + h.date + '" role="button" tabindex="0"><span class="mark hol">' + ic('flag') + '</span><div class="body"><div class="t">' + esc(h.name) + '</div><div class="m">' + fDate(h.date, { weekday:'long', month:'long', day:'numeric' }) + '</div></div><span class="pill hol">' + (days === 0 ? 'Today' : days === 1 ? 'Tomorrow' : 'In ' + days + ' days') + '</span></li>';
   }).join('') + '</ul>' : empty('flag', 'No holidays listed', isAdmin() ? 'Add holidays in Settings.' : 'An admin can add holidays in Settings.'), '', span(n));
 }
 function activityRow(a){
@@ -556,7 +565,7 @@ function earnFields(e, adm){
   e = e || {};
   var cat = e.category || 'Holiday', cats = [['Holiday','flag','Regular, special or local holiday'],['Weekend','sun','Saturday or Sunday'],['After 5 PM','moon','Events past office hours'],['Travel order','route','Beyond your ' + S.settings.workdays + ' workdays, not in payroll']];
   return (adm ? '<div class="field"><label for="fu">Employee</label><select class="input" id="fu" name="username">' +
-      S.users.filter(function(u){ return u.active; }).map(function(u){ return '<option value="' + esc(u.username) + '"' + ((e.username || S.me.username) === u.username ? ' selected' : '') + '>' + esc(u.name) + (u.username === S.me.username ? ' (you)' : '') + '</option>'; }).join('') + '</select>' +
+      S.users.filter(function(u){ return u.active && u.empType !== 'COS'; }).map(function(u){ return '<option value="' + esc(u.username) + '"' + ((e.username || S.me.username) === u.username ? ' selected' : '') + '>' + esc(u.name) + (u.username === S.me.username ? ' (you)' : '') + '</option>'; }).join('') + '</select>' +
       '<span class="hint">Offsets you add for staff are confirmed right away.' + (otherAdmins() ? ' Your own go to another admin.' : '') + '</span></div>'
       // editing someone else's entry: the travel order list must be theirs, not the admin's
       : e.username ? '<input type="hidden" id="fwho" value="' + esc(e.username) + '">' : '') +
@@ -607,6 +616,9 @@ function checkEarnForm(root, auto){
 }
 function viewLog(){
   var adm = isAdmin(), pre = S.prefill || {}; S.prefill = null;
+  if (!adm && isCOS()) return { eyebrow: 'Day offs', title: 'Request a day off', sub: 'COS staff do not earn offsets — you can request day offs directly.',
+    actions: '<button class="btn btn-sun" data-act="requestModal">' + ic('plane') + 'Request day off</button>',
+    body: '<div class="grid"><div class="span-12 panel">' + empty('plane', 'COS staff do not earn offsets', 'You can request a day off anytime without needing offset credits. An admin reviews and approves it.', '<button class="btn btn-primary" data-act="requestModal">' + ic('plane') + 'Request day off</button>') + '</div></div>' };
   var modeSwitch = '<div class="tabs log-switch" role="group" aria-label="Offset action"><button type="button" aria-pressed="true">' + ic('plus') + (adm ? 'Add offset' : 'Earn offset') + '</button><button type="button" data-act="requestModal" aria-pressed="false">' + ic('plane') + 'Use offset</button></div>';
   return { eyebrow: 'Offsets', title: adm ? 'Add an offset' : 'Log an offset', sub: adm ? 'Log your own extra work, or add one for a staff member who forgot.' : 'Log extra work beyond the ' + S.settings.workdays + '-day schedule. An admin confirms it before it counts.',
     actions: '',
@@ -691,7 +703,7 @@ function viewRecords(){
       '<td>' + (r.status ? '<span class="pill ' + esc(r.status.replace(/\s/g, '')) + '">' + esc(r.status) + '</span>' : '') + (r.extra || '') + '</td></tr>';
   }).join('');
   var count = list.length + (list.length === 1 ? ' record' : ' records') + (offs ? ' · net ' + fD(net) + ' confirmed' : '');
-  return { eyebrow: 'Records', title: adm ? 'All records' : 'My records', sub: 'Offsets, leaves, travel orders, TEVs and daily reports in one list.',
+  return { eyebrow: 'Records', title: adm ? 'All records' : 'My records', sub: 'Offsets, leaves, travel orders, TEVs and weekly reports in one list.',
     actions: '<button class="btn btn-glass" data-act="exportRecords">' + ic('download') + 'Download CSV</button>',
     body: '<section class="panel"><div class="panel-h">' + filters + '<span class="hint num">' + count + '</span></div>' +
       (list.length ? '<div class="table-wrap"><table class="cards"><thead><tr><th>Date</th>' + (adm ? '<th>Employee</th>' : '') + '<th>What</th><th class="r">Amount</th><th>Status</th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
@@ -699,7 +711,7 @@ function viewRecords(){
         : empty('list', 'No matching records', 'Try different filters.', '<button class="btn btn-sm btn-ghost" data-act="clearFilters">Clear filters</button>')) + '</section>' };
 }
 /* Records: one list of everything a person has on file. Each kind opens where it lives. */
-var REC_KINDS = [['all', 'All kinds'], ['offsets', 'Offsets and days off'], ['leaves', 'Leaves'], ['travel', 'Travel orders'], ['tev', 'TEVs'], ['reports', 'Daily reports']];
+var REC_KINDS = [['all', 'All kinds'], ['offsets', 'Offsets and days off'], ['leaves', 'Leaves'], ['travel', 'Travel orders'], ['tev', 'TEVs'], ['reports', 'Weekly reports']];
 function recItems(){
   var adm = isAdmin(), f = S.rf, kind = f.kind || 'all', me = S.me.username, q = (f.q || '').trim().toLowerCase(), out = [];
   function okU(un){ if (!adm) return un === me; var u = userOf(un); return (f.user === 'all' || un === f.user) && (f.div === 'all' || (u && u.division === f.div)); }
@@ -730,8 +742,13 @@ function recItems(){
       amt: peso(v.total || 0), cls: '', status: v.status, open: adm ? 'data-act="tevEdit" data-id="' + esc(v.id) + '"' : 'data-go="tev"', csv: [t.destination, v.chequeNo] });
   });
   if (want('reports')) (S.accomps || []).forEach(function(doc){
-    if (!doc.daily || !okU(doc.username)) return;
-    Object.keys(doc.daily).forEach(function(d){
+    if (!okU(doc.username)) return;
+    if (doc.weekly) Object.keys(doc.weekly).forEach(function(ws){
+      var r = accWeek(doc.username, ws); if (!r || !r.lines.length) return;
+      out.push({ k: 'reports', date: ws, who: userName(doc.username), ic: 'flag', kl: 'Weekly report', title: r.lines[0], sub: r.lines.length > 1 ? '+' + (r.lines.length - 1) + ' more task' + (r.lines.length > 2 ? 's' : '') : '',
+        amt: r.lines.length + (r.lines.length === 1 ? ' task' : ' tasks'), status: r.at ? 'Submitted' : '', open: 'data-act="recAcc" data-u="' + esc(doc.username) + '" data-d="' + esc(ws) + '"', csv: [r.lines.join(' | ')] });
+    });
+    if (doc.daily) Object.keys(doc.daily).forEach(function(d){
       var r = accDay(doc.username, d); if (!r || !r.lines.length) return;
       out.push({ k: 'reports', date: d, who: userName(doc.username), ic: 'flag', kl: 'Daily report', title: r.lines[0], sub: r.lines.length > 1 ? '+' + (r.lines.length - 1) + ' more task' + (r.lines.length > 2 ? 's' : '') : '',
         amt: r.lines.length + (r.lines.length === 1 ? ' task' : ' tasks'), status: r.at ? 'Submitted' : '', open: 'data-act="recAcc" data-u="' + esc(doc.username) + '" data-d="' + esc(d) + '"', csv: [r.lines.join(' | ')] });
@@ -764,7 +781,7 @@ function viewStaff(){
       '<td class="r"><button class="btn btn-sm btn-ghost" data-person="' + esc(u.username) + '">Manage' + (self ? ' (you)' : '') + '</button></td></tr>';
   }).join('');
   var divs = S.divisions.map(function(d){ var n = S.users.filter(function(u){ return u.division === d.id && u.active; }).length;
-    return '<li class="row tap" data-act="divModal" data-id="' + esc(d.id) + '" tabindex="0">' + divBadge(d, 38) + '<div class="body"><div class="t">' + esc(d.name) + '</div><div class="m">' + n + ' active staff · shown as “' + esc(d.short) + '”</div></div><span class="hint">' + ic('edit') + '</span></li>'; }).join('');
+    return '<li class="row tap" data-act="divModal" data-id="' + esc(d.id) + '" role="button" tabindex="0">' + divBadge(d, 38) + '<div class="body"><div class="t">' + esc(d.name) + '</div><div class="m">' + n + ' active staff · shown as “' + esc(d.short) + '”</div></div><span class="hint">' + ic('edit') + '</span></li>'; }).join('');
   return { eyebrow: 'People', title: 'Staff', sub: 'Tap a person to manage their account.',
     actions: '<button class="btn btn-sun" data-act="focusAdd">' + ic('plus') + 'Add staff</button>',
     body: '<div class="grid">' + panel('Staff and their days', 'users', '<p class="hint" style="margin:0;padding:12px 18px 0">' + (S.users.length ? staffDays(S.users[0].username, ym).work : 0) + ' working days in ' + esc(fMonth(ym)) + '.</p>' +
@@ -795,7 +812,7 @@ function addStaffModal(){
   modal('Add staff', '<div class="field"><label for="an">Full name</label><input class="input" id="an" name="name" required></div>' +
     '<div class="two"><div class="field"><label for="au">Username</label><input class="input" id="au" name="username" autocapitalize="none" spellcheck="false" placeholder="e.g. jdelacruz" required></div><div class="field"><label for="ap">Starting PIN</label><input class="input pin" id="ap" name="pin" inputmode="numeric" maxlength="4" placeholder="4 digits" required></div></div>' +
     '<div class="two"><div class="field"><label for="ad">Division</label>' + divSelect('ad', '', 'Division', false, true) + '</div><div class="field"><label for="ar">Role</label><select class="input" id="ar" name="role"><option value="employee">Employee</option><option value="scheduler">Division leader</option><option value="admin">Admin</option></select></div></div>' +
-    '<div class="field"><label for="aet">Employment</label><select class="input" id="aet" name="empType"><option value="JO">JO (Job order)</option><option value="COS">COS (Contract of service)</option><option>Casual</option><option>Regular</option></select><span class="hint">Regular and casual get CSC leave credits. JO and COS get wellness leave. Everyone can log offsets.</span></div>' +
+    '<div class="field"><label for="aet">Employment</label><select class="input" id="aet" name="empType"><option value="JO">JO (Job order)</option><option value="COS">COS (Contract of service)</option><option>Casual</option><option>Regular</option></select><span class="hint">Regular and casual get CSC leave credits. JO and COS get wellness leave. Regular, casual and JO can log offsets; COS request day offs directly.</span></div>' +
     '<span class="hint">Give the PIN to the employee in person. They can change it after signing in.</span>',
     '<button type="button" class="btn btn-ghost" data-act="close">Cancel</button><button class="btn btn-primary" type="submit">' + ic('plus') + 'Add staff</button>', 'addUser');
   setTimeout(function(){ var an = document.getElementById('an'); if (an) an.focus(); }, 30);
@@ -841,6 +858,7 @@ function modal(title, body, foot, form){
   document.getElementById('modal').innerHTML = '<div class="scrim" data-act="closeScrim"><' + tag + ' class="modal" role="dialog" aria-modal="true" aria-labelledby="mt"><div class="panel-h"><h2 id="mt">' + title + '</h2><button type="button" class="icon-btn" data-act="close" aria-label="Close">' + ic('x') + '</button></div>' +
     '<div class="panel-b">' + body + '<p class="error" id="merr" role="alert"></p></div>' + (foot ? '<div class="modal-f">' + foot + '</div>' : '') + '</' + (form ? 'form' : 'div') + '></div>';
   document.body.classList.add('locked');
+  var appEl = document.getElementById('app'); if (appEl) appEl.inert = true;
   var f = document.querySelector('#modal input:not([type=hidden]):not([type=file]):not([type=radio]):not([type=checkbox]), #modal select, #modal textarea');
   (form && f ? f : document.querySelector('#modal [data-act=close]')).focus();
 }
@@ -875,10 +893,12 @@ function modalGhost(){
   var a = m1 ? m1.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: sheet ? 'translateY(28px)' : 'translateY(8px) scale(.98)' }], { duration: sheet ? 220 : 170, easing: ease, fill: 'forwards' }) : null;
   setTimeout(function(){ g.remove(); }, 240);
 }
-function closeModal(){ if (typeof CROP !== 'undefined' && CROP){ try { URL.revokeObjectURL(CROP.url); } catch(e){} CROP = null; }
+function closeModal(){ if (typeof proofRelease === 'function') proofRelease();
+  if (typeof CROP !== 'undefined' && CROP){ try { URL.revokeObjectURL(CROP.url); } catch(e){} CROP = null; }
   var open = !!document.querySelector('#modal .scrim');
   modalGhost();
   document.getElementById('modal').innerHTML = ''; document.body.classList.remove('locked'); M = {};
+  var appEl = document.getElementById('app'); if (appEl) appEl.inert = false;
   // closed with X, Cancel, Escape or a tap outside: take back the window's history step, unless another window opened right away
   if (open && NAV_M.on && !NAV_M.popping) setTimeout(function(){ if (!document.querySelector('#modal .scrim') && NAV_M.on){ NAV_M.on = false; NAV_M.ignore = true; NAV_M.dayUnder = ''; history.back(); } }, 0);
   if (open && lastFocus && document.body.contains(lastFocus)) lastFocus.focus();
@@ -931,6 +951,12 @@ function daysFields(date, days){
     '<div class="chips"><button type="button" class="chip" data-d="0.5">½ day</button><button type="button" class="chip" data-d="1">1 day</button><button type="button" class="chip" data-d="2">2 days</button></div></div></div>';
 }
 function requestModal(date){
+  if (isCOS()){
+    modal('Request day off', daysFields(date) +
+      '<span class="hint">COS staff do not need offset credits. An admin reviews and approves your day-off request.</span>',
+      '<button type="button" class="btn btn-ghost" data-act="close">Cancel</button><button class="btn btn-primary" type="submit">' + ic('plane') + 'Send request</button>', 'requestUse');
+    return;
+  }
   var st = stats(S.me.username);
   modal('Use offset', '<div class="mini-tiles"><div><span>Free to request</span><b>' + fD(Math.max(st.free, 0)) + '</b></div><div><span>Earned this month</span><b>' + fD(st.month) + '</b></div></div>' + daysFields(date) +
     (st.month > 0 ? earlyBox(st.month, st.free <= 0) : '') +
@@ -950,6 +976,7 @@ function useModal(u, date){
    is prepared. COS staff, weekends and holidays do not need one. */
 function needsTO(e){
   if (!e || e.status !== 'Confirmed' || (e.type !== 'EARN' && e.type !== 'USE') || isWeekend(e.date) || holidayOn(e.date)) return false;
+  if (e.type === 'EARN' && e.category === 'After 5 PM') return false;
   var u = userOf(e.username); return !!u && u.empType !== 'COS';
 }
 function entryTO(e){
@@ -961,8 +988,17 @@ function toState(e){ if (!needsTO(e)) return ''; var t = entryTO(e); return !t ?
 function toPill(e){ var s = toState(e); return s === 'none' ? '<span class="pill e-need">Needs travel order</span>' : s === 'prep' ? '<span class="pill Pending">TO not prepared</span>' : ''; }
 /* entries from the start of last month on that are not valid yet (older ones are history) */
 function toGaps(){ var from = shiftMonth(curMonth(), -1) + '-01'; return S.entries.filter(function(e){ return e.date >= from && (toState(e) === 'none' || toState(e) === 'prep'); }); }
+/* end date of a day-off entry, advancing by workdays (skipping weekends and holidays) */
+function dayOffEnd(e){
+  var end = e.date, n = Math.ceil(e.days || 1);
+  for (var k = 1, g = 0; k < n && g < 60; g++){
+    end = addDays(end, 1);
+    if (!isWeekend(end) && !holidayOn(end)) k++;
+  }
+  return end;
+}
 /* is this person on a day off (approved or requested) on this date? */
-function dayOffOn(u, d){ return S.entries.filter(function(e){ if (e.username !== u || e.type !== 'USE' || e.status === 'Rejected') return false; var end = e.date; for (var k = 1; k < Math.ceil(e.days); k++) end = addDays(end, 1); return e.date <= d && end >= d; })[0] || null; }
+function dayOffOn(u, d){ if (isWeekend(d) || holidayOn(d)) return null; return S.entries.filter(function(e){ if (e.username !== u || e.type !== 'USE' || e.status === 'Rejected') return false; return e.date <= d && dayOffEnd(e) >= d; })[0] || null; }
 /* people on a regular (dispatch) travel order who have a day off on its dates: they are not really dispatched */
 function toDayOffClash(t){
   if (!t || t.toType === 'dayoff' || t.status === 'Cancelled') return [];
@@ -1085,12 +1121,12 @@ document.addEventListener('click', function(ev){ var t = ev.target.closest('[dat
 function clashNote(t){ var c = toDayOffClash(t); if (!c.length) return '';
   return '<div class="warn-note clash">' + ic('plane') + '<span><b>Not a real dispatch for ' + c.length + (c.length === 1 ? ' person' : ' people') + ':</b> ' + c.map(function(x){ return esc(dispName(x.name)) + ' has a day off on ' + fDate(x.date, { month:'short', day:'numeric' }); }).join('; ') + '. A day off uses a day-off travel order, not a dispatch.</span></div>'; }
 /* a day-off request bigger than what the person can use: approving it needs an explicit "Approve anyway" (override) */
-function useShort(e){ if (e.type !== 'USE' || e.status !== 'Pending') return false; var s = stats(e.username); return e.days > s.avail + (e.early ? s.month : 0) + 1e-9; }
+function useShort(e){ if (e.type !== 'USE' || e.status !== 'Pending' || isCOS(e.username)) return false; var s = stats(e.username); return e.days > s.avail + (e.early ? s.month : 0) + 1e-9; }
 function shortNote(e){ if (!useShort(e)) return ''; var s = stats(e.username); return '<span class="shortnote">' + ic('flag') + ' Not enough offset: has ' + fD(Math.max(s.avail + (e.early ? s.month : 0), 0)) + '. Approving goes below zero.</span>'; }
 /* "Use offsets earned this month": they are normally usable from the 1st of next month */
 function earlyBox(n, on){ return '<label class="check opt"><input type="checkbox" name="early" value="1"' + (on ? ' checked' : '') + '><span><b>Use offsets earned this month</b><small>' + fD(n) + ' earned this month, normally usable from ' + closesOn(curMonth()) + '.</small></span></label>'; }
 /* admin: early use, plus an override for when there is not enough offset (the balance goes below zero) */
-function useOpts(u){ var s = stats(u);
+function useOpts(u){ if (isCOS(u)) return '<span class="hint">COS staff do not need offset credits.</span>'; var s = stats(u);
   return (s.month > 0 ? earlyBox(s.month, false) : '') +
     '<label class="check opt warnopt"><input type="checkbox" name="override" value="1"><span><b>Override: record even without enough offset</b><small>' + esc(firstName(u)) + ' has ' + fD(Math.max(s.avail, 0)) + ' usable now. Their balance can go below zero; offsets they earn later pay it back.</small></span></label>'; }
 function rejectModal(id){
@@ -1220,8 +1256,8 @@ function personModal(username){
       (!self && st.avail > 0 ? '<div class="warn-note">' + ic('clock') + '<span>' + esc(u.name.split(' ')[0]) + ' still has ' + fD(st.avail) + ' available. Settle or record it before removing the account.</span></div>' : '') +
       '<p class="hint" style="margin:0">Deactivate blocks sign-in but keeps them on the lists. Remove deletes the account; their past entries stay in the records and the activity log.</p>' : '') +
     (recent.length ? '<div class="label" style="display:flex;justify-content:space-between;align-items:center">Recent<button type="button" class="btn btn-sm btn-ghost" data-act="personRecords" data-u="' + esc(username) + '">' + ic('list') + 'All records</button></div><ul class="list boxed">' + recent.map(function(e){ return entryRow(e); }).join('') + '</ul>' : '<p class="hint">No offsets yet.</p>') + personTOs(username),
-    isAdmin() ? '<button type="button" class="btn btn-ghost" data-act="personAdd" data-u="' + esc(username) + '">' + ic('plus') + 'Add offset</button>' +
-      (self ? '<button type="button" class="btn btn-primary" data-act="requestModal">' + ic('plane') + 'Use offset</button>' : '<button type="button" class="btn btn-primary" data-act="useModal" data-u="' + esc(username) + '"' + (st.avail > 0 ? '' : ' disabled') + '>' + ic('minus') + 'Record use</button>') : '');
+    isAdmin() ? (!isCOS(username) ? '<button type="button" class="btn btn-ghost" data-act="personAdd" data-u="' + esc(username) + '">' + ic('plus') + 'Add offset</button>' : '') +
+      (self ? '<button type="button" class="btn btn-primary" data-act="requestModal">' + ic('plane') + (isCOS(username) ? 'Request day off' : 'Use offset') + '</button>' : '<button type="button" class="btn btn-primary" data-act="useModal" data-u="' + esc(username) + '"' + (st.avail > 0 || isCOS(username) ? '' : ' disabled') + '>' + ic('minus') + (isCOS(username) ? 'Record day off' : 'Record use') + '</button>') : '');
 }
 function customizeModal(){
   var role = wRole(), P = widgetPrefs();

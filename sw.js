@@ -4,7 +4,7 @@
 //   (the newer page is still saved for next time);
 // - other files (firebase.js, pictures) open from the saved copy and are refreshed quietly in the background.
 // version.json (the update check) always goes to the network. Data calls to Firebase are never cached.
-var CACHE = 'pio-offsets-v142';
+var CACHE = 'pio-offsets-v145';
 var SHELL = ['./', 'index.html', 'app.css', 'js/core.js', 'js/views.js', 'js/events.js', 'js/documents.js', 'js/data.js', 'js/tasks.js', 'js/pub.js', 'js/push.js', 'js/app.js', 'js/accomp.js', 'config.js', 'pio-logo.webp', 'pio-digital.webp', 'capitol.webp', 'icon-192.png', 'icon-maskable-192.png', 'apple-touch-icon.png', 'badge-96.png', 'manifest.webmanifest'];
 
 var LIBS = 'pio-libs';   // big files that rarely change (firebase.js, pictures): kept across updates
@@ -60,7 +60,9 @@ self.addEventListener('push', function(e){
 /* tapping an alert opens the app on the right page */
 self.addEventListener('notificationclick', function(e){
   e.notification.close();
-  var url = new URL((e.notification.data && e.notification.data.url) || './', self.registration.scope).href;
+  var raw = (e.notification.data && e.notification.data.url) || './';
+  var u = new URL(raw, self.registration.scope);
+  var url = u.origin === location.origin ? u.href : self.registration.scope;
   e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(function(list){
     for (var i = 0; i < list.length; i++) if ('focus' in list[i]){ var c = list[i]; return c.focus().then(function(){ if ('navigate' in c && c.url !== url) return c.navigate(url); }); }
     return self.clients.openWindow(url);

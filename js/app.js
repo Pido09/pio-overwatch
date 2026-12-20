@@ -4,7 +4,7 @@
    newest version and a few lines on what changed. When it differs from this page's APP_VER, a card offers
    a refresh. Checked when the app comes back to the front and every 10 minutes. Keep APP_VER, version.json
    and the cache name in sw.js the same when publishing. */
-var APP_VER = 'v142';
+var APP_VER = 'v145';
 (function(){
   var shown = null, last = 0;
   function check(force){
@@ -86,17 +86,20 @@ if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.se
 
 /* ---------- boot ----------
    A remembered device shows its last data instantly, then refreshes in the background. */
-/* The splash runs for 2 seconds on every app start, then the app opens out of it in a growing circle
-   (a plain fade with reduced motion). The dashboard's entrance waits for the circle. */
+/* Dismiss the splash as soon as the first render finishes instead of blocking for 2 seconds */
 (function(){
   var reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
-  setTimeout(function(){
+  var hideSplash = function(){
     var s = document.getElementById('splash'), app = document.getElementById('app'); if (!s) return;
-    if (reduce || !app){ s.classList.add('out'); setTimeout(function(){ s.remove(); }, 400); return; }
-    app.classList.add('reveal');
-    setTimeout(function(){ if (typeof dashMotion === 'function') dashMotion(true); }, 160);
-    setTimeout(function(){ s.remove(); app.classList.remove('reveal'); }, 760);
-  }, reduce ? 600 : 2000);
+    if (reduce || !app){ s.remove(); return; }
+    s.classList.add('out');
+    setTimeout(function(){ s.remove(); }, 220);
+  };
+  if (typeof render === 'function'){
+    var R0 = render, once = false;
+    render = function(){ R0.apply(this, arguments); if (!once){ once = true; requestAnimationFrame(hideSplash); } };
+  }
+  setTimeout(hideSplash, reduce ? 100 : 1200);
 })();
 
 /* =====================================================================
@@ -186,7 +189,7 @@ function searchRun(q){
   if (ents.length) groups.push(['Offsets and days off', ents.map(function(e){ return { a: 'data-entry="' + e.id + '"', ic: e.type === 'USE' ? 'plane' : 'plus', t: (adm ? userName(e.username) + ' · ' : '') + (e.type === 'USE' ? 'Day off' : (e.event || e.category)), m: fDate(e.date) + ' · ' + e.status }; })]);
   var lv = S.leaves.filter(function(l){ return !/^ADJ/.test(l.type) && hit([userName(l.username), leaveName(l.type), l.dateFrom, fDate(l.dateFrom, long), l.note].join(' ')); }).slice(0, 5);
   if (lv.length) groups.push(['Leaves', lv.map(function(l){ return { a: 'data-go="leaves"', ic: 'plane', t: (adm ? userName(l.username) + ' · ' : '') + leaveName(l.type), m: fRange(l.dateFrom, l.dateTo, { month:'short', day:'numeric', year:'numeric' }) }; })]);
-  box.innerHTML = groups.length ? groups.map(function(g){ return '<div class="label" style="margin-top:12px">' + g[0] + '</div><ul class="list sres">' + g[1].map(function(x){ return '<li class="row tap" ' + x.a + ' tabindex="0"><span class="mark act">' + ic(x.ic) + '</span><div class="body"><div class="t">' + esc(x.t) + '</div><div class="m">' + esc(x.m) + '</div></div></li>'; }).join('') + '</ul>'; }).join('')
+  box.innerHTML = groups.length ? groups.map(function(g){ return '<div class="label" style="margin-top:12px">' + g[0] + '</div><ul class="list sres">' + g[1].map(function(x){ return '<li class="row tap" ' + x.a + ' role="button" tabindex="0"><span class="mark act">' + ic(x.ic) + '</span><div class="body"><div class="t">' + esc(x.t) + '</div><div class="m">' + esc(x.m) + '</div></div></li>'; }).join('') + '</ul>'; }).join('')
     : '<p class="hint" style="margin:12px 0 0">Nothing found for “' + esc(q) + '”.</p>';
 }
 document.addEventListener('input', function(ev){ if (ev.target.id === 'sq') searchRun(ev.target.value); });
@@ -1202,25 +1205,29 @@ function walletRow(e){
   var use = e.type === 'USE', pend = e.status === 'Pending', rej = e.status === 'Rejected';
   var t = use ? (pend ? 'Day-off request' : 'Day off') : esc(e.event || e.category);
   var m = fDate(e.date, { month: 'short', day: 'numeric' }) + (use ? '' : ' · ' + esc(e.category));
-  return '<li class="row tap wl-row" data-entry="' + e.id + '" tabindex="0"><span class="mark ' + (pend ? 'pend' : use ? 'use' : 'earn') + '">' + ic(use ? 'plane' : (CAT_ICON[e.category] || 'plus')) + '</span>' +
+  return '<li class="row tap wl-row" data-entry="' + e.id + '" role="button" tabindex="0"><span class="mark ' + (pend ? 'pend' : use ? 'use' : 'earn') + '">' + ic(use ? 'plane' : (CAT_ICON[e.category] || 'plus')) + '</span>' +
     '<div class="body"><div class="t">' + t + '</div><div class="m">' + m + '</div></div>' +
     (pend ? '<span class="pill Pending">Waiting</span>' : rej ? '<span class="pill Rejected">Not approved</span>' : '') +
     '<span class="amt ' + (use ? 'minus' : 'plus') + (rej ? ' wl-x' : '') + '">' + fDs(use ? -e.days : e.days, true) + '</span></li>';
 }
 function walletWidget(n){
-  var me = S.me.username, st = stats(me), m = curMonth(), cap = S.settings.carryCap || 0;
+  var me = S.me.username, st = stats(me), m = curMonth(), cap = S.settings.carryCap || 0, cos = isCOS();
   var mine = S.entries.filter(function(e){ return e.username === me && !e._del; }).sort(function(a, b){ return (b.date + (b.createdAt || '')) < (a.date + (a.createdAt || '')) ? -1 : 1; });
   var waitN = st.pendN + st.reqN, over = cap > 0 ? st.avail + st.month - cap : 0;
-  var warn = over > 0 ? '<div class="wl-warn">' + ic('clock') + '<span>' + fD(over) + ' above the ' + fD(cap) + ' carry-over limit will be lost on ' + closesOn(m) + '. Use ' + (over === 1 ? 'it' : 'them') + ' first.</span></div>'
+  var warn = cos ? '' : over > 0 ? '<div class="wl-warn">' + ic('clock') + '<span>' + fD(over) + ' above the ' + fD(cap) + ' carry-over limit will be lost on ' + closesOn(m) + '. Use ' + (over === 1 ? 'it' : 'them') + ' first.</span></div>'
     : st.month > 0 ? '<div class="wl-note">' + ic('clock') + '<span>+' + fD(st.month) + ' earned in ' + fMonth(m) + ' becomes usable on ' + closesOn(m) + '.</span></div>' : '';
   return '<section class="panel wallet ' + span(n) + '"><div class="wl-card">' +
-    '<div class="wl-top"><span class="wl-k">Offset you can use</span><button type="button" class="wl-link" data-go="monthly">Each month' + ic('right') + '</button></div>' +
-    '<div class="wl-big">' + frac(Math.max(st.avail, 0)) + '<em>' + (Math.abs(st.avail) === 1 ? 'day' : 'days') + '</em></div>' +
-    '<div class="wl-stats"><div><b>+' + fD(st.month) + '</b><span>earned in ' + mShort(m) + '</span></div><div><b>' + (st.usedM ? '−' + fD(st.usedM) : '0') + '</b><span>used in ' + mShort(m) + '</span></div><div><b>' + waitN + '</b><span>waiting for review</span></div></div>' +
-    '<div class="wl-acts"><button type="button" class="wl-b" data-act="requestModal"' + (st.free > 0 || st.month > 0 ? '' : ' disabled') + '>' + ic('plane') + 'Use offset</button><button type="button" class="wl-b ghost" data-go="log">' + ic('plus') + 'Log offset</button></div></div>' +
+    '<div class="wl-top"><span class="wl-k">' + (cos ? 'Day offs' : 'Offset you can use') + '</span>' + (cos ? '' : '<button type="button" class="wl-link" data-go="monthly">Each month' + ic('right') + '</button>') + '</div>' +
+    '<div class="wl-big">' + (cos ? frac(st.usedM) + '<em>' + (st.usedM === 1 ? 'day' : 'days') + ' this month</em>' : frac(Math.max(st.avail, 0)) + '<em>' + (Math.abs(st.avail) === 1 ? 'day' : 'days') + '</em>') + '</div>' +
+    '<div class="wl-stats">' + (cos
+      ? '<div><b>' + fD(st.used) + '</b><span>total day offs</span></div><div><b>' + st.reqN + '</b><span>waiting for review</span></div>'
+      : '<div><b>+' + fD(st.month) + '</b><span>earned in ' + mShort(m) + '</span></div><div><b>' + (st.usedM ? '−' + fD(st.usedM) : '0') + '</b><span>used in ' + mShort(m) + '</span></div><div><b>' + waitN + '</b><span>waiting for review</span></div>') + '</div>' +
+    '<div class="wl-acts">' + (cos
+      ? '<button type="button" class="wl-b" data-act="requestModal">' + ic('plane') + 'Request day off</button>'
+      : '<button type="button" class="wl-b" data-act="requestModal"' + (st.free > 0 || st.month > 0 ? '' : ' disabled') + '>' + ic('plane') + 'Use offset</button><button type="button" class="wl-b ghost" data-go="log">' + ic('plus') + 'Log offset</button>') + '</div></div>' +
     warn + (mine.length ? '<ul class="list wl-list">' + mine.slice(0, 5).map(walletRow).join('') + '</ul>' +
       (mine.length > 5 ? '<div class="wl-more"><button type="button" class="btn btn-sm btn-ghost" data-go="records">See all ' + mine.length + '</button></div>' : '')
-      : '<p class="hint wl-empty">Nothing yet. When you work beyond the ' + S.settings.workdays + '-day schedule, log it here.</p>') + '</section>';
+      : '<p class="hint wl-empty">' + (cos ? 'No day-off requests yet. Request a day off whenever you need one.' : 'Nothing yet. When you work beyond the ' + S.settings.workdays + '-day schedule, log it here.') + '</p>') + '</section>';
 }
 (function(){
   var EW = empWidgets;
@@ -1475,9 +1482,9 @@ var WRAP_PERSONAS = [
   ['wordsmith', 'pen', 'The Wordsmith', 'The story was never done until you wrote it.', function(d){ return d.jobN('News and Write-up'); }, 2, function(n){ return n + ' write-ups'; }],
   ['voice', 'megaphone', 'The Voice', 'Mic in hand, crowd in the palm of it.', function(d){ return d.jobN('Emcee or Hosting'); }, 1, function(n){ return n + (n === 1 ? ' event hosted' : ' events hosted'); }],
   ['multi', 'sliders', 'The Multi-Hyphenate', 'Photographer-writer-host. Pick a lane? No thanks.', function(d){ return d.jobs.length; }, 3, function(n){ return n + ' different jobs'; }],
-  ['chronicler', 'edit', 'The Chronicler', 'Every day, written down. Payroll loves you.', function(d){ return d.reps; }, 5, function(n){ return n + ' daily reports sent'; }],
+  ['chronicler', 'edit', 'The Chronicler', 'Every week, written down. Payroll loves you.', function(d){ return d.reps; }, 5, function(n){ return n + ' reports sent'; }],
   ['punctual', 'clock', 'The Punctual One', 'In before 4:30, like clockwork.', function(d){ return d.onTime; }, 5, function(n){ return n + ' reports in on time'; }],
-  ['storyteller', 'list', 'The Storyteller', 'Your daily reports read like a novel.', function(d){ return d.reps >= 3 ? Math.round(d.repTasks / d.reps * 10) / 10 : 0; }, 4, function(n){ return n + ' tasks per report on average'; }],
+  ['storyteller', 'list', 'The Storyteller', 'Your accomplishment reports read like a novel.', function(d){ return d.reps >= 3 ? Math.round(d.repTasks / d.reps * 10) / 10 : 0; }, 4, function(n){ return n + ' tasks per report on average'; }],
   ['steady', 'star', 'The Steady Hand', 'Month after month, you showed up.', function(d){ return d.months; }, 1, function(n){ return n ? 'active ' + n + (n === 1 ? ' month' : ' months') : 'present and accounted for'; }]
 ];
 var WRAP_ALL = {};
@@ -1691,10 +1698,11 @@ function wrapOpen(p){
   var muted = lGet('pio_wrap_mute') === '1', held = false, paused = still, downAt = 0, ox = '50%', oy = '50%';
   var o = document.createElement('div'); o.className = 'wrap-o' + (paused ? ' is-paused' : ''); o.setAttribute('role', 'dialog'); o.setAttribute('aria-modal', 'true'); o.setAttribute('aria-label', 'Your ' + nm + ' at PIO');
   document.body.appendChild(o); document.body.classList.add('locked');
+  var appEl = document.getElementById('app'); if (appEl) appEl.inert = true;
   var back = document.activeElement;
   WrapMusic.mute(muted); WrapMusic.start();
   var gone = false;
-  function close(swap){ if (gone) return; gone = true; WRAP_CLOSE = null; if (!swap) WrapMusic.stop(); o.remove(); document.body.classList.remove('locked'); document.removeEventListener('keydown', key); document.removeEventListener('visibilitychange', vis); lSet('pio_wrap_seen_' + p, '1'); render(); if (back && back.focus) back.focus(); }
+  function close(swap){ if (gone) return; gone = true; WRAP_CLOSE = null; if (!swap) WrapMusic.stop(); o.remove(); document.body.classList.remove('locked'); if (appEl) appEl.inert = false; document.removeEventListener('keydown', key); document.removeEventListener('visibilitychange', vis); lSet('pio_wrap_seen_' + p, '1'); render(); if (back && back.focus) back.focus(); }
   function dur(s){ return s.f === 'card' ? 0 : s.list || s.why || s.week ? 9 : s.persona ? 8 : 6.5; }
   function sync(){
     o.classList.toggle('is-paused', paused || held);
@@ -1727,7 +1735,7 @@ function wrapOpen(p){
     var bar = el.querySelector('.wrap-bars .now b'); if (bar && t) bar.addEventListener('animationend', function(){ if (slides[i] === s && !paused){ ox = '50%'; oy = '50%'; go(i + 1, 'next'); } });
     el.querySelector('.wrap-next').focus({ preventScroll: true }); }
   function go(k, dir){ if (k >= slides.length) return close(); if (k < 0) return; var was = i; i = k; if (i !== was || !dir) draw(dir || 'next'); else draw('again'); }
-  function key(e){ ox = '50%'; oy = '50%'; if (e.key === 'Escape') close(); else if (e.key === 'ArrowRight') go(i + 1, 'next'); else if (e.key === 'ArrowLeft' && i) go(i - 1, 'prev'); else if (e.key === ' ' && !still && !(e.target.closest && e.target.closest('button'))){ e.preventDefault(); paused = !paused; sync(); } }
+  function key(e){ ox = '50%'; oy = '50%'; if (e.key === 'Escape') close(); else if (e.key === 'Tab'){ var f = [].filter.call(o.querySelectorAll('button:not([disabled])'), function(x){ return x.offsetParent !== null; }); if (f.length){ var first = f[0], last = f[f.length - 1]; if (e.shiftKey && document.activeElement === first){ e.preventDefault(); last.focus(); } else if (!e.shiftKey && document.activeElement === last){ e.preventDefault(); first.focus(); } } } else if (e.key === 'ArrowRight') go(i + 1, 'next'); else if (e.key === 'ArrowLeft' && i) go(i - 1, 'prev'); else if (e.key === ' ' && !still && !(e.target.closest && e.target.closest('button'))){ e.preventDefault(); paused = !paused; sync(); } }
   function vis(){ if (document.hidden){ WrapMusic.sleep(); held = true; } else { WrapMusic.wake(); held = false; } sync(); }
   // press and hold anywhere to pause, like a story; a quick tap moves on (left third goes back)
   o.addEventListener('pointerdown', function(e){ WrapMusic.wake(); if (e.target.closest('button')) return; downAt = Date.now(); held = true; sync(); });
@@ -2043,7 +2051,7 @@ function wrapListModal(){
     var t = yr ? (cur ? p + ' so far' : 'Your ' + p + ' at PIO') : wrapName(p) + ' ' + p.slice(0, 4);
     var m = [d.trips ? d.trips + (d.trips === 1 ? ' trip' : ' trips') : '', d.events ? d.events + (d.events === 1 ? ' event' : ' events') : '', d.earned ? frac(d.earned) + ' offset earned' : ''].filter(Boolean).join(' · ') || 'Days off and offsets';
     var seen = lGet('pio_wrap_seen_' + p);
-    return '<li class="row tap wr-li" data-act="wrapOpen" data-p="' + p + '" tabindex="0"><span class="wr-ic' + (yr ? ' is-y' : '') + '">' + (yr ? '<img src="pio-logo.webp" alt="">' : '<b>' + wrapName(p).slice(0, 3) + '</b>') + '</span>' +
+    return '<li class="row tap wr-li" data-act="wrapOpen" data-p="' + p + '" role="button" tabindex="0"><span class="wr-ic' + (yr ? ' is-y' : '') + '">' + (yr ? '<img src="pio-logo.webp" alt="">' : '<b>' + wrapName(p).slice(0, 3) + '</b>') + '</span>' +
       '<div class="body"><div class="t">' + esc(t) + (!seen ? ' <span class="wr-new">New</span>' : '') + '</div><div class="m">' + m + '</div></div>' + ic('right') + '</li>';
   };
   var ys = per.years.map(row).join(''), ms = per.months.map(row).join('');
@@ -2073,7 +2081,7 @@ document.addEventListener('keydown', function(ev){ if (ev.key === 'Enter' && ev.
   searchRun = function(q){
     SR(q); var box = document.getElementById('sres'), w = sNorm(q).trim(); if (!box || !w) return;
     if (!/^(rec|rev|wrap|year|month|persona|look ?back)/.test(w) && !/recap|review|wrapped/.test(w)) return;
-    var li = '<div class="label" style="margin-top:12px">Recaps</div><ul class="list sres"><li class="row tap" data-act="wrapList" tabindex="0"><span class="mark act">' + ic('star') + '</span><div class="body"><div class="t">Your recaps</div><div class="m">Every year and month at PIO</div></div></li></ul>';
+    var li = '<div class="label" style="margin-top:12px">Recaps</div><ul class="list sres"><li class="row tap" data-act="wrapList" role="button" tabindex="0"><span class="mark act">' + ic('star') + '</span><div class="body"><div class="t">Your recaps</div><div class="m">Every year and month at PIO</div></div></li></ul>';
     var nf = box.querySelector('p.hint'); if (nf) box.innerHTML = li; else box.insertAdjacentHTML('afterbegin', li);
   };
 })();

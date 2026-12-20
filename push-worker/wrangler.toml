@@ -9,7 +9,7 @@ binding = "SUBS"
 id = "980a3e883f404883960f5fe4a3ac9717"
 
 [vars]
-ORIGINS = "https://pido09.github.io,http://localhost:5173"
+ORIGINS = "https://pido09.github.io"
 FIREBASE_PROJECT = "project-overwatch-pio"
 FB_PAGE = "piocamnorte"
 VAPID_SUBJECT = "https://pido09.github.io/pio-overwatch/"
@@ -22,3 +22,9 @@ VAPID_PUBLIC = "BGGw1xlwT2x0eCQIkmNXBxLFp8VWnVHStfdhiZcC6QD-1BU7I2r7li1ANYjJv2Jm
 # and the weekly accomplishment report reminder at 4:30 PM Manila time (08:30 UTC), every Friday
 crons = ["17 */3 * * *", "30 8 * * 5"]
 # FB_TOKEN is a secret: wrangler secret put FB_TOKEN  (never put it in this file)
+
+[observability]
+enabled = true
+
+[observability.traces]
+enabled = true

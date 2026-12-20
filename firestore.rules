@@ -8,7 +8,15 @@ service cloud.firestore {
     function isMember() { return signedIn() && exists(memberDoc()) && get(memberDoc()).data.active == true; }
     function isAdmin() { return isMember() && get(memberDoc()).data.role == 'admin'; }
     function myName() { return get(memberDoc()).data.username; }
+    function myUserDoc() { return /databases/$(db)/documents/users/$(myName()); }
     function isLeader() { return isMember() && get(memberDoc()).data.role == 'scheduler'; }   // shown as Division Leader
+    function inProd() {
+      return isMember() && exists(myUserDoc())
+        && get(myUserDoc()).data.get('division', '') != ''
+        && exists(/databases/$(db)/documents/divisions/$(get(myUserDoc()).data.division))
+        && (get(/databases/$(db)/documents/divisions/$(get(myUserDoc()).data.division)).data.get('name', '').matches('(?i).*production.*')
+          || get(/databases/$(db)/documents/divisions/$(get(myUserDoc()).data.division)).data.get('short', '').matches('(?i).*prod.*'));
+    }
     function stamped() { return request.resource.data._t == request.time; }
     // the very first sign-up: creates meta/app and the first admin in one batch
     function setupBatch() {
@@ -33,7 +41,8 @@ service cloud.firestore {
       allow write: if adminWrite();
       // everyone may change their own photo
       allow update: if isMember() && username == myName()
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['photo']);
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['photo'])
+        && request.resource.data.photo is string && request.resource.data.photo.size() <= 200000;
     }
     match /divisions/{id} {
       allow read: if true;                       // the sign-in page shows the divisions
@@ -42,9 +51,11 @@ service cloud.firestore {
     match /users/{username} {
       allow read: if isMember();
       allow write: if adminWrite() && stamped();
-      // staff may change only their own division (picked on the sign-in page) and their own photo
+      // staff may change only their own division (onboarding only, when unset) and their own photo
       allow update: if isMember() && username == myName() && stamped()
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['division', 'photo', '_t']);
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['division', 'photo', '_t'])
+        && (!('photo' in request.resource.data) || (request.resource.data.photo is string && request.resource.data.photo.size() <= 200000))
+        && (resource.data.get('division', '') == '' || request.resource.data.get('division', '') == resource.data.get('division', ''));
       // division leaders may change skills only
       allow update: if isLeader() && stamped()
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['skills', '_t']);
@@ -71,7 +82,8 @@ service cloud.firestore {
         && resource.data.createdBy == myName() && resource.data.status == 'Filed'
         && request.resource.data.createdBy == myName() && request.resource.data.status == 'Filed'
         && request.resource.data.tev == resource.data.tev
-        && request.resource.data.get('noShow', []) == resource.data.get('noShow', [])));   // only admins mark who did not report
+        && request.resource.data.get('noShow', []) == resource.data.get('noShow', [])
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['names', 'usernames', 'jobs', 'dateFrom', 'dateTo', 'event', 'destination', 'eventId', 'toType', 'tev', 'note', 'updatedBy', 'updatedAt', '_t'])));   // only admins mark who did not report
     }
     match /events/{id} {
       allow read: if isMember();
@@ -83,7 +95,7 @@ service cloud.firestore {
     }
     match /inventory/{id} {
       allow read: if isMember();
-      allow write: if stamped() && isMember();
+      allow write: if stamped() && (isAdmin() || isLeader() || inProd());
     }
     match /tasks/{id} {
       allow read: if isMember();
@@ -109,18 +121,42 @@ service cloud.firestore {
     }
     match /pubItems/{id} {
       allow read: if isMember();
-      allow write: if stamped() && (isAdmin() || isLeader() || onBoard());
+      allow write: if stamped() && (isAdmin() || isLeader());
+      allow create: if stamped() && onBoard()
+        && request.resource.data.get('pick', '') == ''
+        && request.resource.data.get('issueId', '') != ''
+        && exists(/databases/$(db)/documents/pubs/$(request.resource.data.issueId))
+        && get(/databases/$(db)/documents/pubs/$(request.resource.data.issueId)).data.get('stage', '') != 'final';
+      allow update: if stamped() && onBoard()
+        && request.resource.data.get('pick', '') == resource.data.get('pick', '')
+        && request.resource.data.get('issueId', '') == resource.data.get('issueId', '')
+        && resource.data.get('issueId', '') != ''
+        && exists(/databases/$(db)/documents/pubs/$(resource.data.issueId))
+        && get(/databases/$(db)/documents/pubs/$(resource.data.issueId)).data.get('stage', '') != 'final';
+      allow delete: if onBoard()
+        && resource.data.get('issueId', '') != ''
+        && exists(/databases/$(db)/documents/pubs/$(resource.data.issueId))
+        && get(/databases/$(db)/documents/pubs/$(resource.data.issueId)).data.get('stage', '') != 'final';
     }
     match /pubVotes/{id} {                       // one score per board member per article; only your own
       allow read: if isMember();
-      allow write: if stamped() && onBoard() && request.resource.data.username == myName() && (resource == null || resource.data.username == myName());
+      allow create, update: if stamped() && onBoard()
+        && request.resource.data.username == myName()
+        && (resource == null || resource.data.username == myName())
+        && id == request.resource.data.itemId + '_' + myName()
+        && request.resource.data.score is int
+        && request.resource.data.score >= 1 && request.resource.data.score <= 5;
       // admins and leaders clear scores when an issue is deleted
       allow update: if stamped() && (isAdmin() || isLeader()) && request.resource.data._del == true;
     }
     match /accomps/{id} {                        // accomplishment reports and daily reports: admins read everyone's; everyone writes only their own
       allow read: if isAdmin() || (isMember() && resource.data.username == myName());
-      allow create: if stamped() && isMember() && request.resource.data.username == myName();
-      allow update: if stamped() && isMember() && resource.data.username == myName() && request.resource.data.username == myName();
+      allow create: if stamped() && isMember() && request.resource.data.username == myName()
+        && request.resource.data.month is string && id == myName() + '_' + request.resource.data.month
+        && request.resource.data.get('_del', false) == false;
+      allow update: if stamped() && isMember() && resource.data.username == myName() && request.resource.data.username == myName()
+        && request.resource.data.month is string && id == myName() + '_' + request.resource.data.month
+        && request.resource.data.get('_del', false) == false;
     }
     match /nsReports/{id} {                      // "did not report for work" reports: sent by anyone, confirmed by an admin
       allow read: if isAdmin() || (isMember() && resource.data.username == myName());
@@ -132,16 +168,21 @@ service cloud.firestore {
       allow read: if isAdmin() || (isMember() && resource.data.username == myName());
       allow create: if stamped() && (isAdmin() || (isMember()
         && request.resource.data.username == myName() && request.resource.data.createdBy == myName()
-        && request.resource.data.status == 'Pending' && request.resource.data.type in ['EARN', 'USE']));
+        && request.resource.data.status == 'Pending' && request.resource.data.type in ['EARN', 'USE']
+        && request.resource.data.days is number && request.resource.data.days > 0 && request.resource.data.days <= 30
+        && request.resource.data.date is string && request.resource.data.date.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}')));
       // staff may edit or remove (mark _del) their own entries while still waiting for review
       allow update: if stamped() && (isAdmin() || (isMember()
         && resource.data.username == myName() && resource.data.status == 'Pending'
         && request.resource.data.username == myName() && request.resource.data.status == 'Pending'
-        && request.resource.data.type == resource.data.type)
+        && request.resource.data.type == resource.data.type
+        && request.resource.data.days is number && request.resource.data.days > 0 && request.resource.data.days <= 30
+        && request.resource.data.date is string && request.resource.data.date.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}'))
         // or cancel (mark _del) their own approved day off before the day comes; nothing else changes
         || (isMember() && resource.data.username == myName() && resource.data.type == 'USE'
           && resource.data.status == 'Confirmed' && request.resource.data._del == true
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['_del', '_t'])
+          && resource.data.date is string && resource.data.date.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}')
           && timestamp.date(int(resource.data.date.split('-')[0]), int(resource.data.date.split('-')[1]), int(resource.data.date.split('-')[2])) > request.time));
     }
     match /leaves/{id} {
@@ -158,7 +199,11 @@ service cloud.firestore {
     }
     match /activity/{id} {                       // audit trail: added to, never changed
       allow read: if isAdmin();
-      allow create: if stamped() && (isAdmin() || setupBatch() || (isMember() && request.resource.data.actor == myName()));
+      allow create: if stamped() && (isAdmin() || setupBatch() || (isMember()
+        && request.resource.data.actor == myName()
+        && (!('action' in request.resource.data) || (request.resource.data.action is string && request.resource.data.action.size() <= 500))
+        && (!('target' in request.resource.data) || (request.resource.data.target is string && request.resource.data.target.size() <= 500))
+        && (!('details' in request.resource.data) || (request.resource.data.details is string && request.resource.data.details.size() <= 500))));
     }
   }
 }

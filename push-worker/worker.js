@@ -13,6 +13,18 @@ import { fbScan, fbPosts } from './fb.js';
 
 const json = function(body, status, cors){ return new Response(JSON.stringify(body), { status: status || 200, headers: Object.assign({ 'Content-Type': 'application/json' }, cors) }); };
 
+function safeUrl(u){
+  const s = String(u || './').trim().slice(0, 120);
+  return /^\.\/(\?[a-z0-9=&_-]+)?(#[a-z0-9_-]+)?$/i.test(s) ? s : './';
+}
+function safeEndpoint(ep){
+  try {
+    const u = new URL(String(ep || ''));
+    if (u.protocol !== 'https:') return false;
+    return /(^|\.)(googleapis\.com|push\.services\.mozilla\.com|push\.apple\.com|notify\.windows\.com|push\.samsungosp\.com)$/i.test(u.hostname);
+  } catch (e) { return false; }
+}
+
 function corsFor(req, env){
   const origin = req.headers.get('Origin') || '', ok = String(env.ORIGINS || '').split(',').map(function(s){ return s.trim(); }).indexOf(origin) >= 0;
   return ok ? { 'Access-Control-Allow-Origin': origin, 'Access-Control-Allow-Methods': 'POST, OPTIONS', 'Access-Control-Allow-Headers': 'Authorization, Content-Type', 'Access-Control-Max-Age': '86400', 'Vary': 'Origin' } : null;
@@ -45,11 +57,16 @@ async function weeklyReminder(env){
   let cursor;
   do {
     const page = await env.SUBS.list({ prefix: 'u:', cursor: cursor }); cursor = page.list_complete ? null : page.cursor;
-    for (const k of page.keys){
-      if (await env.SUBS.get('w:' + wk + ':' + k.name.slice(2))) continue;   // already submitted this week
-      const subs = await getList(env, k.name), gone = [];
-      for (const s of subs){ try { const st = await send(s, msg, keys); if (st === 404 || st === 410) gone.push(s.endpoint); } catch (e) {} }
-      if (gone.length) await env.SUBS.put(k.name, JSON.stringify(subs.filter(function(s){ return gone.indexOf(s.endpoint) < 0; })));
+    for (let i = 0; i < page.keys.length; i += 10){
+      await Promise.allSettled(page.keys.slice(i, i + 10).map(async function(k){
+        if (await env.SUBS.get('w:' + wk + ':' + k.name.slice(2))) return;   // already submitted this week
+        const subs = await getList(env, k.name), gone = [];
+        await Promise.allSettled(subs.map(async function(s){
+          try { const st = await send(s, msg, keys); if (st === 404 || st === 410) gone.push(s.endpoint); else if (st >= 300) console.error('weekly push status', st); }
+          catch (e) { console.error('weekly push error', e && e.message); }
+        }));
+        if (gone.length) await env.SUBS.put(k.name, JSON.stringify(subs.filter(function(s){ return gone.indexOf(s.endpoint) < 0; })));
+      }));
     }
   } while (cursor);
 }
@@ -65,13 +82,17 @@ export default {
     let body; try { body = await req.json(); } catch (e) { return json({ error: 'Bad request' }, 400, cors); }
     const path = new URL(req.url).pathname;
 
-    // the Facebook Page's posts in an issue's dates (read-only; see fb.js)
+    // the Facebook Page's posts in an issue's dates (read-only; see fb.js; 5-min cooldown on fresh scans)
     if (path === '/fbposts'){
-      try { return json(Object.assign({ ok: true }, await fbPosts(env, String(body.from || ''), String(body.to || ''), !!body.fresh)), 200, cors); }
+      let fresh = !!body.fresh;
+      if (fresh){
+        try { const meta = JSON.parse((await env.SUBS.get('fb:at')) || '{}'); if (meta.at && Date.now() - meta.at < 5 * 60 * 1000) fresh = false; } catch (e) {}
+      }
+      try { return json(Object.assign({ ok: true }, await fbPosts(env, String(body.from || ''), String(body.to || ''), fresh)), 200, cors); }
       catch (e) { return json({ error: e.message || 'Facebook could not be read.' }, 502, cors); }
     }
     if (path === '/subscribe'){
-      const sub = body.sub; if (!sub || !sub.endpoint || !sub.keys || !sub.keys.p256dh || !sub.keys.auth) return json({ error: 'Bad subscription' }, 400, cors);
+      const sub = body.sub; if (!sub || !safeEndpoint(sub.endpoint) || !sub.keys || !sub.keys.p256dh || !sub.keys.auth) return json({ error: 'Bad subscription' }, 400, cors);
       const list = (await getList(env, 'u:' + me)).filter(function(s){ return s.endpoint !== sub.endpoint; });
       list.push({ endpoint: sub.endpoint, keys: { p256dh: sub.keys.p256dh, auth: sub.keys.auth }, at: Date.now() });
       await env.SUBS.put('u:' + me, JSON.stringify(list.slice(-6)));   // up to 6 phones/computers per person
@@ -98,12 +119,17 @@ export default {
         const subs = await getList(env, 'u:' + u); if (!subs.length) continue;
         const done = await getList(env, 's:' + u), fresh = byUser[u].filter(function(it){ return done.indexOf(String(it.id)) < 0; }).slice(0, 5);
         if (!fresh.length) continue;
-        const gone = [];
+        const gone = [], delivered = [];
         for (const it of fresh){
-          const msg = { title: String(it.title || 'PIO Overwatch').slice(0, 80), body: String(it.body || '').slice(0, 240), url: String(it.url || './').slice(0, 120), tag: String(it.id).slice(0, 120), from: me };
-          for (const s of subs){ try { const st = await send(s, msg, keys); if (st === 404 || st === 410) gone.push(s.endpoint); else if (st < 300) sent++; } catch (e) {} }
+          const msg = { title: String(it.title || 'PIO Overwatch').slice(0, 80), body: String(it.body || '').slice(0, 240), url: safeUrl(it.url), tag: String(it.id).slice(0, 120), from: me };
+          let okOne = false;
+          for (const s of subs){
+            try { const st = await send(s, msg, keys); if (st === 404 || st === 410) gone.push(s.endpoint); else if (st < 300){ sent++; okOne = true; } else console.error('push status', u, st); }
+            catch (e) { console.error('push error', u, e && e.message); }
+          }
+          if (okOne) delivered.push(String(it.id));
         }
-        await env.SUBS.put('s:' + u, JSON.stringify(done.concat(fresh.map(function(it){ return String(it.id); })).slice(-300)));
+        if (delivered.length) await env.SUBS.put('s:' + u, JSON.stringify(done.concat(delivered).slice(-300)));
         if (gone.length) await env.SUBS.put('u:' + u, JSON.stringify(subs.filter(function(s){ return gone.indexOf(s.endpoint) < 0; })));
       }
       return json({ ok: true, sent: sent }, 200, cors);

@@ -22,12 +22,16 @@ function taskCur(t){
 /* what the toast says after finishing step c.i */
 function taskAfter(c){
   var rest = c.open.filter(function(k){ return k !== c.i; });
+  if (isCaptionStep(c.steps[c.i])){
+    var pf = c.steps.filter(function(s, k){ return k > c.i && !s.doneAt && s.type === 'proof'; })[0];
+    if (pf) return 'Next: ' + pf.name + (rest.length ? ' while ' + c.steps[rest[0]].name.toLowerCase() + ' is underway' : '');
+  }
   if (rest.length) return 'Waiting on ' + c.steps[rest[0]].name.toLowerCase();
   var nx = c.steps.filter(function(s, k){ return k > c.i && !s.doneAt; })[0]; return nx ? 'Next: ' + nx.name : 'Task finished!';
 }
 function taskLastOne(c){ return c.steps.filter(function(s){ return !s.doneAt; }).length === 1; }
 function taskDoneN(t){ return taskStepsOf(t).filter(function(s){ return s.doneAt; }).length; }
-function taskWriter(t, i){ var st = taskStepsOf(t), w = st.slice(0, i).filter(function(s){ return s.type === 'work'; }).pop(); return w ? w.doneBy : ''; }
+function taskWriter(t, i){ var st = taskStepsOf(t), w = st.slice(0, i).filter(isCaptionStep).pop() || st.slice(0, i).filter(function(s){ return s.type === 'work'; }).pop(); return w ? w.doneBy : ''; }
 /* may I do this step? (the engine checks the same) */
 function stepMine(t, i){
   var s = taskStepsOf(t)[i], me = S.me.username; if (!s) return false;
@@ -50,7 +54,11 @@ function captionBox(t){
 function taskNext(t){
   var c = taskCur(t); if (!c || c.steps.length === 1 || !stepMine(t, c.i)) return null;
   var s = c.s;
-  if (s.type === 'proof') return { label: s.name === 'Review' ? 'Review' : 'Proofread', icon: 'eye', type: 'proof' };
+  if (s.type === 'proof'){
+    var lk = proofLockOf(s);
+    if (lk && lk.by !== S.me.username) return { label: 'Reading · ' + firstName(lk.by), icon: 'eye', type: 'locked', lockedBy: lk.by };
+    return { label: s.name === 'Review' ? 'Review' : 'Proofread', icon: 'eye', type: 'proof' };
+  }
   if (s.type === 'post') return { label: 'Mark posted', icon: 'megaphone', type: 'post' };
   if (isCaptionStep(s)) return { label: t.caption ? 'Fix caption' : 'Write caption', icon: 'edit', type: 'work' };
   return { label: s.name.split(' ')[0] + ' done', icon: 'tick', type: 'work'};
@@ -59,6 +67,14 @@ function myTurn(t){
   if (t.status === 'Done') return false; var c = taskCur(t); if (!c) return false;
   if (c.steps.length === 1) return (c.s.who.length ? c.s.who : t.assignees || []).indexOf(S.me.username) >= 0;
   var s = c.s, me = S.me.username;
+  if (s.type === 'proof'){
+    var lk = proofLockOf(s);
+    if (lk && lk.by !== me) return false;
+  }
+  if (s.type === 'post'){
+    if (!canPostMe()) return false;
+    return s.who.length ? s.who.indexOf(me) >= 0 : true;
+  }
   if (s.who.length) return s.who.indexOf(me) >= 0 && stepMine(t, c.i);
   // open proofreading: shown to writers and leaders (not the person who wrote it)
   if (s.type === 'proof') return stepMine(t, c.i) && (canLead() || skillsOf(me).indexOf('Writer') >= 0);
@@ -91,49 +107,57 @@ function taskRow(t, opts){
   var lead = !one ? '<span class="tk-ring" style="--p:' + ((dn + 1) / (st.length + 1)) + '" aria-hidden="true"><b>' + (done ? ic('tick') : dn + '/' + st.length) + '</b></span>'
     : canTick ? '<button type="button" class="tk-check" data-act="taskDone" data-id="' + esc(t.id) + '" data-done="' + (done ? '0' : '1') + '" aria-pressed="' + done + '" aria-label="' + esc((done ? 'Mark not done: ' : 'Mark done: ') + t.title) + '">' + ic('tick') + '</button>'
     : '<span class="tk-check ro" aria-hidden="true">' + ic('tick') + '</span>';
-  var from = t.createdBy && t.createdBy !== S.me.username && !(who.length === 1 && who[0] === t.createdBy) ? ' · from ' + esc(firstName(t.createdBy)) : '';
-  var now = !one && !done && c ? '<span class="tk-prog">' + taskBar(t) + '<span class="tk-now' + (t.sentBack ? ' back' : '') + '">' + (t.sentBack ? 'Sent back: ' : 'Now: ') + (c.open.length > 1 && !t.sentBack
-      // the design and the caption side by side: name both, with their people
-      ? c.open.map(function(k){ var x = c.steps[k]; return '<b>' + esc(x.name.split(' ')[0]) + '</b>' + (x.who.length ? '<span class="tk-nf">' + faces(x.who, 22, 1) + '</span>' : ''); }).join('<span class="tk-amp">and</span>')
-      : '<b>' + esc(c.s.name) + '</b>' + (c.s.who.length ? '<span class="tk-nf">' + faces(c.s.who, 22, 2) + '</span>' : ' · ' + esc(stepWho(t, c.s)))) + '</span></span>' : '';
+  var pfOpen = !one && !done && c ? c.open.filter(function(k){ return c.steps[k].type === 'proof'; })[0] : null;
+  var lk = pfOpen != null ? proofLockOf(c.steps[pfOpen]) : null;
+  var stepTxt = !one && !done && c ? '<span class="tk-now' + (t.sentBack ? ' back' : lk ? ' lock' : '') + '">' +
+    (c.open.length === 1 && lk ? 'Reading: <b>' + esc(firstName(lk.by)) + '</b>' : (t.sentBack ? 'Sent back: ' : 'Now: ') +
+      (c.open.length > 1 && !t.sentBack
+        ? c.open.map(function(k){ var x = c.steps[k], xl = x.type === 'proof' ? proofLockOf(x) : null; if (xl) return 'Reading: <b>' + esc(firstName(xl.by)) + '</b>'; return '<b>' + esc(x.name.split(' ')[0]) + '</b>' + (x.who.length ? ' (' + esc(x.who.map(firstName).join(', ')) + ')' : ''); }).join(' &amp; ')
+        : '<b>' + esc(c.s.name) + '</b>' + (c.s.who.length ? ' · ' + esc(c.s.who.map(firstName).join(', ')) : ''))) + '</span>' : '';
+  var showFaces = !opts.noFaces && !(who.length === 1 && who[0] === S.me.username) && !stepTxt;
+  var actBtn = '';
+  if (nx && !opts.noNext){
+    actBtn = nx.type === 'locked'
+      ? '<span class="tk-next t-locked" title="' + esc(userName(nx.lockedBy) + ' is proofreading this right now') + '">' + ic(nx.icon) + '<span>' + esc(nx.label) + '</span></span>'
+      : '<button type="button" class="tk-next t-' + nx.type + '" data-act="taskStep" data-step="done" data-id="' + esc(t.id) + '">' + ic(nx.icon) + '<span>' + esc(nx.label) + '</span></button>';
+  }
   return '<li class="row tk-row' + (done ? ' is-done' : '') + (myTurn(t) ? ' my-turn' : '') + '">' + lead +
     '<button type="button" class="tk-body" data-act="taskOpen" data-id="' + esc(t.id) + '"><span class="tk-t">' + esc(t.title) + '</span>' +
-    '<span class="tk-m"><span class="tk-kind">' + ic(tpl.icon) + esc(t.template ? tpl.name : t.kind || 'Task') + '</span><span class="tk-due ' + due.cls + '">' + esc(due.txt) + '</span>' + from + '</span>' + now + '</button>' +
-    (nx && !opts.noNext ? '<button type="button" class="tk-next t-' + nx.type + '" data-act="taskStep" data-step="done" data-id="' + esc(t.id) + '">' + ic(nx.icon) + '<span>' + esc(nx.label) + '</span></button>' : '') +
-    (opts.noFaces || (who.length === 1 && who[0] === S.me.username) ? '' : '<span class="tk-faces" data-tip="' + esc(who.map(userName).join('\n')) + '">' + faces(who, 28, 2) + '</span>') + '</li>';
+    '<span class="tk-m"><span class="tk-kind">' + ic(tpl.icon) + esc(t.template ? tpl.name : t.kind || 'Task') + '</span><span class="tk-due ' + due.cls + '">' + esc(due.txt) + '</span>' + (stepTxt ? ' · ' + stepTxt : '') + '</span></button>' +
+    actBtn + (showFaces ? '<span class="tk-faces" data-tip="' + esc(who.map(userName).join('\n')) + '">' + faces(who, 28, 2) + '</span>' : '') + '</li>';
 }
 
 /* ---------- the Tasks page ---------- */
 var PIPE = ['In progress', 'Proofreading', 'Ready to post', 'Done this week'];
-function pipeOf(t){ if (t.status === 'Done') return 3; var c = taskCur(t); return !c ? 3 : c.s.type === 'proof' ? 1 : c.s.type === 'post' ? 2 : 0; }
+function pipeOf(t){ if (t.status === 'Done') return 3; var c = taskCur(t); return !c ? 3 : c.open.some(function(k){ return c.steps[k].type === 'proof'; }) ? 1 : c.s.type === 'post' ? 2 : 0; }
 function viewTasks(){
-  var lead = canLead(), me = S.me.username, scope = S.tkScope || (lead ? 'all' : 'mine'), tab = lead ? (S.tkTab || 'list') : 'list', stg = S.tkStage;
+  var lead = canLead(), me = S.me.username, scope = S.tkScope || (lead ? 'all' : 'mine'), stg = S.tkStage;
   var all = tasksAll(), open = all.filter(function(t){ return t.status !== 'Done'; }), td = today(), wk = addDays(td, -7);
   var inScope = all.filter(function(t){ return scope === 'mine' ? (t.assignees || []).indexOf(me) >= 0 || myTurn(t) : scope === 'given' ? t.createdBy === me && !taskSelf(t) : true; })
     .filter(function(t){ return t.status !== 'Done' || taskDay(t.doneAt) >= wk; });
-  var pipe = inScope.length ? '<div class="tk-pipe" role="group" aria-label="Tasks by step">' + PIPE.map(function(l, i){
-      var n = inScope.filter(function(t){ return pipeOf(t) === i; }).length;
-      return '<button type="button" class="tk-pipe-s s' + i + '" data-act="tkStage" data-s="' + i + '" aria-pressed="' + (stg === i) + '"><span class="tk-pipe-n">' + n + '</span><span class="tk-pipe-l">' + l + '</span><span class="tk-pipe-bar" aria-hidden="true">' + [0, 1, 2, 3].map(function(k){ return '<i' + (k <= i ? ' class="on"' : '') + '></i>'; }).join('') + '</span></button>'; }).join('') + '</div>' : '';
+  var counts = [0, 0, 0, 0]; inScope.forEach(function(t){ counts[pipeOf(t)]++; });
+  var stageBar = inScope.length ? '<div class="tk-stage-bar" role="group" aria-label="Filter by step">' +
+    '<button type="button" class="chip" data-act="tkStage" data-s="" aria-pressed="' + (stg == null) + '">All <span class="tk-cnt">' + inScope.length + '</span></button>' +
+    PIPE.map(function(l, i){
+      return '<button type="button" class="chip" data-act="tkStage" data-s="' + i + '" aria-pressed="' + (stg === i) + '">' + l + ' <span class="tk-cnt">' + counts[i] + '</span></button>';
+    }).join('') + '</div>' : '';
   var L = stg == null ? inScope : inScope.filter(function(t){ return pipeOf(t) === stg; });
   var turn = L.filter(function(t){ return myTurn(t); }).sort(taskSort), rest = L.filter(function(t){ return !myTurn(t); });
   var late = rest.filter(function(t){ return t.status !== 'Done' && t.due && t.due < td; }).sort(taskSort);
-  var soon = rest.filter(function(t){ return t.status !== 'Done' && t.due && t.due >= td && t.due <= addDays(td, 1); }).sort(taskSort);
-  var later = rest.filter(function(t){ return t.status !== 'Done' && t.due > addDays(td, 1); }).sort(taskSort);
-  var nodue = rest.filter(function(t){ return t.status !== 'Done' && !t.due; }).sort(taskSort);
+  var openRest = rest.filter(function(t){ return t.status !== 'Done' && !(t.due && t.due < td); }).sort(taskSort);
   var done = rest.filter(function(t){ return t.status === 'Done'; }).sort(function(a, b){ return a.doneAt < b.doneAt ? 1 : -1; });
   var sec = function(name, list, cls){ return list.length ? '<li class="tk-sec ' + (cls || '') + '">' + name + ' · ' + list.length + '</li>' + list.map(function(t){ return taskRow(t); }).join('') : ''; };
   var chips = '<div class="tk-scope" role="group" aria-label="Show">' + (lead ? [['all', 'Everyone'], ['given', 'Given by me'], ['mine', 'Mine']] : [['mine', 'Mine'], ['all', 'Everyone']]).map(function(x){
-    return '<button type="button" class="chip" data-act="tkScope" data-s="' + x[0] + '" aria-pressed="' + (scope === x[0]) + '">' + x[1] + '</button>'; }).join('') +
-    (stg != null ? '<button type="button" class="chip tk-clear" data-act="tkStage" data-s="">' + ic('x') + PIPE[stg] + '</button>' : '') + '</div>';
-  var body = sec('Your turn', turn, 'turn') + sec('Overdue', late, 'late') + sec('Today and tomorrow', soon) + sec('Coming up', later) + sec('No due date', nodue) + sec('Done this week', done, 'done');
-  var list = panel(scope === 'mine' ? 'Your tasks' : scope === 'given' ? 'Tasks you gave' : 'Everyone’s tasks', 'tick', '<div class="panel-b" style="padding-bottom:4px">' + pipe + chips + '</div>' +
+    return '<button type="button" class="chip" data-act="tkScope" data-s="' + x[0] + '" aria-pressed="' + (scope === x[0]) + '">' + x[1] + '</button>'; }).join('') + '</div>';
+  var toolbar = '<div class="panel-b tk-bar-top">' + stageBar + chips + '</div>';
+  var body = sec('Your turn', turn, 'turn') + sec('Overdue', late, 'late') + sec('Open', openRest) + sec('Done this week', done, 'done');
+  var list = panel(scope === 'mine' ? 'Your tasks' : scope === 'given' ? 'Tasks you gave' : 'Everyone’s tasks', 'tick', toolbar +
     (body ? '<ul class="list tk-list">' + body + '</ul>' : empty('tick', stg != null ? 'Nothing at this step' : scope === 'mine' ? 'Nothing on your list' : 'No tasks here yet', lead ? 'Pick the type of output, like a pubmat, and give each step to the right people.' : 'Add a task for yourself to keep track of your work.', '<button class="btn btn-primary" data-act="taskNew">' + ic('plus') + 'New task</button>')), '', 'span-12');
-  var tabs = lead ? '<div class="tk-tabs" role="tablist"><button type="button" role="tab" data-act="tkTab" data-t="list" aria-selected="' + (tab === 'list') + '">' + ic('tick') + 'To do</button><button type="button" role="tab" data-act="tkTab" data-t="report" aria-selected="' + (tab === 'report') + '">' + ic('chart') + 'Report</button></div>' : '';
   var lateAll = open.filter(function(t){ return t.due && t.due < td; }).length, turns = all.filter(myTurn).length;
   return { eyebrow: 'Work', title: 'Tasks',
     sub: (lead ? open.length + ' open across the office' + (lateAll ? ' · ' + lateAll + ' overdue' : '') : myOpenTasks().length + ' open for you') + (turns ? ' · ' + turns + ' waiting on you' : '') + '.',
-    actions: '<button class="btn btn-sun" data-act="taskNew">' + ic('plus') + 'New task</button>',
-    body: '<div class="grid">' + (tabs ? '<div class="span-12">' + tabs + '</div>' : '') + (tab === 'report' ? taskReport() : list) + '</div>' };
+    actions: (lead ? '<button class="btn btn-glass" data-act="goAccSummary">' + ic('chart') + 'Summary</button>' : '') + '<button class="btn btn-sun" data-act="taskNew">' + ic('plus') + 'New task</button>',
+    body: '<div class="grid">' + list + '</div>' };
 }
 
 /* ---------- one task in full: each step, its people, who did it, and what is next ---------- */
@@ -144,9 +168,10 @@ function taskView(t){
   var lastDone = -1; st.forEach(function(s, i){ if (s.doneAt && (lastDone < 0 || String(s.doneAt) >= String(st[lastDone].doneAt))) lastDone = i; });
   var li = '<li class="tk-step on"><span class="tk-dot" aria-hidden="true">' + ic('tick') + '</span><div><b>Assigned</b><div class="tk-sd">By ' + who(t.createdBy) + ' · ' + esc(when(t.createdAt)) + '</div></div></li>' +
     st.map(function(s, i){
-      var cur = c && c.open.indexOf(i) >= 0, det = '';
+      var cur = c && c.open.indexOf(i) >= 0, lk = cur && s.type === 'proof' ? proofLockOf(s) : null, det = '';
       if (s.doneAt) det = (s.type === 'proof' ? 'Read by ' : s.type === 'post' ? 'Posted by ' : 'Done by ') + who(s.doneBy) + (s.type === 'proof' ? ' · ' + (s.edits ? '<b class="tk-ed">made edits</b>' : 'no changes') : '') + ' · ' + esc(when(s.doneAt)) + (s.note ? '<div class="tk-pnote">“' + esc(s.note) + '”</div>' : '');
       else det = (s.who.length ? s.who.map(who).join(' ') : '<span class="hint">' + esc(stepWho(t, s)) + (s.type === 'proof' && taskWriter(t, i) ? ' (not ' + esc(firstName(taskWriter(t, i))) + ')' : '') + '</span>') +
+        (lk && lk.by !== me ? '<div class="tk-lock">' + ic('eye') + '<span><b>' + esc(userName(lk.by)) + '</b> is proofreading this right now. Wait until they finish so edits aren’t overwritten.</span></div>' : '') +
         (cur && t.sentBack ? '<div class="tk-backnote">' + ic('flag') + 'Sent back by ' + esc(firstName(t.sentBack.by)) + ': “' + esc(t.sentBack.note) + '”</div>' : '');
       return '<li class="tk-step' + (s.doneAt ? ' on' : '') + (cur ? ' cur' : '') + '"><span class="tk-dot" aria-hidden="true">' + (s.doneAt ? ic('tick') : i + 1) + '</span><div><b>' + esc(s.name) + '</b>' + (s.skill ? ' <span class="tk-skill">' + esc(s.skill) + '</span>' : '') + (cur ? ' <span class="tk-nowtag">Now</span>' : '') + '<div class="tk-sd">' + det + '</div></div></li>';
     }).join('');
@@ -157,30 +182,53 @@ function taskView(t){
   var foot = (taskCanEdit(t) ? '<button type="button" class="btn btn-ghost" data-act="taskEdit" data-id="' + esc(t.id) + '">' + ic('edit') + 'Edit</button>' : '') +
     (canUndo && st.length > 1 ? '<button type="button" class="btn btn-ghost" data-act="taskStep" data-step="undo" data-id="' + esc(t.id) + '">' + ic('left') + 'Undo “' + esc(st[lastDone].name) + '”</button>' : '');
   if (st.length === 1){ var tickable = canLead() || (st[0].who.length ? st[0].who : t.assignees || []).indexOf(me) >= 0; if (tickable) foot += '<button type="button" class="btn btn-primary" data-act="taskDone" data-id="' + esc(t.id) + '" data-done="' + (t.status === 'Done' ? '0' : '1') + '">' + ic('tick') + (t.status === 'Done' ? 'Mark not done' : 'Mark done') + '</button>'; }
+  else if (nx && nx.type === 'locked'){ if (canLead()) foot += '<button type="button" class="btn btn-ghost" data-act="tkTakeOver" data-id="' + esc(t.id) + '">' + ic('eye') + 'Take over</button>'; }
   else if (nx) foot += '<button type="button" class="btn btn-primary" data-act="taskStep" data-step="done" data-id="' + esc(t.id) + '">' + ic(nx.icon) + esc(nx.label) + '</button>';
   if (!foot) foot = '<button type="button" class="btn btn-ghost" data-act="close">Close</button>';
   modal(esc(t.title), body, foot);
 }
 
-/* ---------- proofreading: looks good or I made edits, with a note; or send it back ---------- */
+/* ---------- proofreading: lock while reading, looks good or I made edits, or send it back ---------- */
+var PROOF_HB = null;
+function proofStopHb(){ if (PROOF_HB){ clearInterval(PROOF_HB); PROOF_HB = null; } }
+function proofRelease(){
+  if (!S.proofLock) return;
+  var lk = S.proofLock; S.proofLock = null; proofStopHb();
+  call('taskStep', { id: lk.id, step: 'release', si: lk.si }).catch(function(){});
+}
+function proofStart(t, btn, force){
+  var c = taskCur(t); if (!c || c.s.type !== 'proof') return;
+  busy(btn, call('taskStep', { id: t.id, step: 'claim', si: c.i, force: force ? '1' : '' }).then(function(){
+    var latest = taskById(t.id) || t;
+    S.proofLock = { id: latest.id, si: c.i }; proofStopHb();
+    PROOF_HB = setInterval(function(){
+      if (!S.proofLock || !document.querySelector('form[data-form="taskProof"]')) return proofStopHb();
+      call('taskStep', { id: S.proofLock.id, step: 'claim', si: S.proofLock.si }).catch(function(){});
+    }, 5 * 60 * 1000);
+    proofModal(latest);
+  }));
+}
 function proofModal(t){
   var c = taskCur(t), w = taskWriter(t, c.i);
   // the caption to read; fix it right here (a changed caption counts as edits)
   var cap = t.caption != null && t.caption !== '' ? '<div class="field"><label for="pfC">Caption <span class="hint">(fix it here if needed)</span></label><textarea class="input tk-capin" id="pfC" name="text" rows="7" maxlength="5000" data-orig="' + esc(t.caption) + '">' + esc(t.caption) + '</textarea><p class="hint tk-capchg" id="pfChg"></p></div>' : '';
-  modal(esc(c.s.name), '<input type="hidden" name="id" value="' + esc(t.id) + '"><p class="tk-pq"><b>' + esc(t.title) + '</b>' + (w ? '<span class="hint">Written by ' + esc(userName(w)) + '</span>' : '') + '</p>' + cap +
+  modal(esc(c.s.name), '<input type="hidden" name="id" value="' + esc(t.id) + '"><input type="hidden" name="origCaption" value="' + esc(t.caption || '') + '">' +
+    '<div class="tk-lock is-mine">' + ic('eye') + '<span>Locked for you while reading · others can’t edit until you finish or cancel.</span></div>' +
+    '<p class="tk-pq"><b>' + esc(t.title) + '</b>' + (w ? '<span class="hint">Written by ' + esc(userName(w)) + '</span>' : '') + '</p>' + cap +
     '<fieldset class="tk-pf"><legend>How was it?</legend>' +
       '<label class="tk-po"><input type="radio" name="edits" value="0" checked><span>' + ic('tick') + '<b>Looks good</b><small>No changes needed</small></span></label>' +
       '<label class="tk-po"><input type="radio" name="edits" value="1"><span>' + ic('edit') + '<b>I made edits</b><small>Fixed wording, spelling or the caption</small></span></label></fieldset>' +
-    '<div class="field"><label for="pfN">Note <span class="hint">(optional; needed to send it back)</span></label><textarea class="input" id="pfN" name="note" rows="3" maxlength="400" placeholder="What you changed, or what still needs fixing"></textarea></div>',
+    '<div class="field"><label for="pfN">Note <span class="hint">(optional; needed to send it back)</span></label><textarea class="input" id="pfN" name="note" rows="2" maxlength="400" placeholder="What you changed, or what still needs fixing"></textarea></div>',
     '<button type="button" class="btn btn-danger" data-act="tkBack" data-id="' + esc(t.id) + '">' + ic('left') + 'Send back</button><button type="button" class="btn btn-ghost" data-act="close">Cancel</button><button class="btn btn-primary" type="submit">' + ic('tick') + 'Done</button>', 'taskProof');
 }
 document.addEventListener('submit', function(ev){
   var f = ev.target.closest && ev.target.closest('form[data-form="taskProof"]'); if (!f) return;
   ev.preventDefault(); ev.stopImmediatePropagation();
   var d = {}; new FormData(f).forEach(function(v, k){ d[k] = v; }); var t = taskById(d.id), c = t && taskCur(t);
-  var p = { id: d.id, step: 'done', si: c ? c.i : '', edits: d.edits, note: d.note }; if (d.text != null) p.text = d.text;
+  var p = { id: d.id, step: 'done', si: c ? c.i : '', edits: d.edits, note: d.note, origCaption: d.origCaption }; if (d.text != null) p.text = d.text;
   var edited = d.edits === '1' || (d.text != null && d.text.trim() !== (t.caption || ''));
-  taskGo(f.querySelector('[type=submit]'), d.id, c ? c.i : -1, act('taskStep', p, edited ? 'Proofread, with your edits noted' : 'Proofread. On to the next step.').then(closeModal));
+  var prevLock = S.proofLock; S.proofLock = null; proofStopHb();
+  taskGo(f.querySelector('[type=submit]'), d.id, c ? c.i : -1, act('taskStep', p, edited ? 'Proofread, with your edits noted' : 'Proofread. On to the next step.').then(closeModal, function(err){ S.proofLock = prevLock; throw err; }));
 }, true);
 /* while proofreading: changing the caption ticks "I made edits" */
 document.addEventListener('input', function(ev){
@@ -275,18 +323,20 @@ function taskModal(t, preset){
   var evId = (t && t.eventId) || preset.eventId || '', due = t ? t.due : preset.due || '';
   var whoArr = t ? taskStepsOf(t).map(function(s){ return s.who; }) : taskTpl(tplId).steps.map(function(s){ return s[2] === 'work' && preset.assignees ? preset.assignees : []; });
   var tpls = '<fieldset class="tk-tpls"' + (started ? ' disabled' : '') + '><legend>Type of output</legend>' + TASK_TPL.map(function(x){
-    return '<label class="tk-tpl"><input type="radio" name="template" value="' + x.id + '"' + (x.id === tplId ? ' checked' : '') + '><span>' + ic(x.icon) + '<b>' + esc(x.name) + '</b><small class="tk-chain">' + (x.steps.length === 1 ? 'One step, just mark it done' : x.steps.map(function(s){ return esc(s[0].split(' ')[0]); }).join(' <i>›</i> ')) + '</small></span></label>'; }).join('') +
+    return '<label class="tk-tpl"><input type="radio" name="template" value="' + x.id + '"' + (x.id === tplId ? ' checked' : '') + '><span>' + ic(x.icon) + '<b>' + esc(x.name) + '</b></span></label>'; }).join('') +
     (started ? '<p class="hint" style="grid-column:1/-1;margin:4px 0 0">The type of output can’t change once a step is done.</p>' : '') + '</fieldset>';
+  S.tkOpenStep = -1; S.tkEditing = t ? t.id : null; S.tkPostTouched = !!t;
   var body = '<input type="hidden" name="id" value="' + esc(t ? t.id : '') + '">' +
     '<div class="field"><label for="tkT">What needs to be done</label><input class="input" id="tkT" name="title" maxlength="140" required placeholder="e.g. Congratulatory post for the board passers" value="' + esc(t ? t.title : preset.title || '') + '"></div>' +
     tpls + '<div class="label" style="margin-bottom:6px">Steps and people</div><div id="tkSteps">' + stepEditor(tplId, whoArr, t) + '</div>' +
-    '<div class="two" style="margin-top:14px"><div class="field"><label for="tkD">Due date <span class="hint">(optional)</span></label><input class="input" type="date" id="tkD" name="due" value="' + esc(due) + '">' +
+    '<div class="field" style="margin-top:14px"><label for="tkD">Due date <span class="hint">(optional)</span></label><input class="input" type="date" id="tkD" name="due" value="' + esc(due) + '">' +
       '<div class="tk-quick"><button type="button" class="chip" data-act="tkDue" data-n="0">Today</button><button type="button" class="chip" data-act="tkDue" data-n="1">Tomorrow</button><button type="button" class="chip" data-act="tkDue" data-n="">No date</button></div></div>' +
-    '<div class="field"><label for="tkE">For an event <span class="hint">(optional)</span></label><select class="input" id="tkE" name="eventId"><option value="">None</option>' + evs.map(function(e){ return '<option value="' + esc(e.id) + '"' + (e.id === evId ? ' selected' : '') + '>' + esc((e.date < today() && (e.dateTo || e.date) >= today() ? 'Today (ongoing)' : e.date === today() ? 'Today' : fDate(e.date, { weekday: 'short', month: 'short', day: 'numeric' })) + ' · ' + e.title) + '</option>'; }).join('') + '</select></div></div>' +
-    '<div class="field"><label for="tkN">Notes <span class="hint">(optional)</span></label><textarea class="input" id="tkN" name="note" rows="3" maxlength="600" placeholder="Sizes, wording, links to photos…">' + esc(t ? t.note : '') + '</textarea></div>';
+    '<details class="tk-more-f"' + (evId || (t && t.note) ? ' open' : '') + '><summary>More options <span class="hint">(event, notes)</span></summary>' +
+      '<div class="field"><label for="tkE">For an event <span class="hint">(optional)</span></label><select class="input" id="tkE" name="eventId"><option value="">None</option>' + evs.map(function(e){ return '<option value="' + esc(e.id) + '"' + (e.id === evId ? ' selected' : '') + '>' + esc((e.date < today() && (e.dateTo || e.date) >= today() ? 'Today (ongoing)' : e.date === today() ? 'Today' : fDate(e.date, { weekday: 'short', month: 'short', day: 'numeric' })) + ' · ' + e.title) + '</option>'; }).join('') + '</select></div>' +
+      '<div class="field"><label for="tkN">Notes <span class="hint">(optional)</span></label><textarea class="input" id="tkN" name="note" rows="3" maxlength="600" placeholder="Sizes, wording, links to photos…">' + esc(t ? t.note : '') + '</textarea></div>' +
+    '</details>';
   var foot = (t ? '<button type="button" class="btn btn-danger" data-act="taskDel" data-id="' + esc(t.id) + '">' + ic('trash') + 'Remove</button>' : '') +
     '<button type="button" class="btn btn-ghost" data-act="close">Cancel</button><button class="btn btn-primary" type="submit">' + (t ? 'Save' : ic('plus') + 'Add task') + '</button>';
-  S.tkOpenStep = null; S.tkEditing = t ? t.id : null; S.tkPostTouched = !!t;
   modal(t ? 'Edit task' : 'New task', body, foot, 'saveTask');
   taskFitAll(false); taskAway();
 }
@@ -391,7 +441,6 @@ document.addEventListener('click', function(ev){
   if (a === 'taskEdit'){ var te = taskById(t.dataset.id); if (te) taskModal(te); return; }
   if (a === 'tkScope'){ S.tkScope = t.dataset.s; render(); return; }
   if (a === 'tkStage'){ var s = t.dataset.s === '' ? null : +t.dataset.s; S.tkStage = S.tkStage === s ? null : s; render(); return; }
-  if (a === 'tkTab'){ S.tkTab = t.dataset.t; render(); return; }
   if (a === 'tkDue'){ var inp = document.getElementById('tkD'); if (inp){ inp.value = t.dataset.n === '' ? '' : addDays(today(), +t.dataset.n); taskAway(); } return; }
   if (a === 'taskDel'){
     if (!t.dataset.sure){ t.dataset.sure = '1'; t.innerHTML = ic('trash') + 'Tap again to remove'; setTimeout(function(){ if (document.body.contains(t)){ delete t.dataset.sure; t.innerHTML = ic('trash') + 'Remove'; } }, 4000); return; }
@@ -399,17 +448,19 @@ document.addEventListener('click', function(ev){
   }
   if (a === 'taskStep'){
     var ts = taskById(t.dataset.id), step = t.dataset.step, c = ts && taskCur(ts); if (!ts) return;
-    if (step === 'done' && c && c.s.type === 'proof') return proofModal(ts);
+    if (step === 'done' && c && c.s.type === 'proof') return proofStart(ts, t, false);
     if (step === 'done' && c && isCaptionStep(c.s)) return captionModal(ts);
     if (step === 'done' && c && c.s.type === 'post') return postModal(ts);
     var msg = step === 'undo' ? 'Step undone' : !c ? '' : taskLastOne(c) ? (c.s.type === 'post' ? 'Posted. Task finished!' : 'Task finished!') : c.s.name + ' done. ' + taskAfter(c);
     taskGo(t, ts.id, step === 'done' && c ? c.i : -9, act('taskStep', { id: ts.id, step: step, si: c ? c.i : '' }, msg).then(function(){ if (document.querySelector('#modal .tk-view')) closeModal(); }));
     return;
   }
+  if (a === 'tkTakeOver'){ var tk2 = taskById(t.dataset.id); if (tk2) proofStart(tk2, t, true); return; }
   if (a === 'tkBack'){
     var note = document.getElementById('pfN'), err = document.getElementById('merr');
     if (!note || !note.value.trim()){ if (err) err.textContent = 'Write what needs to change, then send it back.'; if (note) note.focus(); return; }
-    busy(t, act('taskStep', { id: t.dataset.id, step: 'back', note: note.value }, 'Sent back for changes').then(closeModal), 'merr'); return;
+    var prevL = S.proofLock; S.proofLock = null; proofStopHb();
+    busy(t, act('taskStep', { id: t.dataset.id, step: 'back', note: note.value }, 'Sent back for changes').then(closeModal, function(e){ S.proofLock = prevL; throw e; }), 'merr'); return;
   }
   if (a === 'taskDone'){
     var on = t.dataset.done === '1', row = t.closest('.tk-row');
@@ -434,48 +485,3 @@ function myTasksWidget(n){
     : '<div class="tk-empty"><span class="mt-ic">' + ic('tick') + '</span><div><b>All clear</b><span>' + (lead ? 'Pick the type of output and give each step to the right people.' : 'Add a task for yourself, like a caption or a layout.') + '</span></div></div>';
   return panel('Your tasks', 'tick', head + body, '<div class="row-btns"><button class="btn btn-sm btn-ghost" data-go="tasks">All tasks</button><button class="btn btn-sm btn-primary" data-act="taskNew">' + ic('plus') + 'New</button></div>', span(n) + ' tk-panel');
 }
-
-/* ---------- report for Ma'am Sarah: the steps each person did, proofreading and dispatches, by day or month ---------- */
-function taskReport(){
-  var mode = S.rpMode || 'day', td = today(), at = S.rpAt || td;
-  var from = mode === 'day' ? at : at.slice(0, 7) + '-01', to = mode === 'day' ? at : ymd(new Date(+at.slice(0, 4), +at.slice(5, 7), 0));
-  var label = mode === 'day' ? fDate(at, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' }) : fMonth(at.slice(0, 7));
-  var inRange = function(iso){ var d = taskDay(iso); return d >= from && d <= to; };
-  var finished = tasksAll().filter(function(t){ return t.status === 'Done' && inRange(t.doneAt); });
-  var work = []; tasksAll().forEach(function(t){ taskStepsOf(t).forEach(function(s){ if (s.doneAt && inRange(s.doneAt)) work.push({ t: t, s: s }); }); });
-  var people = S.users.filter(function(u){ return u.active; }).sort(byDiv).map(function(u){
-    return { u: u, steps: work.filter(function(x){ return x.s.doneBy === u.username; }).sort(function(a, b){ return a.s.doneAt < b.s.doneAt ? -1 : 1; }), trips: tripsFor(u.username, from, to) };
-  });
-  var active = people.filter(function(p){ return p.steps.length || p.trips.length; }), quiet = people.length - active.length;
-  var open = tasksAll().filter(function(t){ return t.status !== 'Done'; }), late = open.filter(function(t){ return t.due && t.due < td; }).length;
-  var nProof = work.filter(function(x){ return x.s.type === 'proof'; }).length;
-  var kinds = {}; finished.forEach(function(t){ var k = t.template ? taskTpl(t.template).name : t.kind || 'Task'; kinds[k] = (kinds[k] || 0) + 1; });
-  var tile = function(n, l){ return '<div class="mm-t"><b>' + n + '</b><span>' + l + '</span></div>'; };
-  var nTrips = active.reduce(function(s, p){ return s + p.trips.length; }, 0);
-  var nav = '<div class="row-btns wk-nav no-print"><button type="button" class="icon-btn" data-act="rpNav" data-d="-1" aria-label="Earlier">' + ic('left') + '</button><span class="wk-lab">' + esc(label) + '</span><button type="button" class="icon-btn" data-act="rpNav" data-d="1" aria-label="Later">' + ic('right') + '</button></div>';
-  var modes = '<div class="tk-scope no-print" role="group" aria-label="Report period"><button type="button" class="chip" data-act="rpMode" data-m="day" aria-pressed="' + (mode === 'day') + '">Daily</button><button type="button" class="chip" data-act="rpMode" data-m="month" aria-pressed="' + (mode === 'month') + '">Monthly</button>' +
-    (at !== td ? '<button type="button" class="chip" data-act="rpToday">Back to today</button>' : '') + '</div>';
-  var plural = function(n, one, many){ return n + ' ' + (n === 1 ? one : many); };
-  var rows = active.map(function(p){
-    var dv = divOf(p.u.division), pr = p.steps.filter(function(x){ return x.s.type === 'proof'; }).length;
-    return '<div class="rp-p"><div class="rp-who">' + avatarHtml(p.u, 40) + '<div><b>' + esc(p.u.name) + '</b><div class="hint">' + esc((dv ? dv.short + ' · ' : '') + [plural(p.steps.length - pr, 'step', 'steps'), pr ? plural(pr, 'proofread', 'proofreads') : '', plural(p.trips.length, 'dispatch', 'dispatches')].filter(Boolean).join(' · ')) + '</div></div></div>' +
-      '<ul class="rp-l">' + p.steps.map(function(x){ var s = x.s; return '<li class="' + (s.type === 'proof' ? 'proof' : '') + '">' + ic(STEP_IC[s.type] || 'tick') + '<span><b>' + esc((taskStepsOf(x.t).length > 1 ? s.name + ': ' : '') + x.t.title) + '</b><small>' + esc([s.type === 'proof' ? (s.edits ? 'made edits' : 'no changes') : '', x.t.status === 'Done' ? 'task finished' : '', mode === 'month' ? fDate(taskDay(s.doneAt), { month: 'short', day: 'numeric' }) : ''].filter(Boolean).join(' · ')) + '</small></span></li>'; }).join('') +
-      p.trips.map(function(x){ return '<li class="trip">' + ic('route') + '<span><b>' + esc(x.title) + '</b><small>' + esc([mode === 'month' ? fRange(x.d1, x.d2, { month: 'short', day: 'numeric' }) : '', x.place, x.st].filter(Boolean).join(' · ')) + '</small></span></li>'; }).join('') + '</ul></div>';
-  }).join('');
-  var head = '<div class="print-head"><img src="' + LOGO + '" alt=""><div><b>Provincial Information Office · Camarines Norte</b><div>' + (mode === 'day' ? 'Daily accomplishment summary · ' : 'Monthly accomplishment report · ') + esc(label) + '</div></div></div>';
-  return panel((mode === 'day' ? 'Daily summary' : 'Monthly report') + ' · ' + esc(label), 'chart',
-    '<div class="panel-b">' + head + modes +
-      '<div class="mm-tiles rp-tiles">' + tile(finished.length, 'Tasks finished') + tile(work.length - nProof, 'Steps done') + tile(nProof, 'Proofreads') + tile(nTrips, 'Dispatches') + '</div>' +
-      '<p class="hint rp-kinds">' + (Object.keys(kinds).length ? Object.keys(kinds).sort(function(a, b){ return kinds[b] - kinds[a]; }).map(function(k){ return kinds[k] + ' ' + k.toLowerCase(); }).join(' · ') + ' · ' : '') + open.length + ' still open' + (late ? ', ' + late + ' late' : '') + '</p>' +
-      (rows ? '<div class="rp-list">' + rows + '</div>' : empty('chart', 'Nothing recorded yet', mode === 'day' ? 'Finished steps, proofreading and dispatches for this day show here.' : 'Finished steps, proofreading and dispatches for this month show here.')) +
-      (quiet && rows ? '<p class="hint" style="margin-top:12px">' + quiet + ' other ' + (quiet === 1 ? 'person has' : 'people have') + ' no finished steps or dispatches ' + (mode === 'day' ? 'on this day' : 'this month') + ' (they may be doing office work not logged as tasks).</p>' : '') +
-    '</div>', nav + '<button class="btn btn-sm btn-primary no-print" data-act="print">' + ic('print') + 'Print</button>', 'span-12 rp-panel');
-}
-document.addEventListener('click', function(ev){
-  var t = ev.target.closest('[data-act="rpNav"],[data-act="rpMode"],[data-act="rpToday"]'); if (!t) return;
-  var a = t.dataset.act, at = S.rpAt || today(), mode = S.rpMode || 'day';
-  if (a === 'rpMode'){ S.rpMode = t.dataset.m; }
-  else if (a === 'rpToday'){ S.rpAt = today(); }
-  else { var d = +t.dataset.d; S.rpAt = mode === 'day' ? addDays(at, d) : ymd(new Date(+at.slice(0, 4), +at.slice(5, 7) - 1 + d, 1)); }
-  render();
-});

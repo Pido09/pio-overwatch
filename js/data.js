@@ -258,23 +258,24 @@ document.addEventListener('submit', function(ev){
     d.noTravelOrder = !!d.noTravelOrder; d.notInPayroll = !!d.notInPayroll;
     if (earnCheck(d, errId)) return;
     var who = adm && d.username ? d.username : me, auto = adm && (who !== me || otherAdmins() === 0);
+    if (isCOS(who)) return bad(errId, 'COS staff do not earn offsets. They can request day offs directly.');
     var e = { id: id, username: who, type: 'EARN', date: d.date, category: d.category, days: earnDays(d), event: d.event.trim(), venue: d.venue.trim(), endTime: d.category === 'After 5 PM' ? d.endTime : '', toId: d.category === 'Travel order' ? d.toId : '',
               status: auto ? 'Confirmed' : 'Pending', note: '', createdBy: me, createdAt: now, reviewedBy: auto ? me : '', reviewedAt: auto ? now : '', _saving: true };
     S.view = 'dashboard'; window.scrollTo(0, 0);
     return bg('logEarn', d, { arr: 'entries', item: e }, auto ? 'Offset added' : 'Sent for confirmation', 'The offset “' + e.event + '”', id);
   }
   if (kind === 'requestUse'){
-    var st = stats(me), days = Number(d.days), early = !!d.early, free = st.free + (early ? st.month : 0);
+    var cos = isCOS(me), st = stats(me), days = Number(d.days), early = !!d.early, free = st.free + (early ? st.month : 0);
     if (!(days >= 0.5) || days * 2 !== Math.round(days * 2)) return bad(errId, 'Days must be in half-day steps.');
-    if (days > free + 1e-9) return bad(errId, 'You have ' + fD(Math.max(free, 0)) + ' available to request.' + (!early && st.month ? ' Tick “Use offsets earned this month” to include this month’s.' : ''));
-    var au = adm && otherAdmins() === 0, r = { id: id, username: me, type: 'USE', date: d.date, category: 'Used', days: days, event: '', venue: '', endTime: '', status: au ? 'Confirmed' : 'Pending', note: early ? 'Uses offsets earned this month' : '', early: early, createdBy: me, createdAt: now, reviewedBy: au ? me : '', reviewedAt: au ? now : '', _saving: true };
+    if (!cos && days > free + 1e-9) return bad(errId, 'You have ' + fD(Math.max(free, 0)) + ' available to request.' + (!early && st.month ? ' Tick “Use offsets earned this month” to include this month’s.' : ''));
+    var au = adm && otherAdmins() === 0, r = { id: id, username: me, type: 'USE', date: d.date, category: cos ? 'Day off' : 'Used', days: days, event: '', venue: '', endTime: '', status: au ? 'Confirmed' : 'Pending', note: cos ? 'COS day-off request' : (early ? 'Uses offsets earned this month' : ''), early: !cos && early, createdBy: me, createdAt: now, reviewedBy: au ? me : '', reviewedAt: au ? now : '', _saving: true };
     return bg('requestUse', d, { arr: 'entries', item: r }, au ? 'Day off recorded' : 'Request sent', 'Your day-off request for ' + fDate(d.date), id);
   }
   if (kind === 'recordUse'){
-    var s2 = stats(d.username), days2 = Number(d.days), early2 = !!d.early, over = !!d.override, avail = s2.avail + (early2 ? s2.month : 0);
-    if (!over && days2 > avail + 1e-9) return bad(errId, userName(d.username) + ' has only ' + fD(Math.max(avail, 0)) + ' available. Tick Override to record it anyway.');
-    var u1 = { id: id, username: d.username, type: 'USE', date: d.date, category: 'Used', days: days2, event: '', venue: '', endTime: '', status: 'Confirmed', note: over && days2 > avail + 1e-9 ? 'Recorded without enough offset (override)' : early2 ? 'Uses offsets earned this month' : '', early: early2, createdBy: me, createdAt: now, reviewedBy: me, reviewedAt: now, _saving: true };
-    var rbg = bg('recordUse', d, { arr: 'entries', item: u1 }, 'Offset use recorded', 'Offset use for ' + userName(d.username), id);
+    var cos2 = isCOS(d.username), s2 = stats(d.username), days2 = Number(d.days), early2 = !!d.early, over = !!d.override, avail = s2.avail + (early2 ? s2.month : 0);
+    if (!cos2 && !over && days2 > avail + 1e-9) return bad(errId, userName(d.username) + ' has only ' + fD(Math.max(avail, 0)) + ' available. Tick Override to record it anyway.');
+    var u1 = { id: id, username: d.username, type: 'USE', date: d.date, category: cos2 ? 'Day off' : 'Used', days: days2, event: '', venue: '', endTime: '', status: 'Confirmed', note: cos2 ? 'COS day off' : (over && days2 > avail + 1e-9 ? 'Recorded without enough offset (override)' : early2 ? 'Uses offsets earned this month' : ''), early: !cos2 && early2, createdBy: me, createdAt: now, reviewedBy: me, reviewedAt: now, _saving: true };
+    var rbg = bg('recordUse', d, { arr: 'entries', item: u1 }, cos2 ? 'Day off recorded' : 'Offset use recorded', (cos2 ? 'Day off for ' : 'Offset use for ') + userName(d.username), id);
     offsetPromptFor(d.username, d.date);   // weekday day off: pick its event, then prepare its travel order
     return rbg;
   }
@@ -580,13 +581,6 @@ var Fire = (function(){
   }
   function commit(w){
     if (!w.length) return Promise.resolve();
-    // members, logins and meta are plain records; everything else carries a server time so other devices can catch up
-    w.forEach(function(x){
-      if (x.c === 'members' || x.c === 'logins' || x.c === 'meta') return;
-      if (x.c === 'activity'){ store.activity.docs[x.id] = x.data; return; }
-      if (x.del) delete store[x.c].docs[x.id]; else store[x.c].docs[x.id] = clone(x.data);
-    });
-    saveStore();
     var chunks = []; for (var i = 0; i < w.length; i += 400) chunks.push(w.slice(i, i + 400));
     return chunks.reduce(function(p, ch){
       return p.then(function(){
@@ -599,7 +593,14 @@ var Fire = (function(){
         });
         return b.commit();
       });
-    }, Promise.resolve()).catch(function(e){ throw netErr(e); });
+    }, Promise.resolve()).then(function(){
+      w.forEach(function(x){
+        if (x.c === 'members' || x.c === 'logins' || x.c === 'meta') return;
+        if (x.c === 'activity'){ store.activity.docs[x.id] = x.data; return; }
+        if (x.del) delete store[x.c].docs[x.id]; else store[x.c].docs[x.id] = clone(x.data);
+      });
+      saveStore();
+    }).catch(function(e){ throw netErr(e); });
   }
   function membersFor(w){
     // keep members/{uid} (what the security rules check) in step with role and active
@@ -656,21 +657,26 @@ var Fire = (function(){
       return old ? old.createdBy === me && old.status === 'Filed' && x.data.status === 'Filed' : x.data.createdBy === me && x.data.status === 'Filed'; }
     return false;
   }
+  var runQ = Promise.resolve();
   function run(action, p, extra, patch){
-    Mock.engine.load(arrays());
-    var r = Mock.engine.run(me, action, p);
-    if (!r.ok){
-      var op = p && p._op && String(p._op).replace(/[^A-Za-z0-9_-]/g, '');
-      if (op && Object.keys(COLS).some(function(c){ return Object.keys(store[c].docs).some(function(id){ return id.indexOf(op + '-') === 0; }); })) return Promise.resolve(ok(true, fresh()));
-      return Promise.resolve(r);
-    }
-    if (patch) patch(Mock.engine.dump());
-    var w = diff(store, Mock.engine.dump(), extra);
-    if (member.role !== 'admin') w = w.filter(staffMay);
-    // only admins change roles, so only their saves refresh members/{uid}; staff saving their own photo or division
-    // (or leaders saving skills) must not touch it, or the security rules refuse the whole save
-    if (member.role === 'admin') w = w.concat(membersFor(w));
-    return commit(w).then(function(){ return ok(r.data, fresh()); });
+    var next = runQ.then(function(){
+      Mock.engine.load(arrays());
+      var r = Mock.engine.run(me, action, p);
+      if (!r.ok){
+        var op = p && p._op && String(p._op).replace(/[^A-Za-z0-9_-]/g, '');
+        if (op && Object.keys(COLS).some(function(c){ return Object.keys(store[c].docs).some(function(id){ return id.indexOf(op + '-') === 0; }); })) return ok(true, fresh());
+        return r;
+      }
+      if (patch) patch(Mock.engine.dump());
+      var w = diff(store, Mock.engine.dump(), extra);
+      if (member.role !== 'admin') w = w.filter(staffMay);
+      // only admins change roles, so only their saves refresh members/{uid}; staff saving their own photo or division
+      // (or leaders saving skills) must not touch it, or the security rules refuse the whole save
+      if (member.role === 'admin') w = w.concat(membersFor(w));
+      return commit(w).then(function(){ return ok(r.data, fresh()); });
+    });
+    runQ = next.catch(function(){});
+    return next;
   }
 
   /* ---------- accounts ---------- */
@@ -967,6 +973,7 @@ var Mock = (function(){
   entries.forEach(function(e){ activity.unshift({ at: e.createdAt, actor: e.createdBy, action: e.type === 'USE' ? (e.status === 'Pending' ? 'Requested a day off' : 'Recorded offset use') : 'Logged an offset', target: e.username, details: (e.event ? e.event + ' · ' : '') + e.date + ' · ' + e.days + ' day(s)' }); });
   activity.sort(function(a,b){ return a.at < b.at ? 1 : -1; });
   function pub(u){ return { username:u.username, name:u.name, role:u.role, division:u.division, active:u.active, photo: u.photo || '', empType:u.empType || 'JO', noPin: u.uid === '', position: u.position || '', skills: Array.isArray(u.skills) ? u.skills.slice() : [], board: u.board === true }; }
+  function isCos(u){ return !!(u && /^cos\b|contract of service/i.test(String(u.empType || '').trim())); }
   function find(u){ return users.filter(function(x){ return x.username === String(u||'').toLowerCase(); })[0]; }
   function canInv(u){ if (u.role === 'admin') return true; var d = divisions.filter(function(x){ return x.id === u.division; })[0]; return !!(d && /production/i.test(d.name)); }
   // Approved weekday offsets (work) and weekday days off both need a travel order to be valid, so one is
@@ -977,7 +984,7 @@ var Mock = (function(){
     if (e.status !== 'Confirmed' || (e.type !== 'EARN' && e.type !== 'USE') || e.autoToId || e.toId) return;
     var w = new Date(e.date + 'T00:00:00').getDay(); if (w < 1 || w > 5) return;
     if (holidays.some(function(h){ return (h.date || h[0]) === e.date; })) return;
-    var u = find(e.username); if (!u || u.empType === 'COS') return;
+    var u = find(e.username); if (!u || isCos(u)) return;
     var nm = String(u.name).toUpperCase();
     if (e.type === 'USE'){
       var end = e.date; for (var k = 1; k < Math.ceil(e.days); k++) end = addDays(end, 1);
@@ -1081,7 +1088,9 @@ function yes(v){ return v === true || v === 'on' || v === '1' || v === 'true'; }
     if (a === 'logout'){ delete sessions[tok]; return { ok:true }; }
     if (a === 'data') return { ok:true, data: data(me) };
     if (a === 'logEarn'){
-      var who = adm && p.username ? p.username : me.username, f = earn(p, who);
+      var who = adm && p.username ? p.username : me.username, whoU = find(who);
+      if (whoU && isCos(whoU)) return fail('COS staff do not earn offsets. They can request day offs directly.');
+      var f = earn(p, who);
       if (entries.some(function(e){ return e.username === who && e.type === 'EARN' && e.date === f.date && e.category === f.category && e.status !== 'Rejected'; })) return fail('An offset for this date and type is already logged.');
       var auto = adm && (who !== me.username || others(me) === 0);
       entries.push(Object.assign({ id:'e' + nid(), username:who, type:'EARN', status: auto ? 'Confirmed' : 'Pending', note:'', createdBy:me.username, createdAt:now, reviewedBy: auto ? me.username : '', reviewedAt: auto ? now : '' }, f)); if (auto) autoTO(entries[entries.length - 1], me, now);
@@ -1089,10 +1098,10 @@ function yes(v){ return v === true || v === 'on' || v === '1' || v === 'true'; }
     }
     if (a === 'editEntry'){ var x = entries.filter(function(e){ return e.id === p.id; })[0]; if (!x || x.status !== 'Pending') return fail('Only entries waiting for review can be edited.'); if (!adm && x.username !== me.username) return fail('You can only edit your own entries.');
       if (x.type === 'EARN'){ var xf = earn(p, x.username); if (entries.some(function(e){ return e !== x && e.username === x.username && e.type === 'EARN' && e.date === xf.date && e.category === xf.category && e.status !== 'Rejected'; })) return fail('An offset for this date and type is already logged.'); Object.assign(x, xf); } else { x.date = p.date; x.days = Number(p.days); } log(me, 'Edited an entry', x.username, x.date); return ok(me); }
-    if (a === 'requestUse'){ var held = entries.filter(function(e){ return e.username === me.username && e.type === 'USE' && e.status === 'Pending'; }).reduce(function(s,e){ return s + e.days; }, 0), early = yes(p.early), free = bal(me.username) - held + (early ? earnedNow(me.username) : 0), dd = Number(p.days);
-      if (!(dd >= 0.5) || dd * 2 !== Math.round(dd * 2)) return fail('Days must be in half-day steps.'); if (dd > free + 1e-9) return fail('You have ' + fD(Math.max(free,0)) + ' available to request.' + (!early && earnedNow(me.username) ? ' Tick "Use offsets earned this month" to include this month’s.' : ''));
-      var au = adm && others(me) === 0; entries.push({ id:'e' + nid(), username:me.username, type:'USE', date:p.date, category:'Used', days:dd, event:'', venue:'', endTime:'', status: au ? 'Confirmed' : 'Pending', note: early ? 'Uses offsets earned this month' : '', early: early, createdBy:me.username, createdAt:now, reviewedBy: au ? me.username : '', reviewedAt: au ? now : '' }); if (au) autoTO(entries[entries.length - 1], me, now);
-      log(me, 'Requested a day off', me.username, p.date + ' · ' + dd + ' day(s)' + (early ? ' · uses this month’s offsets' : '')); return ok(me); }
+    if (a === 'requestUse'){ var held = entries.filter(function(e){ return e.username === me.username && e.type === 'USE' && e.status === 'Pending'; }).reduce(function(s,e){ return s + e.days; }, 0), early = yes(p.early), free = bal(me.username) - held + (early ? earnedNow(me.username) : 0), dd = Number(p.days), cos = isCos(me);
+      if (!(dd >= 0.5) || dd * 2 !== Math.round(dd * 2)) return fail('Days must be in half-day steps.'); if (!cos && dd > free + 1e-9) return fail('You have ' + fD(Math.max(free,0)) + ' available to request.' + (!early && earnedNow(me.username) ? ' Tick "Use offsets earned this month" to include this month’s.' : ''));
+      var au = adm && others(me) === 0; entries.push({ id:'e' + nid(), username:me.username, type:'USE', date:p.date, category: cos ? 'Day off' : 'Used', days:dd, event:'', venue:'', endTime:'', status: au ? 'Confirmed' : 'Pending', note: cos ? 'COS day-off request' : (early ? 'Uses offsets earned this month' : ''), early: !cos && early, createdBy:me.username, createdAt:now, reviewedBy: au ? me.username : '', reviewedAt: au ? now : '' }); if (au) autoTO(entries[entries.length - 1], me, now);
+      log(me, 'Requested a day off', me.username, p.date + ' · ' + dd + ' day(s)' + (!cos && early ? ' · uses this month’s offsets' : '')); return ok(me); }
     if (a === 'deleteEntry'){ var i = entries.findIndex(function(e){ return e.id === p.id; }); if (i < 0) return fail('Entry not found.'); var e = entries[i]; if (!adm && !(e.username === me.username && (e.status === 'Pending' || (e.type === 'USE' && e.status === 'Confirmed' && e.date > today())))) return fail('You can only remove your own pending entries, or cancel your own day off before it comes.'); entries.splice(i,1); log(me, e.type === 'USE' ? (e.status === 'Pending' ? 'Cancelled a day-off request' : 'Cancelled a day off') : 'Removed an entry', e.username, e.date + ' · ' + e.days + ' day(s)'); return ok(me); }
     if (a === 'changePin'){ if (p.oldPin !== me.pin) return fail('Current PIN is wrong.'); if (!/^\d{4}$/.test(p.newPin)) return fail('PIN must be exactly 4 digits.'); me.pin = p.newPin; log(me, 'Changed own PIN', me.username); return ok(me); }
     /* tasks: admins and division leaders give tasks to anyone; everyone may give themselves a task.
@@ -1265,19 +1274,39 @@ function yes(v){ return v === true || v === 'on' || v === '1' || v === 'true'; }
       }
       if (a === 'taskStep'){
         var note = String(p.note || '').trim().slice(0, 400);
+        var lockWho = function(u){ var x = find(u); return x ? x.name.split(' ')[0] : u; };
+        if (p.step === 'claim'){
+          if (!cur || cur.type !== 'proof') return fail('This task is not in proofreading.');
+          if (!mayDo(cur)) return fail('This step is for ' + cur.who.map(lockWho).join(', ') + '.');
+          var prevW0 = st.slice(0, ci).filter(isCaptionStep).pop() || st.slice(0, ci).filter(function(s){ return s.type === 'work'; }).pop();
+          if (prevW0 && prevW0.doneBy === me.username) return fail('Someone other than the writer should proofread it.');
+          var lk0 = proofLockOf(cur);
+          if (lk0 && lk0.by !== me.username && !(lead && yes(p.force))) return fail(lockWho(lk0.by) + ' is currently proofreading this. Wait until they finish so edits are not overwritten.');
+          st[ci] = Object.assign({}, cur, { readingBy: me.username, readingAt: now }); finish();
+          return ok(me);
+        }
+        if (p.step === 'release'){
+          if (cur && cur.type === 'proof' && cur.readingBy && (cur.readingBy === me.username || lead)){
+            st[ci] = Object.assign({}, cur, { readingBy: '', readingAt: '' }); finish();
+          }
+          return ok(me);
+        }
         if (p.step === 'done'){
           if (!cur) return fail('Every step of this task is done.');
           if (cur.type === 'post' && !canPostU(me.username)) return fail('Only Bantayog, Social Media and Special Projects staff can post.');
           if (!mayDo(cur)) return fail('This step is for ' + cur.who.map(function(u){ var x = find(u); return x ? x.name.split(' ')[0] : u; }).join(', ') + '.');
           if (cur.type === 'proof'){
             // proofreading is done by someone other than the person who wrote what is being read
-            var prevW = st.slice(0, ci).filter(function(s){ return s.type === 'work'; }).pop();
+            var prevW = st.slice(0, ci).filter(isCaptionStep).pop() || st.slice(0, ci).filter(function(s){ return s.type === 'work'; }).pop();
             if (prevW && prevW.doneBy === me.username) return fail('Someone other than the writer should proofread it.');
+            var lk1 = proofLockOf(cur);
+            if (lk1 && lk1.by !== me.username) return fail(lockWho(lk1.by) + ' is currently proofreading this. Wait until they finish so edits are not overwritten.');
+            if (p.origCaption != null && String(p.origCaption) !== String(tkO.caption || '')) return fail('The caption changed while you were reading. Close and reopen to see the latest version.');
             // the proofreader may fix the caption right here; a changed caption counts as edits
             var pText = p.text == null ? null : String(p.text).trim().slice(0, 5000), changed = pText != null && pText !== (tkO.caption || '');
             if (pText != null && tkO.caption != null && !pText) return fail('The caption can’t be empty.');
             if (changed) tkO.caption = pText;
-            st[ci] = Object.assign({}, cur, { doneBy: me.username, doneAt: now, edits: yes(p.edits) || changed, note: note }, tkO.caption ? { text: tkO.caption } : {});
+            st[ci] = Object.assign({}, cur, { doneBy: me.username, doneAt: now, edits: yes(p.edits) || changed, note: note, readingBy: '', readingAt: '' }, tkO.caption ? { text: tkO.caption } : {});
           } else if (isCaptionStep(cur)){
             // the caption itself is kept on the task, so the proofreader can read it and whoever posts can copy it
             var cText = String(p.text || '').trim().slice(0, 5000); if (!cText) return fail('Write or paste the caption.');
@@ -1290,16 +1319,18 @@ function yes(v){ return v === true || v === 'on' || v === '1' || v === 'true'; }
         if (p.step === 'back'){
           if (!cur || cur.type !== 'proof') return fail('Only a task in proofreading can be sent back.');
           if (!mayDo(cur)) return fail('Only the proofreaders can send it back.');
+          var lk2 = proofLockOf(cur);
+          if (lk2 && lk2.by !== me.username) return fail(lockWho(lk2.by) + ' is currently proofreading this. Wait until they finish so edits are not overwritten.');
           if (!note) return fail('Write what needs to change.');
           var wi = -1; for (var k = ci - 1; k >= 0; k--){ if (st[k].type === 'work'){ wi = k; break; } } if (wi < 0) return fail('There is no earlier step to send it back to.');
-          for (var j = wi; j < st.length; j++) st[j] = Object.assign({}, st[j], { doneBy: '', doneAt: '', edits: false, note: '' });
+          for (var j = wi; j < st.length; j++) st[j] = Object.assign({}, st[j], { doneBy: '', doneAt: '', edits: false, note: '', readingBy: '', readingAt: '' });
           tkO.sentBack = { by: me.username, at: now, note: note, step: st[wi].name }; finish();
           log(me, 'Sent a task back for changes', tkO.assignees.join(', '), tkO.title + ' · ' + st[wi].name); return ok(me);
         }
         if (p.step === 'undo'){
           var li = -1; st.forEach(function(s, i){ if (s.doneAt && (li < 0 || String(s.doneAt) >= String(st[li].doneAt))) li = i; });   // the step finished last if (li < 0) return fail('No step is done yet.');
           if (!lead && st[li].doneBy !== me.username) return fail('Only the person who finished that step can undo it.');
-          st[li] = Object.assign({}, st[li], { doneBy: '', doneAt: '', edits: false, note: '' }); finish();
+          st[li] = Object.assign({}, st[li], { doneBy: '', doneAt: '', edits: false, note: '', readingBy: '', readingAt: '' }); finish();
           log(me, 'Undid a task step', tkO.assignees.join(', '), tkO.title + ' · ' + st[li].name); return ok(me);
         }
         return fail('Unknown step.');
@@ -1533,17 +1564,18 @@ function yes(v){ return v === true || v === 'on' || v === '1' || v === 'true'; }
             if (had){ had.status = 'Confirmed'; had.toId = st2.id; had.fromRequest = true; had.reviewedBy = me.username; had.reviewedAt = now; cut += had.days; continue; }   // their own request
             entries.push({ id:'e' + nid(), username:u3.username, type:'USE', date:dd, category:'Used', days:1, event:'', venue:'', endTime:'', toId:st2.id, status:'Confirmed', note:'Day-off travel order', createdBy:me.username, createdAt:now, reviewedBy:me.username, reviewedAt:now }); cut++; } });
         st2.offsetDone = true; st2.offsetDays = cut; log(me, 'Deducted offset for a day-off travel order', st2.event, cut + ' day(s)'); }
-      var made = 0; if (p.tev === 'Yes' && p.status !== 'Cancelled') st2.names.forEach(function(nm2){ if (tevs.some(function(v){ return v.toId === st2.id && v.name === nm2; })) return; var u2 = users.filter(function(x){ return sameName(x.name, nm2); })[0]; if (u2 && u2.empType === 'COS') return; tevs.push({ id:'v' + nid(), toId:st2.id, name:nm2, username:u2 ? u2.username : '', status:'To prepare', transpo:0, food:0, lodging:0, other:0, total:0, submittedOn:'', releasedOn:'', chequeNo:'', note:'' }); made++; });
+      var made = 0; if (p.tev === 'Yes' && p.status !== 'Cancelled') st2.names.forEach(function(nm2){ if (tevs.some(function(v){ return v.toId === st2.id && v.name === nm2; })) return; var u2 = users.filter(function(x){ return sameName(x.name, nm2); })[0]; if (isCos(u2)) return; tevs.push({ id:'v' + nid(), toId:st2.id, name:nm2, username:u2 ? u2.username : '', status:'To prepare', transpo:0, food:0, lodging:0, other:0, total:0, submittedOn:'', releasedOn:'', chequeNo:'', note:'' }); made++; });
       return ok(me, { tevsMade: made, offsetUsed: cut }); }
-    if (a === 'saveTEV'){ var am = function(k){ return Math.round((Number(p[k]) || 0) * 100) / 100; }, td3 = new Date().toISOString().slice(0,10);
+    if (a === 'saveTEV'){ var am = function(k){ return Math.round((Number(p[k]) || 0) * 100) / 100; }, td3 = today();
       var vf = { status: p.status, transpo: am('transpo'), food: am('food'), lodging: am('lodging'), other: am('other'), chequeNo: p.chequeNo || '', note: p.note || '', submittedOn: p.submittedOn || (p.status !== 'To prepare' ? td3 : ''), releasedOn: p.releasedOn || (p.status === 'Claimed' ? td3 : '') };
       vf.total = Math.round((vf.transpo + vf.food + vf.lodging + vf.other) * 100) / 100;
       if (Array.isArray(p.days)) vf.days = p.days.map(function(d){ return { date: String(d.date), b: !!d.b, l: !!d.l, d: !!d.d, lodge: !!d.lodge, inc: !!d.inc }; });
-      if (p.trip && p.toId0){ var tt0 = tos.filter(function(t){ return t.id === p.toId0; })[0]; if (tt0) tt0.trip = { scope: String(p.trip.scope || ''), far: !!p.trip.far, gov: !!p.trip.gov, dep: String(p.trip.dep || ''), arr: String(p.trip.arr || '') }; }
+      if (p.trip && p.toId0){ var tt0 = tos.filter(function(t){ return t.id === p.toId0; })[0]; if (tt0){ tt0.trip = { scope: String(p.trip.scope || ''), far: !!p.trip.far, gov: !!p.trip.gov, dep: String(p.trip.dep || ''), arr: String(p.trip.arr || '') };
+        if (typeof tevCalc === 'function'){ tevs.forEach(function(sv){ if (sv.toId === tt0.id && sv.id !== p.id && sv.days && sv.days.length){ var sc = tevCalc(tt0, sv); sv.transpo = sc.transpo; sv.food = sc.food; sv.lodging = sc.lodging; sv.other = sc.other; sv.total = sc.total; } }); } } }
       if (p.id){ var ev2 = tevs.filter(function(v){ return v.id === p.id; })[0]; if (!ev2) return fail('TEV not found.'); if (ev2.status !== vf.status) vf.statusAt = now; Object.assign(ev2, vf); }
       else { var tt = tos.filter(function(t){ return t.id === p.toId; })[0]; if (!tt) return fail('Pick a travel order.'); var u3 = users.filter(function(x){ return sameName(x.name, p.name); })[0]; tevs.push(Object.assign({ id:'v' + nid(), toId:tt.id, name:String(p.name).toUpperCase(), username:u3 ? u3.username : '' }, vf)); }
       log(me, p.id ? 'Updated a TEV' : 'Added a TEV', p.name || '', vf.status + ' · ₱' + vf.total); return ok(me); }
-    if (a === 'setTEVStatus'){ var td4 = new Date().toISOString().slice(0,10), nn = 0; tevs.forEach(function(v){ if ((p.ids||[]).indexOf(v.id) < 0) return; if (v.status !== p.status) v.statusAt = now; v.status = p.status; if (!v.submittedOn) v.submittedOn = td4; if (p.status === 'Claimed' && !v.releasedOn) v.releasedOn = td4; nn++; }); log(me, 'Claimed TEVs', '', nn + ' TEV(s)'); return ok(me, { updated: nn }); }
+    if (a === 'setTEVStatus'){ var td4 = today(), nn = 0; tevs.forEach(function(v){ if ((p.ids||[]).indexOf(v.id) < 0) return; if (v.status !== p.status) v.statusAt = now; v.status = p.status; if (!v.submittedOn) v.submittedOn = td4; if (p.status === 'Claimed' && !v.releasedOn) v.releasedOn = td4; nn++; }); log(me, p.status === 'Claimed' ? 'Claimed TEVs' : 'Updated TEVs', '', nn + ' TEV(s) · ' + p.status); return ok(me, { updated: nn }); }
     if (a === 'saveTevSetup'){ settings = Object.assign({}, settings, { tev: p.tev || {} }); log(me, 'Changed TEV rates and signatories', ''); return ok(me); }
     if (a === 'renameUser'){ if (!adm) return fail('Only admins can rename staff.'); var ru2 = find(p.username); if (!ru2) return fail('Employee not found.');
       var nn2 = String(p.name || '').replace(/\s+/g, ' ').trim().slice(0, 80); if (nn2.length < 2) return fail('Type the full name.');
@@ -1559,7 +1591,7 @@ function yes(v){ return v === true || v === 'on' || v === '1' || v === 'true'; }
     if (a === 'setEmpType'){ find(p.username).empType = p.empType; log(me, 'Changed employment type', p.username, p.empType); return ok(me); }
     if (a === 'recordLeave'){ var lu = find(p.username), b = (function(){ var L0 = S.leaves, C0 = S.credits; S.leaves = leaves; S.credits = credits; var r0 = leaveBal(lu.username, p.dateFrom.slice(0,4)); S.leaves = L0; S.credits = C0; return r0; })(), r = LEAVE_TYPES[p.type], dd2 = Number(p.days), sh = '';
       if (r.pool === 'VL' && dd2 > b.vl) sh = 'Only ' + fD(b.vl) + ' of vacation leave left.'; if (r.pool === 'SL' && dd2 > b.sl) sh = 'Only ' + fD(b.sl) + ' of sick leave left.';
-      var cp = p.type === 'WL' ? settings.wellnessDays : r.year; if (cp && (b.used[p.type] || 0) + dd2 > cp) sh = r.name + ': only ' + fD(Math.max(cp - (b.used[p.type] || 0), 0)) + ' left this year.';
+      var cp = p.type === 'WL' ? (settings.wellnessDays != null ? settings.wellnessDays : 5) : r.year; if (cp && (b.used[p.type] || 0) + dd2 > cp) sh = r.name + ': only ' + fD(Math.max(cp - (b.used[p.type] || 0), 0)) + ' left this year.';
       if (sh && !p.override) return fail(sh + ' Record the rest as Leave Without Pay.');
       leaves.push({ id:'l' + nid(), username:lu.username, type:p.type, dateFrom:p.dateFrom, dateTo:p.dateTo || p.dateFrom, days:dd2, note:p.note || '', createdBy:me.username, createdAt:now }); log(me, 'Recorded a leave', lu.username, r.name + ' · ' + p.dateFrom + ' · ' + dd2 + ' day(s)'); return ok(me); }
     if (a === 'deleteLeave'){ leaves = leaves.filter(function(l){ return l.id !== p.id; }); log(me, 'Removed a leave record', ''); return ok(me); }
@@ -1567,7 +1599,7 @@ function yes(v){ return v === true || v === 'on' || v === '1' || v === 'true'; }
     if (a === 'adjustLeave'){ if (!Number(p.days)) return fail('Enter the number of days to add (or a negative number to deduct).'); if (!String(p.note||'').trim()) return fail('Reason is required.'); leaves.push({ id:'l' + nid(), username:p.username, type:'ADJ-' + p.pool, dateFrom:today(), dateTo:today(), days:Number(p.days), note:p.note, createdBy:me.username, createdAt:now }); log(me, 'Adjusted leave credits', p.username, p.pool + ' ' + p.days); return ok(me); }
     if (a === 'review' || a === 'reviewMany'){ var ids = a === 'review' ? [p.id] : p.ids, c = 0, skippedShort = false;
       if (a === 'review' && entries.some(function(e){ return e.id === p.id && e.username === me.username; }) && others(me)) return fail('Another admin needs to review your own entry.');
-      entries.forEach(function(e){ if (ids.indexOf(e.id) < 0 || e.status !== 'Pending' || (e.username === me.username && others(me))) return; var shortU = e.type === 'USE' && p.decision === 'Confirmed' && e.days > bal(e.username) + (e.early ? earnedNow(e.username) : 0) + 1e-9; if (shortU && !yes(p.override)){ skippedShort = true; return; }
+      entries.forEach(function(e){ if (ids.indexOf(e.id) < 0 || e.status !== 'Pending' || (e.username === me.username && others(me))) return; var eu = find(e.username), shortU = e.type === 'USE' && p.decision === 'Confirmed' && !isCos(eu) && e.days > bal(e.username) + (e.early ? earnedNow(e.username) : 0) + 1e-9; if (shortU && !yes(p.override)){ skippedShort = true; return; }
         if (shortU) e.note = 'Approved without enough offset (override)';
         e.status = p.decision; e.reviewedBy = me.username; e.reviewedAt = now; if (p.decision === 'Rejected') e.note = p.note || ''; autoTO(e, me, now); c++; log(me, (p.decision === 'Confirmed' ? 'Approved ' : 'Rejected ') + (e.type === 'USE' ? 'a day-off request' : 'an offset'), e.username, e.date + (p.note ? ' · Reason: ' + p.note : '')); });
       return c ? ok(me, c) : fail(skippedShort ? 'Not enough offset to approve this. Use Approve anyway to approve it below zero.' : 'Nothing was reviewed.'); }
@@ -1583,7 +1615,7 @@ function yes(v){ return v === true || v === 'on' || v === '1' || v === 'true'; }
         oev = { id: 'ev' + nid(), status: 'Confirmed', createdBy: me.username, createdAt: now, confirmedBy: me.username, confirmedAt: now, title: nT, venue: String(p.newVenue || '').trim().slice(0, 160), date: oe.date, dateTo: oe.date, time: '', timeEnd: '', requester: '', needs: [], note: '', kind: 'travel', offsetOnly: true };
         events.push(oev); log(me, 'Added an event', nT, oe.date + ' · ' + oev.venue);
       }
-      var oEnd = oe.date; for (var k3 = 1; k3 < Math.ceil(oe.days); k3++) oEnd = addDays(oEnd, 1);
+      var oEnd = oe.date; for (var k3 = 1, g3 = 0; k3 < Math.ceil(oe.days || 1) && g3 < 60; g3++){ oEnd = addDays(oEnd, 1); if (!isWeekend(oEnd) && !holidayOn(oEnd)) k3++; }
       var ot = oe.autoToId && tos.filter(function(t){ return t.id === oe.autoToId && t.status !== 'Cancelled'; })[0];
       if (!ot){ ot = { id: 't' + nid(), toNo: '', status: 'Filed', tev: '', createdBy: me.username, createdAt: now, toType: 'dayoff', offsetDone: true, useEntryId: oe.id, auto: true }; tos.push(ot); oe.autoToId = ot.id; }
       Object.assign(ot, { names: [String(ou.name).toUpperCase()], usernames: [ou.username], dateFrom: oe.date, dateTo: oEnd, event: oev ? 'To cover ' + oev.title : 'Day off (offset use)', destination: oev ? (oev.venue || 'PIO') : 'Day off', eventId: oev ? oev.id : '', toType: 'dayoff', forOffset: true, useEntryId: oe.id, offsetDone: true, updatedBy: me.username, updatedAt: now });
@@ -1592,9 +1624,9 @@ function yes(v){ return v === true || v === 'on' || v === '1' || v === 'true'; }
     // admin: start the missing travel order for an older weekday offset or day off
     if (a === 'startEntryTO'){ if (!adm) return fail('Only an admin can do that.'); var se = entries.filter(function(e){ return e.id === p.id; })[0]; if (!se) return fail('Entry not found.');
       var hadTO = se.autoToId; autoTO(se, me, now); return se.autoToId && se.autoToId !== hadTO ? ok(me) : fail('This one does not need a new travel order (COS, weekend, holiday, or one already covers it).'); }
-    if (a === 'recordUse'){ var dy = Number(p.days), early2 = yes(p.early), over = adm && yes(p.override), b = bal(p.username) + (early2 ? earnedNow(p.username) : 0); if (!(dy >= 0.5) || dy > 30 || dy * 2 !== Math.round(dy * 2)) return fail('Days must be in half-day steps, from ½ to 30.'); if (!over && dy > b + 1e-9) return fail(find(p.username).name + ' has only ' + fD(Math.max(b, 0)) + ' available. Tick Override to record it anyway.');
-      var rn = over && dy > b + 1e-9 ? 'Recorded without enough offset (override)' : early2 ? 'Uses offsets earned this month' : '';
-      entries.push({ id:'e' + nid(), username:p.username, type:'USE', date:p.date, category:'Used', days:dy, event:'', venue:'', endTime:'', status:'Confirmed', note:rn, early: early2, createdBy:me.username, createdAt:now, reviewedBy:me.username, reviewedAt:now }); autoTO(entries[entries.length - 1], me, now); log(me, 'Recorded offset use', p.username, p.date + ' · ' + dy + ' day(s)' + (rn ? ' · ' + rn : '')); return ok(me); }
+    if (a === 'recordUse'){ var ru0 = find(p.username), cosU = isCos(ru0), dy = Number(p.days), early2 = !cosU && yes(p.early), over = adm && yes(p.override), b = bal(p.username) + (early2 ? earnedNow(p.username) : 0); if (!(dy >= 0.5) || dy > 30 || dy * 2 !== Math.round(dy * 2)) return fail('Days must be in half-day steps, from ½ to 30.'); if (!cosU && !over && dy > b + 1e-9) return fail(ru0.name + ' has only ' + fD(Math.max(b, 0)) + ' available. Tick Override to record it anyway.');
+      var rn = cosU ? 'COS day off' : (over && dy > b + 1e-9 ? 'Recorded without enough offset (override)' : early2 ? 'Uses offsets earned this month' : '');
+      entries.push({ id:'e' + nid(), username:p.username, type:'USE', date:p.date, category: cosU ? 'Day off' : 'Used', days:dy, event:'', venue:'', endTime:'', status:'Confirmed', note:rn, early: early2, createdBy:me.username, createdAt:now, reviewedBy:me.username, reviewedAt:now }); autoTO(entries[entries.length - 1], me, now); log(me, cosU ? 'Recorded a day off' : 'Recorded offset use', p.username, p.date + ' · ' + dy + ' day(s)' + (rn ? ' · ' + rn : '')); return ok(me); }
     if (a === 'addUser'){ var nu = String(p.username||'').trim().toLowerCase(); if (!/^[a-z0-9._-]{3,30}$/.test(nu)) return fail('Usernames use 3–30 letters, numbers, dots or dashes.'); if (find(nu)) return fail('That username is taken.'); if (!/^\d{4}$/.test(p.pin)) return fail('PIN must be exactly 4 digits.'); users.push({ username:nu, name:p.name, role:(['admin','scheduler'].indexOf(p.role) >= 0 ? p.role : 'employee'), division:p.division||'', pin:p.pin, active:true, empType:p.empType || 'JO' }); log(me, 'Added an account', nu, p.role); return ok(me); }
     if (a === 'resetPin'){ if (!/^\d{4}$/.test(p.pin)) return fail('PIN must be exactly 4 digits.'); find(p.username).pin = p.pin; log(me, 'Reset a PIN', p.username); return ok(me); }
     if (a === 'setActive'){ find(p.username).active = p.active; log(me, p.active ? 'Activated an account' : 'Deactivated an account', p.username); return ok(me); }

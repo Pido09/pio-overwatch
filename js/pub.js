@@ -27,6 +27,10 @@ function parseCsv(txt){
 /* the date a post went up, as YYYY-MM-DD: "2026-11-28T09:30:00+0800", "11/28/2026 09:30" (US order, as Meta exports) */
 function fbDay(v){
   var s = String(v || '').trim(), m;
+  if (/^\d{4}-\d{2}-\d{2}T.*(?:Z|[+-]\d\d:?\d\d)$/i.test(s)){
+    var ms = Date.parse(s);
+    if (!isNaN(ms)) return new Date(ms + 8 * 3600 * 1000).toISOString().slice(0, 10);
+  }
   if ((m = /^(\d{4})-(\d{1,2})-(\d{1,2})/.exec(s))) return m[1] + '-' + ('0' + m[2]).slice(-2) + '-' + ('0' + m[3]).slice(-2);
   if ((m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})/.exec(s))) return m[3] + '-' + ('0' + m[1]).slice(-2) + '-' + ('0' + m[2]).slice(-2);
   var t = Date.parse(s); return isNaN(t) ? '' : ymd(new Date(t));

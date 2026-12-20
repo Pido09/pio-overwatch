@@ -85,10 +85,15 @@ function pushAskHtml(){
 }
 /* turning alerts on and off on this device */
 function u8(b64){ var s = atob(b64.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((b64.length + 3) % 4)), a = new Uint8Array(s.length); for (var i = 0; i < s.length; i++) a[i] = s.charCodeAt(i); return a; }
-function pushOn(){
+function pushOn(force){
   return navigator.serviceWorker.ready.then(function(reg){
     return reg.pushManager.getSubscription().then(function(s){ return s || reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: u8(pushCfg().vapid) }); });
-  }).then(function(sub){ return pushPost('/subscribe', { sub: sub.toJSON() }); }).then(function(){ lSet('pio_push_' + S.me.username, '1'); });
+  }).then(function(sub){
+    var j = sub.toJSON(), key = 'pio_push_sync_' + S.me.username, prev = lGet(key) || '';
+    var parts = prev.split('|'), same = parts[0] === j.endpoint && (Date.now() - (+parts[1] || 0)) < 86400000;
+    if (!force && same) return;
+    return pushPost('/subscribe', { sub: j }).then(function(){ lSet(key, j.endpoint + '|' + Date.now()); });
+  }).then(function(){ lSet('pio_push_' + S.me.username, '1'); });
 }
 function pushOff(){
   lSet('pio_push_' + S.me.username, null);
@@ -103,7 +108,7 @@ document.addEventListener('click', function(ev){
   if (a === 'pushTest'){ busy(t, pushPost('/notify', { test: true, items: [{ to: S.me.username, id: 'test:' + Date.now(), title: 'PIO Overwatch', body: 'Phone alerts work on this device.', url: './#tasks' }] }).then(function(j){ toast(j.sent ? 'Test alert sent. It should pop up in a moment.' : 'Sent, but no phone is set up for you yet.'); })); return; }
   Promise.resolve(Notification.requestPermission()).then(function(p){
     if (p !== 'granted') return;
-    return pushOn().then(function(){ toast('Phone alerts are on for this device.'); if (document.querySelector('#modal .push-st')) notifModal(); });
+    return pushOn(true).then(function(){ toast('Phone alerts are on for this device.'); if (document.querySelector('#modal .push-st')) notifModal(); });
   }).catch(function(e){ toast(e.message || 'Phone alerts could not be turned on.'); });
 });
 /* the bell window says whether phone alerts are on, with a test, and the iPhone tip */

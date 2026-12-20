@@ -300,7 +300,8 @@ withState(Object.assign({}, base, { me: users[0] }), function(){
   const pid = r.ok && r.data.id;
   r = E.run('lead', 'taskStep', { id: pid, step: 'done', text: 'Drive safe this week.' });
   check('the caption can be written before the design is done', r.ok && find(pid).steps[1].doneBy === 'lead' && !find(pid).steps[0].doneAt, r.error);
-  check('proofreading waits for the design too', !E.run('adm', 'taskStep', { id: pid, step: 'done', si: 2 }).ok || !find(pid).steps[2].doneAt);
+  check('proofreading opens as soon as the caption is done, even while design is pending', E.run('adm', 'taskStep', { id: pid, step: 'done', si: 2, text: 'Drive safe this week!' }).ok && find(pid).steps[2].doneBy === 'adm' && !find(pid).steps[0].doneAt);
+  check('posting still waits for the design even after proofreading is done', !E.run('adm', 'taskStep', { id: pid, step: 'done', si: 3 }).ok && find(pid).status === 'Open');
   { const w0 = Date.now(); while (Date.now() - w0 < 3); }   // a later time, so undo can tell which step was finished last
   check('the designer can still finish the design', E.run('bob', 'taskStep', { id: pid, step: 'done' }).ok && find(pid).steps[0].doneBy === 'bob');
   check('undo takes back the step finished last', E.run('bob', 'taskStep', { id: pid, step: 'undo' }).ok && !find(pid).steps[0].doneAt && find(pid).steps[1].doneAt);
@@ -329,6 +330,37 @@ withState(Object.assign({}, base, { me: users[0] }), function(){
   const E3 = engine({ divisions: [{ id: 'd1', name: 'Admin and Support Division', short: 'Admin' }, { id: 'd2', name: 'Bantayog Division', short: 'Bantayog' }],
     users: [{ username: 'adm', name: 'Admin One', role: 'admin', active: true, division: 'd1' }, { username: 'bob', name: 'Bob Cruz', role: 'employee', active: true, division: 'd2' }] });
   check('only Bantayog, Social Media and Special Projects staff can post', !E3.run('adm', 'saveTask', { title: 'Pubmat: flag day', template: 'pubmat', who: [['bob'], ['bob'], [], ['adm']] }).ok && E3.run('adm', 'saveTask', { title: 'Pubmat: flag day', template: 'pubmat', who: [['bob'], ['bob'], [], ['bob']] }).ok);
+  // proofreading lock: one reader at a time so edits are not overwritten
+  const E4 = engine({ divisions: [{ id: 'd1', name: 'Social Media Division', short: 'Social Media' }],
+    users: [{ username: 'adm', name: 'Admin One', role: 'admin', active: true, division: 'd1' },
+            { username: 'lead', name: 'Lead Two', role: 'scheduler', active: true, division: 'd1' },
+            { username: 'bob', name: 'Bob Cruz', role: 'employee', active: true, division: 'd1' },
+            { username: 'ana', name: 'Ana Cruz', role: 'employee', active: true, division: 'd1' }] });
+  const lkId = E4.run('lead', 'saveTask', { title: 'Pubmat: lock test', template: 'pubmat', who: [['bob'], ['lead'], [], ['adm']] }).data.id;
+  E4.run('bob', 'taskStep', { id: lkId, step: 'done' });
+  E4.run('lead', 'taskStep', { id: lkId, step: 'done', text: 'First caption' });
+  const c1 = E4.run('bob', 'taskStep', { id: lkId, step: 'claim' });
+  const stLk = E4.dump().tasks[0].steps[2];
+  check('claiming a proof step records readingBy and readingAt', c1.ok && stLk.readingBy === 'bob' && !!stLk.readingAt, c1.error || stLk);
+  check('another proofreader cannot claim, finish or send back a locked proof step',
+    !E4.run('ana', 'taskStep', { id: lkId, step: 'claim' }).ok &&
+    !E4.run('ana', 'taskStep', { id: lkId, step: 'done', text: 'Overwrite' }).ok &&
+    !E4.run('ana', 'taskStep', { id: lkId, step: 'back', note: 'Nope' }).ok);
+  check('submitting proofread with a stale caption is refused',
+    !E4.run('bob', 'taskStep', { id: lkId, step: 'done', origCaption: 'Old caption', text: 'Edited' }).ok);
+  check('releasing the lock lets another proofreader claim and finish it',
+    E4.run('bob', 'taskStep', { id: lkId, step: 'release' }).ok &&
+    E4.run('ana', 'taskStep', { id: lkId, step: 'claim' }).ok &&
+    E4.run('ana', 'taskStep', { id: lkId, step: 'done', origCaption: 'First caption', text: 'Edited by Ana' }).ok &&
+    E4.dump().tasks[0].caption === 'Edited by Ana');
+  // leader take-over on a locked proof step
+  const lkId2 = E4.run('lead', 'saveTask', { title: 'Pubmat: takeover', template: 'pubmat', who: [['bob'], ['lead'], [], ['adm']] }).data.id;
+  E4.run('bob', 'taskStep', { id: lkId2, step: 'done' });
+  E4.run('lead', 'taskStep', { id: lkId2, step: 'done', text: 'Draft' });
+  E4.run('bob', 'taskStep', { id: lkId2, step: 'claim' });
+  check('a leader can force-claim a locked proof step',
+    E4.run('adm', 'taskStep', { id: lkId2, step: 'claim', force: '1' }).ok &&
+    E4.dump().tasks[1].steps[2].readingBy === 'adm');
 })();
 
 /* ---------- 8. phone alerts: who is alerted when something changes ---------- */
@@ -470,6 +502,89 @@ withState(Object.assign({}, base, { me: users[0] }), function(){
   check('future weekly reports are refused', !E.run('bob', 'saveWeekly', { week: fut, lines: ['Future item'] }).ok);
   check('staff cannot edit another person\'s weekly report', !E.run('bob', 'saveWeekly', { username: 'ana', week: ws, lines: ['Other user'] }).ok);
   check('an invalid week date is refused', !E.run('bob', 'saveWeekly', { week: 'not-a-date', lines: ['Bad week'] }).ok);
+  // monthly collation: counts each finished task step accurately without misclassifying or dropping
+  const nowIso = new Date().toISOString(), ym = T.slice(0, 7);
+  withState({
+    users: [{ username: 'vid', name: 'Vid Editor', role: 'employee', active: true },
+            { username: 'wri', name: 'Cap Writer', role: 'employee', active: true },
+            { username: 'des', name: 'Art Designer', role: 'employee', active: true },
+            { username: 'prf', name: 'Proof Reader', role: 'employee', active: true }],
+    events: [], travelOrders: [],
+    tasks: [
+      { id: 't1', title: 'Video: Charter Day', template: 'video', status: 'Done', steps: [
+        { id: 's1', name: 'Editing', skill: 'Videographer', type: 'work', who: ['vid'], doneBy: 'vid', doneAt: nowIso },
+        { id: 's2', name: 'Caption', skill: 'Writer', type: 'work', who: ['wri'], doneBy: 'wri', doneAt: nowIso },
+        { id: 's3', name: 'Proofreading', skill: 'Writer', type: 'proof', who: ['prf'], doneBy: 'prf', doneAt: nowIso },
+        { id: 's4', name: 'Posting', skill: '', type: 'post', who: ['des'], doneBy: 'des', doneAt: nowIso }
+      ] },
+      { id: 't2', title: 'Pubmat: Road safety', template: 'pubmat', status: 'Open', steps: [
+        { id: 's1', name: 'Design', skill: 'Graphic artist', type: 'work', who: ['des'], doneBy: 'des', doneAt: nowIso }
+      ] }
+    ]
+  }, function(){
+    const cw = G.accMonthCollate('wri', ym), cv = G.accMonthCollate('vid', ym), cp = G.accMonthCollate('prf', ym), cd = G.accMonthCollate('des', ym);
+    check('a caption written on a video task counts as a written article, not video', cw.counts.articles === 1 && cw.counts.video === 0, cw.counts);
+    check('editing a video task counts as video', cv.counts.video === 1 && cv.counts.articles === 0, cv.counts);
+    check('proofreading, design and posting steps are tallied and summarized',
+      cp.counts.proof === 1 && cp.summary.some(function(s){ return /Proofread 1/i.test(s); }) &&
+      cd.counts.design === 1 && cd.counts.posted === 1 &&
+      cd.summary.some(function(s){ return /Designed 1/i.test(s); }) &&
+      cd.summary.some(function(s){ return /Posted 1/i.test(s); }), { cp: cp, cd: cd });
+  });
+})();
+
+/* ---------- 13. expert review regression checks ---------- */
+(function(){
+  withState({
+    users: [{ username: 'bob', name: 'Bob Cruz', role: 'employee', empType: 'Regular', active: true }],
+    holidays: [], travelOrders: [],
+    entries: [
+      { id: 'a5', username: 'bob', type: 'EARN', category: 'After 5 PM', date: '2026-12-16', days: 1, status: 'Confirmed' },
+      { id: 'u2', username: 'bob', type: 'USE', category: 'Used', date: '2026-12-18', days: 2, status: 'Confirmed' }
+    ]
+  }, function(){
+    check('weekday After 5 PM offsets do not require a travel order', !G.needsTO({ username: 'bob', type: 'EARN', category: 'After 5 PM', date: '2026-12-16', days: 1, status: 'Confirmed' }));
+    check('multi-day day-off starting Friday spans Friday and Monday (skipping weekend)',
+      !!G.dayOffOn('bob', '2026-12-18') && !G.dayOffOn('bob', '2026-12-19') && !!G.dayOffOn('bob', '2026-12-21'));
+    // 2026-03-30 (Mon) -> Friday is 2026-04-03 (April), so it belongs to April only, not March
+    check('cross-month week is assigned to Friday\'s month only',
+      G.accWeeksOfMonth('2026-03').indexOf('2026-03-30') < 0 && G.accWeeksOfMonth('2026-04').indexOf('2026-03-30') >= 0);
+  });
+  const E = engine({
+    settings: {},
+    users: [
+      { username: 'adm', name: 'Admin One', role: 'admin', empType: 'Regular', active: true },
+      { username: 'bob', name: 'Bob Cruz', role: 'employee', empType: 'Regular', active: true },
+      { username: 'ana', name: 'Ana Cruz', role: 'employee', empType: 'Regular', active: true }
+    ],
+    tos: [{ id: 'to1', event: 'Summit', destination: 'Naga', dateFrom: '2026-12-10', dateTo: '2026-12-10', status: 'Prepared', tev: 'Yes', names: ['BOB CRUZ', 'ANA CRUZ'], usernames: ['bob', 'ana'] }],
+    tevs: [
+      { id: 'v1', toId: 'to1', name: 'BOB CRUZ', username: 'bob', status: 'To prepare', transpo: 0, food: 0, lodging: 0, other: 0, total: 0, days: [{ date: '2026-12-10', b: true, l: true, d: true, lodge: false, inc: true }] },
+      { id: 'v2', toId: 'to1', name: 'ANA CRUZ', username: 'ana', status: 'To prepare', transpo: 0, food: 0, lodging: 0, other: 0, total: 0, days: [{ date: '2026-12-10', b: true, l: true, d: true, lodge: false, inc: true }] }
+    ]
+  });
+  check('wellness leave enforces 5-day default cap even when settings.wellnessDays is unset',
+    !E.run('adm', 'recordLeave', { username: 'bob', type: 'WL', dateFrom: '2026-12-01', dateTo: '2026-12-08', days: 6 }).ok);
+  const sv = E.run('adm', 'saveTEV', { id: 'v1', toId0: 'to1', status: 'Submitted', transpo: 0, food: 600, lodging: 0, other: 150, days: [{ date: '2026-12-10', b: true, l: true, d: true, lodge: false, inc: true }], trip: { scope: 'bicol', far: false, gov: false, dep: '07:00', arr: '18:00' } });
+  const v2 = E.dump().tevs.filter(function(v){ return v.id === 'v2'; })[0];
+  check('saving shared TEV trip recalculates sibling TEVs on the same travel order', sv.ok && v2 && v2.total > 0, v2);
+  // COS staff: no offsets, can request day offs directly (admin approves, no offset balance needed)
+  const Ec = engine({
+    users: [
+      { username: 'adm', name: 'Admin One', role: 'admin', empType: 'Regular', active: true },
+      { username: 'cos1', name: 'Carlo Santos', role: 'employee', empType: 'COS', active: true }
+    ]
+  });
+  check('COS staff cannot earn offsets (self or admin-added)',
+    !Ec.run('cos1', 'logEarn', { date: D(-1), category: 'Weekend', event: 'Coverage', venue: 'Daet', days: 1 }).ok &&
+    !Ec.run('adm', 'logEarn', { username: 'cos1', date: D(-1), category: 'Weekend', event: 'Coverage', venue: 'Daet', days: 1 }).ok);
+  const cr = Ec.run('cos1', 'requestUse', { date: D(2), days: 1 });
+  const ce = Ec.dump().entries[0];
+  check('COS staff with 0 offset balance can request a day off', cr.ok && ce && ce.type === 'USE' && ce.status === 'Pending' && ce.category === 'Day off', cr.error || ce);
+  check('admin can approve a COS day-off request without override',
+    Ec.run('adm', 'review', { id: ce.id, decision: 'Confirmed' }).ok && Ec.dump().entries[0].status === 'Confirmed');
+  check('admin can record a day off for COS staff without offset balance',
+    Ec.run('adm', 'recordUse', { username: 'cos1', date: D(4), days: 1 }).ok && Ec.dump().entries.length === 2);
 })();
 
 report();

@@ -1,7 +1,7 @@
 {
-  "ver": "v142",
+  "ver": "v145",
   "notes": [
-    "Accomplishment reports are now weekly (due Fridays 4:30 PM)",
-    "Monthly accomplishment reports collate video, photo and article counts"
+    "COS staff can request day offs without offset credits",
+    "Hide offset earning for COS staff"
   ]
 }

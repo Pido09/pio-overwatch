@@ -234,15 +234,15 @@ function accWeeksOfMonth(m){
   var out = [], seen = {};
   for (var d = m + '-01'; d <= stop; d = addDays(d, 1)){
     var ws = accWeekStart(d);
-    if (!seen[ws] && ws.slice(0, 7) <= m){ seen[ws] = 1; out.push(ws); }
+    if (!seen[ws] && addDays(ws, 4).slice(0, 7) === m){ seen[ws] = 1; out.push(ws); }
   }
   return out;
 }
-/* collate video documentation, photo documentation and written articles for a month so the monthly report stays compact */
-function accMonthCollate(un, m){
-  var u = userOf(un), m1 = m + '-01', end = m + '-' + String(accLastDay(m)).padStart(2, '0'), m2 = end < today() ? end : today();
-  var vidEv = 0, phoEv = 0, artEv = 0, vidEd = 0, phoEd = 0, artTk = 0, other = [], seenTask = {};
-  if (u){
+/* collate video documentation, photo documentation, written articles and task steps for a date range */
+function accCollateRange(un, d1, d2, sumAll){
+  var u = userOf(un), m1 = d1, m2 = d2 < today() ? d2 : today();
+  var vidEv = 0, phoEv = 0, artEv = 0, liveEv = 0, emceeEv = 0, covEv = 0, vidEd = 0, phoEd = 0, artTk = 0, proofTk = 0, desTk = 0, postTk = 0, other = [];
+  if (u && m1 <= m2){
     var tosDone = {};
     S.events.forEach(function(e){
       if (e.status === 'Cancelled' || e._del) return;
@@ -253,13 +253,16 @@ function accMonthCollate(un, m){
       if (job === 'Video Documentation') vidEv++;
       else if (job === 'Photo Documentation') phoEv++;
       else if (job === 'News and Write-up') artEv++;
+      else if (sumAll && job === 'Livestreaming') liveEv++;
+      else if (sumAll && job === 'Emcee or Hosting') emceeEv++;
+      else if (sumAll) covEv++;
       else other.push(accEvLine(job, e.title, e.venue));
     });
     (S.travelOrders || []).forEach(function(t){
       if (tosDone[t.id] || t.status === 'Cancelled' || isOffsetTO(t) || t.dateFrom > m2 || (t.dateTo || t.dateFrom) < m1) return;
       var nm = (t.names || []).filter(function(n){ return sameName(n, u.name); })[0]; if (!nm) return;
       var anyDay = false;
-      for (var d = (t.dateFrom < m1 ? m1 : t.dateFrom); d <= (t.dateTo > m2 ? m2 : t.dateTo); d = addDays(d, 1)){
+      for (var d = (t.dateFrom < m1 ? m1 : t.dateFrom); d <= ((t.dateTo || t.dateFrom) > m2 ? m2 : (t.dateTo || t.dateFrom)); d = addDays(d, 1)){
         if (noShowDays(t, nm).indexOf(d) < 0){ anyDay = true; break; }
       }
       if (!anyDay) return;
@@ -267,43 +270,49 @@ function accMonthCollate(un, m){
       if (job === 'Video Documentation') vidEv++;
       else if (job === 'Photo Documentation') phoEv++;
       else if (job === 'News and Write-up') artEv++;
+      else if (sumAll && job === 'Livestreaming') liveEv++;
+      else if (sumAll && job === 'Emcee or Hosting') emceeEv++;
+      else if (sumAll) covEv++;
       else other.push(accEvLine(job, t.event, t.destination));
     });
     (typeof tasksAll === 'function' ? tasksAll() : []).forEach(function(t){
       var steps = taskStepsOf(t).filter(function(s){ var sd = taskDay(s.doneAt); return s.doneBy === un && sd >= m1 && sd <= m2; });
       if (!steps.length) return;
       var tp = t.template || 'other';
-      if (tp === 'video'){ vidEd++; return; }
-      if (tp === 'photo'){ phoEd++; return; }
-      if (tp === 'release' || (tp === 'pubmat' && steps.some(function(s){ return s.name === 'Caption' || s.name === 'Proofreading'; }))){
-        if (!seenTask[t.id]){ seenTask[t.id] = 1; artTk++; }
-        return;
-      }
-      steps.forEach(function(s){ other.push(accStepLine(t, s)); });
+      steps.forEach(function(s){
+        if (s.type === 'proof'){ proofTk++; return; }
+        if (s.type === 'post'){ postTk++; return; }
+        if (isCaptionStep(s)){ artTk++; return; }
+        if ((tp === 'video' && s.type === 'work') || s.name === 'Editing'){ vidEd++; return; }
+        if ((tp === 'photo' && s.type === 'work') || s.name === 'Selection and editing'){ phoEd++; return; }
+        if (s.name === 'Design'){ desTk++; return; }
+        other.push(accStepLine(t, s));
+      });
     });
   }
   var summary = [];
-  if (vidEv || vidEd){
-    var vp = [];
-    if (vidEv) vp.push('Conducted video documentation for ' + vidEv + ' ' + (vidEv === 1 ? 'event/activity' : 'events and activities'));
-    if (vidEd) vp.push('edited ' + vidEd + ' ' + (vidEd === 1 ? 'video' : 'videos'));
-    summary.push(accCap(vp.join(' and ')));
-  }
-  if (phoEv || phoEd){
-    var pp = [];
-    if (phoEv) pp.push('Conducted photo documentation for ' + phoEv + ' ' + (phoEv === 1 ? 'event/activity' : 'events and activities'));
-    if (phoEd) pp.push('selected and edited ' + phoEd + ' ' + (phoEd === 1 ? 'photo set' : 'photo sets'));
-    summary.push(accCap(pp.join(' and ')));
-  }
+  if (covEv) summary.push('Covered ' + covEv + ' ' + (covEv === 1 ? 'event' : 'events'));
+  if (phoEv) summary.push('Photo documented ' + phoEv + ' ' + (phoEv === 1 ? 'event' : 'events'));
+  if (vidEv) summary.push('Video documented ' + vidEv + ' ' + (vidEv === 1 ? 'event' : 'events'));
   var artTot = artEv + artTk;
-  if (artTot) summary.push('Wrote and prepared ' + artTot + ' ' + (artTot === 1 ? 'news article / write-up' : 'news articles and write-ups'));
+  if (artTot) summary.push('Wrote ' + artTot + ' ' + (artTot === 1 ? 'article' : 'articles'));
+  if (liveEv) summary.push('Livestreamed ' + liveEv + ' ' + (liveEv === 1 ? 'event' : 'events'));
+  if (emceeEv) summary.push('Served as emcee/host for ' + emceeEv + ' ' + (emceeEv === 1 ? 'event' : 'events'));
+  if (vidEd) summary.push('Edited ' + vidEd + ' ' + (vidEd === 1 ? 'video' : 'videos'));
+  if (phoEd) summary.push('Selected and edited ' + phoEd + ' ' + (phoEd === 1 ? 'photo set' : 'photo sets'));
+  if (proofTk) summary.push('Proofread ' + proofTk + ' ' + (proofTk === 1 ? 'caption/article' : 'captions and articles'));
+  if (desTk) summary.push('Designed ' + desTk + ' ' + (desTk === 1 ? 'pubmat/graphic' : 'pubmats and graphics'));
+  if (postTk) summary.push('Posted ' + postTk + ' ' + (postTk === 1 ? 'output' : 'outputs') + ' on the office’s social media pages');
   return {
-    counts: { video: vidEv + vidEd, photo: phoEv + phoEd, articles: artTot },
+    counts: { video: vidEv + vidEd, photo: phoEv + phoEd, articles: artTot, proof: proofTk, design: desTk, posted: postTk, live: liveEv, emcee: emceeEv, covered: covEv },
     summary: summary,
     other: accUniq(other.filter(Boolean))
   };
 }
-function accIsCollatedLine(l){ return /^(took |wrote |selected and edited |edited the video|designed the |proofread the |posted the |conducted (video|photo) documentation)/i.test(String(l || '').trim()); }
+function accMonthCollate(un, m){
+  return accCollateRange(un, m + '-01', m + '-' + String(accLastDay(m)).padStart(2, '0'), true);
+}
+function accIsCollatedLine(l){ return /^(took |wrote |covered |photo documented |video documented |livestreamed |served as emcee|edited |selected and edited |designed the |proofread the |posted the |conducted (video|photo) documentation)/i.test(String(l || '').trim()); }
 /* the month: collated video/photo/article totals + non-collated activities; weekly reports remain in Suggestions */
 function accMonthDraft(un, m){
   var col = accMonthCollate(un, m), wks = accWeeksOfMonth(m), fromWeekly = [], n = 0;
@@ -319,8 +328,10 @@ function accMonthDraft(un, m){
 /* ---------- state ---------- */
 function accState(){
   var me = S.me.username, td = today();
-  if (!S.acc) S.acc = { mode: 'week', u: me, w: accWeekStart(td), m: +td.slice(8, 10) <= 7 ? accPrevM(td.slice(0, 7)) : td.slice(0, 7) };
+  if (!S.acc) S.acc = { mode: 'week', scope: 'one', u: me, w: accWeekStart(td), m: +td.slice(8, 10) <= 7 ? accPrevM(td.slice(0, 7)) : td.slice(0, 7) };
   if (!isAdmin()) S.acc.u = me;
+  if (!(typeof canLead === 'function' && canLead())) S.acc.scope = 'one';
+  if (!S.acc.scope) S.acc.scope = 'one';
   var a = S.acc, key = a.mode + '|' + a.u + '|' + (a.mode === 'week' ? a.w : a.m);
   if (a.key !== key){
     var u = userOf(a.u);
@@ -346,22 +357,34 @@ function accLinesHtml(a){
   if (a.u !== S.me.username) return a.lines.map(function(l){ return '<li class="ac-li ac-ro"><span class="ac-dash" aria-hidden="true">' + (a.mode === 'week' ? '•' : '–') + '</span><span class="ac-rt">' + esc(l) + '</span></li>'; }).join('');
   return a.lines.map(function(l, i){
     return '<li class="ac-li" data-i="' + i + '"><span class="ac-dash" aria-hidden="true">' + (a.mode === 'week' ? '•' : '–') + '</span><textarea class="ac-t" rows="1" enterkeyhint="enter" placeholder="' + (l ? '' : 'Type what you did, then press Enter for the next') + '" data-i="' + i + '" aria-label="Line ' + (i + 1) + '" maxlength="600">' + esc(l) + '</textarea>' +
-      '</li>';
+      '<span class="ac-row-acts no-print">' +
+        (a.lines.length > 1 ? '<button type="button" class="icon-btn" data-act="accMv" data-i="' + i + '" data-d="-1"' + (i === 0 ? ' disabled' : '') + ' aria-label="Move line ' + (i + 1) + ' up">' + ic('up') + '</button>' +
+        '<button type="button" class="icon-btn" data-act="accMv" data-i="' + i + '" data-d="1"' + (i === a.lines.length - 1 ? ' disabled' : '') + ' aria-label="Move line ' + (i + 1) + ' down">' + ic('down') + '</button>' : '') +
+        '<button type="button" class="icon-btn" data-act="accDel" data-i="' + i + '" aria-label="Delete line ' + (i + 1) + '">' + ic('trash') + '</button>' +
+      '</span></li>';
   }).join('');
 }
 function accTime(iso){ try { return new Date(iso).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }); } catch(e){ return ''; } }
 function viewAccomp(){
-  var a = accState(), adm = isAdmin(), u = userOf(a.u) || S.me, mine = a.u === S.me.username, wk = a.mode === 'week', td = today(), curW = accWeekStart(td);
+  var a = accState(), adm = isAdmin(), lead = typeof canLead === 'function' && canLead(), off = lead && a.scope === 'office', u = userOf(a.u) || S.me, mine = a.u === S.me.username, wk = a.mode === 'week', td = today(), curW = accWeekStart(td);
   var people = adm ? S.users.filter(function(x){ return x.active; }).sort(function(x, y){ return x.name < y.name ? -1 : 1; }) : [];
   var atEnd = wk ? a.w >= curW : a.m >= td.slice(0, 7), state0 = '';
-  var ctrl = '<div class="ac-ctrl"><div class="ac-tabs" role="tablist" aria-label="Report">' +
-      '<button type="button" role="tab" data-act="accMode" data-v="week" aria-selected="' + wk + '">Weekly</button><button type="button" role="tab" data-act="accMode" data-v="month" aria-selected="' + !wk + '">Monthly</button></div>' +
+  var ctrl = '<div class="ac-ctrl no-print"><div class="ac-tabs" role="group" aria-label="Report period">' +
+      '<button type="button" data-act="accMode" data-v="week" aria-pressed="' + wk + '">Weekly</button><button type="button" data-act="accMode" data-v="month" aria-pressed="' + !wk + '">Monthly</button></div>' +
+    (lead ? '<div class="ac-tabs" role="group" aria-label="Report scope">' +
+      '<button type="button" data-act="accScope" data-v="one" aria-pressed="' + !off + '">Individual</button><button type="button" data-act="accScope" data-v="office" aria-pressed="' + off + '">Office summary</button></div>' : '') +
     '<div class="ac-mon" role="group" aria-label="' + (wk ? 'Week' : 'Month') + '"><button type="button" class="icon-btn" data-act="accM" data-d="-1" aria-label="' + (wk ? 'Previous week' : 'Previous month') + '">' + ic('left') + '</button>' +
       '<b>' + esc(wk ? accWeekLabel(a.w) : accMonthName(a.m)) + '</b><button type="button" class="icon-btn ac-nx" data-act="accM" data-d="1" aria-label="' + (wk ? 'Next week' : 'Next month') + '"' + (atEnd ? ' disabled' : '') + '>' + ic('left') + '</button>' +
       (wk && a.w !== curW ? '<button type="button" class="btn btn-sm btn-ghost" data-act="accToday">This week</button>' : '') + '</div>' +
-    (adm ? '<label class="ac-who"><span class="label">Whose report</span><select class="input" data-act="accWho" aria-label="Whose report">' + people.map(function(x){ return '<option value="' + esc(x.username) + '"' + (x.username === a.u ? ' selected' : '') + '>' + esc(x.name) + '</option>'; }).join('') + '</select></label>' : '') + '</div>';
+    (adm && !off ? '<label class="ac-who"><span class="label">Whose report</span><select class="input" data-act="accWho" aria-label="Whose report">' + people.map(function(x){ return '<option value="' + esc(x.username) + '"' + (x.username === a.u ? ' selected' : '') + '>' + esc(x.name) + '</option>'; }).join('') + '</select></label>' : '') + '</div>';
+  if (off){
+    return { eyebrow: 'Accomplishment report', title: wk ? (a.w === curW ? 'This week' : accWeekLabel(a.w)) : accMonthName(a.m),
+      sub: wk ? 'Office-wide weekly summary.' : 'Office-wide monthly summary.',
+      actions: '<button class="btn btn-primary no-print" data-act="print">' + ic('print') + 'Print</button>',
+      body: ctrl + '<div class="grid">' + accOfficeSummary(a) + '</div>' };
+  }
   if (!mine && !wk && !a.saved) state0 = '<span class="pill off">Not saved yet</span>';
-  var state = state0 ? state0 : a.dirty ? '<span class="pill Pending">Not ' + (wk ? 'submitted' : 'saved') + '</span>' : wk ? (a.saved ? '<span class="pill Confirmed">Submitted ' + esc(fDate(String(a.at).slice(0, 10), { month: 'short', day: 'numeric' })) + '</span>' : '<span class="pill off">Not submitted</span>') : a.saved ? '<span class="pill Confirmed">Saved</span>' : '<span class="pill off">Draft</span>';
+  var state = state0 ? state0 : a.dirty ? '<span class="pill Pending">Not ' + (wk ? 'submitted' : 'saved') + '</span>' : wk ? (a.saved ? '<span class="pill Confirmed">Submitted ' + esc(fDate(taskDay(a.at), { month: 'short', day: 'numeric' })) + '</span>' : '<span class="pill off">Not submitted</span>') : a.saved ? '<span class="pill Confirmed">Saved</span>' : '<span class="pill off">Draft</span>';
   if (mine && !a.lines.length) a.lines.push('');
   var lines = a.lines.length ? '<div class="ac-box' + (mine ? '' : ' is-ro') + '"><ol class="ac-list">' + accLinesHtml(a) + '</ol>' + (mine ? '<button type="button" class="ac-addrow" data-act="accAdd">' + ic('plus') + (wk ? 'Add a task' : 'Add a line') + '</button>' : '') + '</div>' : '<p class="hint">' + (mine ? 'No lines yet. Write what you did' + (wk ? ' this week' : '') + '.' : 'Nothing ' + (wk ? 'submitted' : 'in the records') + ' for this ' + (wk ? 'week' : 'month') + ' yet.') + '</p>';
   var roNote = mine ? '' : '<div class="info-note">' + ic('eye') + '<span>View only. ' + esc(shortName(u)) + ' writes and ' + (wk ? 'submits' : 'saves') + ' this report from their own account.</span></div>';
@@ -373,10 +396,13 @@ function viewAccomp(){
       '<div class="row-btns ac-acts">' + (mine ? '' +
       '<button type="button" class="btn btn-primary" data-act="accSave"' + (a.dirty || !a.saved ? '' : ' disabled') + '>' + ic('check') + '<span class="ac-sv">' + (!a.saved ? 'Submit' : a.dirty ? 'Submit changes' : 'Submitted') + '</span></button>' : '') +
       (a.lines.length ? '<button type="button" class="btn btn-ghost" data-act="accCopy">' + ic('copy') + 'Copy</button><button type="button" class="btn btn-ghost" data-act="accPrint">' + ic('print') + 'Print</button>' : '') + '</div></section>';
-    side = (mine ? accSideSugg(a, adm) : '') + (adm ? accWhoSent(a.w) : '');
+    side = (mine ? accSideSugg(a, adm) : '') + (lead ? accWhoSent(a.w, !adm ? S.me.division : '') : '');
   } else {
     var dr = accMonthDraft(a.u, a.m), ct = dr.counts;
-    var tally = '<div class="ac-tally" aria-label="Monthly totals"><span><b>' + ct.video + '</b> video doc' + (ct.video === 1 ? '' : 's') + '</span><span><b>' + ct.photo + '</b> photo doc' + (ct.photo === 1 ? '' : 's') + '</span><span><b>' + ct.articles + '</b> written ' + (ct.articles === 1 ? 'article' : 'articles') + '</span></div>';
+    var tally = '<div class="ac-tally" aria-label="Monthly totals"><span><b>' + ct.video + '</b> video doc' + (ct.video === 1 ? '' : 's') + '</span><span><b>' + ct.photo + '</b> photo doc' + (ct.photo === 1 ? '' : 's') + '</span><span><b>' + ct.articles + '</b> written ' + (ct.articles === 1 ? 'article' : 'articles') + '</span>' +
+      (ct.proof ? '<span><b>' + ct.proof + '</b> proofread' + (ct.proof === 1 ? '' : 's') + '</span>' : '') +
+      (ct.design ? '<span><b>' + ct.design + '</b> design' + (ct.design === 1 ? '' : 's') + '</span>' : '') +
+      (ct.posted ? '<span><b>' + ct.posted + '</b> posted</span>' : '') + '</div>';
     report = '<section class="panel span-8 ac-rep"><div class="panel-h"><h2>' + (mine ? 'Your monthly report' : esc(u.name)) + '</h2>' + state + '</div>' +
       '<p class="ac-src">' + ic('list') + '<span><b>' + dr.submitted + ' of ' + dr.totalWeeks + '</b> weeks have a weekly report.</span></p>' + tally +
       (mine ? 
@@ -401,22 +427,80 @@ function accSideSugg(a, quiet){
     (sg.length ? sg.map(function(g){ return '<div class="ac-g"><div class="label">' + ic(g[0]) + esc(g[1]) + '</div><ul class="ac-sl">' + g[2].map(function(l){ return '<li><span>' + esc(l) + '</span><button type="button" class="btn btn-sm btn-ghost" data-act="accSug" data-t="' + esc(l) + '" aria-label="Add: ' + esc(l) + '">' + ic('plus') + 'Add</button></li>'; }).join('') + '</ul></div>'; }).join('')
       : '') + '</section>';
 }
-/* admins: who has sent the week's report */
-function accWhoSent(ws){
-  var ppl = S.users.filter(function(x){ return x.active; }).sort(function(x, y){ return x.name < y.name ? -1 : 1; }), sent = 0, rows = ppl.map(function(x){
-    var r = accWeek(x.username, ws), st;
-    if (r && r.at){ sent++; st = '<span class="pill Confirmed">' + esc(fDate(String(r.at).slice(0, 10), { month: 'short', day: 'numeric' })) + '</span>'; }
-    else st = '<span class="pill Pending">Not yet</span>';
-    return '<li><button type="button" class="ac-ws" data-act="accOpenU" data-u="' + esc(x.username) + '">' + avatarHtml(x, 28) + '<span>' + esc(x.name) + '</span>' + st + '</button></li>';
+/* admins & leaders: who has sent the week's report, grouped by division */
+function accWhoSent(ws, divId){
+  var ppl = S.users.filter(function(x){ return x.active && (!divId || x.division === divId); }).sort(function(x, y){ return x.name < y.name ? -1 : 1; }), sent = 0;
+  var groups = [], byDivId = {};
+  (S.divisions || []).forEach(function(d){ var g = { name: d.name || d.short, list: [] }; byDivId[d.id] = g; groups.push(g); });
+  var otherG = { name: 'Other', list: [] };
+  ppl.forEach(function(x){
+    var r = accWeek(x.username, ws); if (r && r.at) sent++;
+    (byDivId[x.division] || otherG).list.push({ u: x, r: r });
+  });
+  if (otherG.list.length) groups.push(otherG);
+  var rows = groups.filter(function(g){ return g.list.length; }).map(function(g){
+    var gSent = g.list.filter(function(it){ return it.r && it.r.at; }).length;
+    return '<li class="ac-wdiv"><span>' + esc(g.name) + '</span><b>' + gSent + '/' + g.list.length + '</b></li>' +
+      g.list.map(function(it){
+        var st = it.r && it.r.at ? '<span class="pill Confirmed">' + esc(fDate(taskDay(it.r.at), { month: 'short', day: 'numeric' })) + '</span>' : '<span class="pill Pending">Not yet</span>';
+        return '<li><button type="button" class="ac-ws" data-act="accOpenU" data-u="' + esc(it.u.username) + '">' + avatarHtml(it.u, 28) + '<span>' + esc(it.u.name) + '</span>' + st + '</button></li>';
+      }).join('');
   }).join('');
   return '<section class="panel ac-sent"><div class="panel-h"><h2>Submitted · ' + sent + ' of ' + ppl.length + '</h2></div><ul class="ac-wl">' + rows + '</ul></section>';
+}
+function accOfficeSummary(a){
+  var wk = a.mode === 'week', td = today();
+  var from = wk ? a.w : a.m + '-01', to = wk ? accWeekEnd(a.w) : a.m + '-' + String(accLastDay(a.m)).padStart(2, '0');
+  var label = wk ? accWeekLabel(a.w) : accMonthName(a.m);
+  var allT = typeof tasksAll === 'function' ? tasksAll() : [];
+  var open = allT.filter(function(t){ return t.status !== 'Done'; }), late = open.filter(function(t){ return t.due && t.due < td; }).length;
+  var tot = { video: 0, photo: 0, articles: 0, proof: 0, design: 0, posted: 0, live: 0, emcee: 0, covered: 0 };
+  var people = S.users.filter(function(u){ return u.active; }).sort(byDiv).map(function(u){
+    var col = accCollateRange(u.username, from, to, true), lines = col.summary.concat(col.other);
+    Object.keys(tot).forEach(function(k){ tot[k] += col.counts[k] || 0; });
+    return { u: u, counts: col.counts, lines: lines };
+  });
+  var active = people.filter(function(p){ return p.lines.length; }), quiet = people.length - active.length;
+  var tile = function(n, l){ return '<div class="mm-t"><b>' + n + '</b><span>' + l + '</span></div>'; };
+  var covTot = tot.live + tot.emcee + tot.covered;
+  var tiles = [
+    tile(tot.video, 'Video docs'),
+    tile(tot.photo, 'Photo docs'),
+    tile(tot.articles, 'Written articles'),
+    tile(tot.proof, 'Proofreads'),
+    tile(tot.design, 'Designs'),
+    tile(tot.posted, 'Posted')
+  ];
+  if (covTot) tiles.push(tile(covTot, 'Other coverages'));
+  var rows = active.map(function(p){
+    var dv = divOf(p.u.division), c = p.counts;
+    var sub = [
+      c.video ? c.video + ' video' : '',
+      c.photo ? c.photo + ' photo' : '',
+      c.articles ? c.articles + ' article' + (c.articles === 1 ? '' : 's') : '',
+      c.proof ? c.proof + ' proofread' + (c.proof === 1 ? '' : 's') : '',
+      c.design ? c.design + ' design' + (c.design === 1 ? '' : 's') : '',
+      c.posted ? c.posted + ' posted' : ''
+    ].filter(Boolean).join(' · ');
+    return '<div class="rp-p"><div class="rp-who">' + avatarHtml(p.u, 40) + '<div><b>' + esc(p.u.name) + '</b><div class="hint">' + esc([dv ? dv.short : '', sub].filter(Boolean).join(' · ')) + '</div></div></div>' +
+      '<ul class="rp-l">' + p.lines.map(function(l){ return '<li>' + ic('tick') + '<span><b>' + esc(l) + '</b></span></li>'; }).join('') + '</ul></div>';
+  }).join('');
+  var head = '<div class="print-head"><img src="' + LOGO + '" alt=""><div><b>Provincial Information Office · Camarines Norte</b><div>' + (wk ? 'Weekly accomplishment summary · ' : 'Monthly accomplishment report · ') + esc(label) + '</div></div></div>';
+  return panel((wk ? 'Weekly summary' : 'Monthly summary') + ' · ' + esc(label), 'chart',
+    '<div class="panel-b">' + head +
+      '<div class="mm-tiles rp-tiles">' + tiles.join('') + '</div>' +
+      '<p class="hint rp-kinds">' + open.length + ' task' + (open.length === 1 ? '' : 's') + ' still open' + (late ? ', ' + late + ' overdue' : '') + '</p>' +
+      (rows ? '<div class="rp-list">' + rows + '</div>' : empty('chart', 'Nothing recorded yet', wk ? 'Finished tasking, proofreading and coverages for this week show here.' : 'Finished tasking, proofreading and coverages for this month show here.')) +
+      (quiet && rows ? '<p class="hint" style="margin-top:12px">' + quiet + ' other ' + (quiet === 1 ? 'person has' : 'people have') + ' no tallied accomplishments ' + (wk ? 'this week' : 'this month') + '.</p>' : '') +
+    '</div>', '', 'span-12 rp-panel');
 }
 (function(){
   var NI = navItems;
   navItems = function(){
-    var n = NI(), it = ['accomp', 'flag', isAdmin() ? 'Accomplishments' : 'My accomplishments', isAdmin() ? 'Field work' : 'More'];
+    var n = NI(), canSee = isAdmin() || (typeof canLead === 'function' && canLead());
+    var it = ['accomp', 'flag', canSee ? 'Accomplishments' : 'My accomplishments', canSee ? 'Field work' : 'More'];
     var at = -1; n.forEach(function(x, i){ if (x[0] === 'tev') at = i; });
-    if (at >= 0 && isAdmin()) n.splice(at + 1, 0, it); else n.push(it);
+    if (at >= 0 && canSee) n.splice(at + 1, 0, it); else n.push(it);
     return n;
   };
 })();
@@ -491,6 +575,8 @@ document.addEventListener('click', function(ev){
   var t = ev.target.closest('[data-act]'); if (!t) return;
   var k = t.dataset.act, a = S.acc;
   if (k === 'accMode'){ if (a.mode === t.dataset.v) return; accLeave(function(){ a.mode = t.dataset.v; a.key = ''; render(); }); }
+  else if (k === 'accScope'){ if (!a || a.scope === t.dataset.v) return; accLeave(function(){ a.scope = t.dataset.v; render(); }); }
+  else if (k === 'goAccSummary'){ S.acc = S.acc || { mode: 'week', scope: 'office', u: S.me.username, w: accWeekStart(today()), m: today().slice(0, 7) }; S.acc.scope = 'office'; S.view = 'accomp'; render(); window.scrollTo(0, 0); }
   else if (k === 'accM'){ var dir = +t.dataset.d;
     if (a.mode === 'week'){ var nw = addDays(a.w, dir * 7); if (nw > accWeekStart(today())) return; accLeave(function(){ a.w = nw; a.key = ''; render(); }); }
     else { var m = dir > 0 ? accNextM(a.m) : accPrevM(a.m); if (m > today().slice(0, 7)) return; accLeave(function(){ a.m = m; a.key = ''; render(); }); } }
@@ -539,7 +625,7 @@ function accPage(r){
   return '<section class="ar"><div class="ar-t">ACCOMPLISHMENT REPORT</div>' +
     '<table class="ar-h"><tr><td>NAME:</td><td>' + esc(nm) + '</td></tr><tr><td>POSITION:</td><td>' + esc(String(r.position || '').toUpperCase()) + '</td></tr><tr><td>DATE:</td><td>' + esc(accFmtDate(r.date)) + '</td></tr></table>' +
     '<div class="ar-p"><u>' + esc(MONTHS[+r.m.slice(5, 7) - 1].toUpperCase() + ' 1-' + accLastDay(r.m) + ', ' + r.m.slice(0, 4)) + '</u><br>DATE COVERED</div>' +
-    '<p class="ar-i">The following activities enumerated below were performed by the hereunder <b>' + esc(nm) + '</b>' + (r.town ? ' of ' + esc(r.town) : '') + ', under the Provincial Information Office wit:</p>' +
+    '<p class="ar-i">The following activities enumerated below were performed by the hereunder <b>' + esc(nm) + '</b>' + (r.town ? ' of ' + esc(r.town) : '') + ', under the Provincial Information Office, to wit:</p>' +
     '<ul class="ar-l">' + r.lines.map(function(l){ return '<li>' + esc(l) + '</li>'; }).join('') + '</ul>' +
     '<div class="ar-s"><div class="ar-pb"><b>Prepared by:</b><br><br><br><b>' + esc(nm) + '</b><br><span>Employee</span></div>' +
     '<div class="ar-nb"><b>Noted by:</b><br><br><br><b>' + esc(nb[0]) + '</b><br>' + esc(nb[1]) + '</div></div></section>';
@@ -622,7 +708,7 @@ function weeklyCard(){
   var items = sent ? [] : accWeekItems(me, ws);
   var n = sent ? r.lines.length : (r && r.lines.length) || items.length;
   return '<section class="panel span-12 dn-card' + (due ? ' is-due' : '') + '" aria-labelledby="dnH"><div class="dn-row"><span class="dn-ic">' + ic(sent ? 'check' : 'edit') + '</span><div class="dn-t"><h2 id="dnH">This week’s accomplishment report</h2><span>' +
-    (sent ? 'Submitted ' + esc(fDate(String(r.at).slice(0, 10), { weekday: 'short', month: 'short', day: 'numeric' })) + ' · ' + n + ' task' + (n === 1 ? '' : 's')
+    (sent ? 'Submitted ' + esc(fDate(taskDay(r.at), { weekday: 'short', month: 'short', day: 'numeric' })) + ' · ' + n + ' task' + (n === 1 ? '' : 's')
       : due ? 'It’s due. Send what you did this week (' + esc(accWeekLabel(ws)) + ').'
       : (n ? n + ' task' + (n === 1 ? '' : 's') + ' drafted from this week’s work. Due Friday by 4:30 PM.' : 'Write what you did this week. Due Friday by 4:30 PM.')) + '</span></div>' +
     '<button type="button" class="btn btn-sm ' + (sent ? 'btn-ghost' : 'btn-primary') + '" data-act="accOpen">' + (sent ? 'View' : 'Open and submit') + '</button></div></section>';

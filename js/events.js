@@ -25,8 +25,8 @@ document.addEventListener('click', function(ev){
   if (a === 'logout'){ var bye = call('logout').catch(function(){}); clearSession(); S.token = null; S.me = null; S.view = 'dashboard'; S.authManual = false; S.authUser = null; S.authDiv = null;
     if ((S.profiles || []).length) render(); else document.getElementById('app').innerHTML = '<div class="loading"><img src="pio-logo.webp" alt="Signing out"></div>';
     bye.then(function(){ return loadSignIn(); }).catch(function(){ if (!S.me) render(); }); return; }
-  if (a === 'drawer'){ var on3 = !document.body.classList.contains('drawer-open'); document.body.classList.toggle('drawer-open', on3); document.querySelectorAll('[data-act=drawer]').forEach(function(b){ b.setAttribute('aria-expanded', String(on3)); }); if (on3){ var f3 = document.querySelector('.side .nav button'); if (f3) f3.focus(); } return; }
-  if (a === 'drawerClose'){ document.body.classList.remove('drawer-open'); return; }
+  if (a === 'drawer'){ var on3 = !document.body.classList.contains('drawer-open'); document.body.classList.toggle('drawer-open', on3); document.querySelectorAll('[data-act=drawer]').forEach(function(b){ b.setAttribute('aria-expanded', String(on3)); }); var sh = document.querySelector('.main'); if (sh) sh.inert = on3; if (on3){ var f3 = document.querySelector('.side .nav button'); if (f3) f3.focus(); } return; }
+  if (a === 'drawerClose'){ document.body.classList.remove('drawer-open'); document.querySelectorAll('[data-act=drawer]').forEach(function(b){ b.setAttribute('aria-expanded', 'false'); }); var sh2 = document.querySelector('.main'); if (sh2) sh2.inert = false; var db2 = document.querySelector('.topbar [data-act=drawer]'); if (db2) db2.focus(); return; }
   if (a === 'moreNav'){ var rest = isAdmin() ? navItems().slice(4) : navItems().slice(0).filter(function(n, i, all){ var tabs = all.filter(navMain).slice(0, 4); return tabs.indexOf(n) < 0; }); return modal('More', '<div class="wlist">' + rest.map(function(n){ return '<button type="button" class="btn btn-ghost btn-lg" style="justify-content:flex-start" data-go="' + n[0] + '">' + ic(n[1]) + n[2] + '</button>'; }).join('') + '</div>'); }
   if (a === 'calPrev' || a === 'calNext'){ var n = new Date(S.cal.y, S.cal.m + (a === 'calNext' ? 1 : -1), 1); S.cal = { y: n.getFullYear(), m: n.getMonth() }; S.selDay = null; render(); return; }
   if (a === 'calToday'){ S.cal = null; S.selDay = today(); render(); return; }
@@ -44,7 +44,7 @@ document.addEventListener('click', function(ev){
     return toast('Report downloaded');
   }
   if (a === 'exportRecords'){ var rk = S.rf.kind || 'all'; download((rk === 'offsets' ? 'offset-records-' : 'records-') + today() + '.csv', rk === 'offsets' ? entriesCsv(filteredRecords()) : recCsv(recItems()), 'text/csv'); return toast('Records downloaded'); }
-  if (a === 'recAcc'){ S.acc = { mode: 'day', u: isAdmin() ? t.dataset.u : S.me.username, d: t.dataset.d, m: t.dataset.d.slice(0, 7) }; S.view = 'accomp'; render(); window.scrollTo(0, 0); return; }
+  if (a === 'recAcc'){ var w = typeof accWeekStart === 'function' ? accWeekStart(t.dataset.d) : t.dataset.d; S.acc = { mode: 'week', u: isAdmin() ? t.dataset.u : S.me.username, w: w, m: w.slice(0, 7) }; S.view = 'accomp'; render(); window.scrollTo(0, 0); return; }
   if (a === 'exportActivity'){ download('activity-log-' + today() + '.csv', csv([['When','By','Action','About','Details']].concat(S.activity.map(function(x){ return [x.at, userName(x.actor), x.action, userOf(x.target) ? userName(x.target) : x.target, x.details]; }))), 'text/csv'); return toast('Activity log downloaded'); }
   if (a === 'exportAllCsv'){ busy(t, call('exportAll').then(function(d){ download('all-offset-entries-' + today() + '.csv', entriesCsv(d.entries), 'text/csv'); toast('All entries downloaded'); })); return; }
   if (a === 'exportJson'){ busy(t, call('exportAll').then(function(d){ download('pio-offsets-backup-' + today() + '.json', JSON.stringify(d, null, 2), 'application/json'); toast('Backup downloaded'); })); return; }
@@ -94,10 +94,10 @@ document.addEventListener('click', function(ev){
 });
 document.addEventListener('keydown', function(ev){
   if (ev.key === 'Escape' && document.querySelector('#modal .scrim')) closeModal();
-  if (ev.key === 'Escape' && document.body.classList.contains('drawer-open')){ document.body.classList.remove('drawer-open'); var dbtn = document.querySelector('.topbar [data-act=drawer]'); if (dbtn) dbtn.focus(); }
+  if (ev.key === 'Escape' && document.body.classList.contains('drawer-open')){ document.body.classList.remove('drawer-open'); document.querySelectorAll('[data-act=drawer]').forEach(function(b){ b.setAttribute('aria-expanded', 'false'); }); var sh3 = document.querySelector('.main'); if (sh3) sh3.inert = false; var dbtn = document.querySelector('.topbar [data-act=drawer]'); if (dbtn) dbtn.focus(); }
   if ((ev.key === 'Enter' || ev.key === ' ') && ev.target.matches && ev.target.matches('.tap[tabindex]')){ ev.preventDefault(); ev.target.click(); }
   if (ev.key === 'Tab' && document.querySelector('#modal .scrim')){
-    var f = Array.prototype.filter.call(document.querySelectorAll('#modal button, #modal a[href], #modal input:not([type=hidden]):not(.sr), #modal select, #modal label[for=dlogo], #modal [tabindex]'), function(x){ return !x.disabled && x.offsetParent !== null; });
+    var f = Array.prototype.filter.call(document.querySelectorAll('#modal button, #modal a[href], #modal input:not([type=hidden]):not(.sr), #modal select, #modal textarea, #modal label[for=dlogo], #modal [tabindex]:not([tabindex="-1"])'), function(x){ return !x.disabled && x.offsetParent !== null; });
     if (f.length){ var first = f[0], last = f[f.length - 1];
       if (ev.shiftKey && document.activeElement === first){ ev.preventDefault(); last.focus(); } else if (!ev.shiftKey && document.activeElement === last){ ev.preventDefault(); first.focus(); } }
   }
@@ -280,8 +280,8 @@ function statusOn(u, d){
   var b = S.board.filter(function(x){ return x.username === u && x.from <= d && x.to >= d; })[0];
   if (b && !adm) return { kind: b.kind, label: b.kind === 'leave' ? 'On leave' : 'Day off' };
   if (b && b.kind === 'leave' && !l) return { kind: 'leave', label: b.label ? leaveName(b.label) : 'On leave' };
-  var o = S.entries.filter(function(e){ return e.username === u && e.type === 'USE' && e.status === 'Confirmed' && e.date === d; })[0];
-  if (o) return { kind: 'off', label: 'Day off (offset)', ref: o };
+  var o = typeof dayOffOn === 'function' ? dayOffOn(u, d) : S.entries.filter(function(e){ return e.username === u && e.type === 'USE' && e.status === 'Confirmed' && e.date === d; })[0];
+  if (o && o.status === 'Confirmed') return { kind: 'off', label: 'Day off (offset)', ref: o };
   // a day-off travel order not prepared yet: the days off are planned but not recorded yet
   var dt = activeTOs().filter(function(x){ return isOffsetTO(x) && !x.offsetDone && !x.useEntryId && (x.usernames || []).indexOf(u) >= 0 && x.dateFrom <= d && x.dateTo >= d; })[0];
   if (dt) return { kind: 'off', label: 'Day off (planned)', ref: dt };
@@ -371,7 +371,7 @@ function dispName(n){ var u = S.users.filter(function(x){ return sameName(x.name
 /* dashboard version: a summary that opens the Travel orders page; only "Prepare" stays as a shortcut */
 function toMini(t){
   var prep = isAdmin() && t.status === 'Filed' && !t._saving;
-  return '<li class="row tap to-mini" data-act="toView" data-id="' + t.id + '" tabindex="0"><div class="to-date"><b>' + fDate(t.dateFrom, { month:'short' }).toUpperCase() + '</b><span class="num">' + pd(t.dateFrom).getDate() + (t.dateTo !== t.dateFrom ? '–' + pd(t.dateTo).getDate() : '') + '</span></div>' +
+  return '<li class="row tap to-mini" data-act="toView" data-id="' + t.id + '" role="button" tabindex="0"><div class="to-date"><b>' + fDate(t.dateFrom, { month:'short' }).toUpperCase() + '</b><span class="num">' + pd(t.dateFrom).getDate() + (t.dateTo !== t.dateFrom ? '–' + pd(t.dateTo).getDate() : '') + '</span></div>' +
     '<div class="body"><div class="t">' + esc(t.event) + '</div><div class="m">' + (t.destination ? esc(t.destination) + ' · ' : '') + esc(sortNames(t.names).map(dispName).join(', ')) + '</div></div>' +
     (prep ? '<button class="btn btn-sm btn-primary" data-act="toManage" data-id="' + t.id + '">' + ic('shield') + 'Prepare</button>' : '<span class="pill ' + (t.status === 'Prepared' ? 'Confirmed' : t.status === 'Cancelled' ? 'Rejected' : 'Pending') + '">' + t.status + '</span>') + '</li>';
 }
@@ -434,7 +434,7 @@ function personTOs(u){
   var from = addDays(today(), -30), ts = S.travelOrders.filter(function(t){ return t.status !== 'Cancelled' && (t.usernames || []).indexOf(u) >= 0 && t.dateTo >= from; }).sort(function(a, b){ return a.dateFrom < b.dateFrom ? 1 : -1; }).slice(0, 5);
   if (!ts.length) return '';
   return '<div class="label" style="margin-top:12px">Travel orders</div><ul class="list boxed">' + ts.map(function(t){
-    return '<li class="row tap" data-act="toView" data-id="' + t.id + '" tabindex="0"><span class="mark ' + (isOffsetTO(t) ? 'use' : 'earn') + '">' + ic(isOffsetTO(t) ? 'plane' : 'route') + '</span><div class="body"><div class="t">' + esc(t.event) + '</div><div class="m">' + fRange(t.dateFrom, t.dateTo, { month:'short', day:'numeric' }) + (t.destination ? ' · ' + esc(t.destination) : '') + '</div></div>' + toStatusPill(t) + '</li>'; }).join('') + '</ul>';
+    return '<li class="row tap" data-act="toView" data-id="' + t.id + '" role="button" tabindex="0"><span class="mark ' + (isOffsetTO(t) ? 'use' : 'earn') + '">' + ic(isOffsetTO(t) ? 'plane' : 'route') + '</span><div class="body"><div class="t">' + esc(t.event) + '</div><div class="m">' + fRange(t.dateFrom, t.dateTo, { month:'short', day:'numeric' }) + (t.destination ? ' · ' + esc(t.destination) : '') + '</div></div>' + toStatusPill(t) + '</li>'; }).join('') + '</ul>';
 }
 /* one travel order with everything around it, each part tappable */
 function toView(id){
@@ -862,6 +862,7 @@ function evCard(e){
   var allTs = ts.concat(evOffsetTOs(e));
   if (allTs.length) people += '<div class="ev-tos">' + ic('route') + allTs.map(function(t){ return linkTO(t, (isOffsetTO(t) ? 'Day off: ' : '') + sortNames(t.names).map(dispName).slice(0, 2).join(', ') + (t.names.length > 2 ? ' +' + (t.names.length - 2) : '')) + ' ' + toStatusPill(t); }).join('<span class="sep" aria-hidden="true">·</span>') + '</div>';
   if (cs){
+    if (e.status !== 'Cancelled' && typeof taskModal === 'function') acts += '<button type="button" class="btn btn-sm btn-ghost" data-act="evTask" data-id="' + e.id + '">' + ic('tick') + 'Add task</button>';
     acts += '<button type="button" class="btn btn-sm btn-ghost" data-act="evEdit" data-id="' + e.id + '">' + ic('edit') + 'Edit</button>';
     if (e.status === 'Cancelled' && adm) acts += '<button type="button" class="btn btn-sm btn-ghost" data-act="evReopen" data-id="' + e.id + '">Reopen</button>';
     acts += '<button type="button" class="btn btn-sm btn-ghost btn-rm" data-act="evRemove" data-id="' + e.id + '">' + ic('trash') + 'Remove</button>';
@@ -899,7 +900,7 @@ function dayPop(k, inPlace){
   var sortBar = total > 1 ? '<div class="popsort"><div class="pop-cnt" role="group" aria-label="Show only">' + [['need', 'Need people'], ['wait', 'Waiting for TO'], ['ok', 'Ready']].filter(function(x){ return cnt[x[0]]; }).map(function(x){ return '<button type="button" class="pcnt" data-act="popF" data-f="' + x[0] + '" aria-pressed="' + (popF === x[0]) + '"><i class="lg b-' + x[0] + '" aria-hidden="true"></i><b>' + cnt[x[0]] + '</b> ' + x[1] + (popF === x[0] ? ic('x') : '') + '</button>'; }).join('') + '</div>' +
     nameToggle() + '<div class="tabs" role="group" aria-label="Sort events">' + [['need', 'Needs people first'], ['ok', 'Ready first'], ['time', 'By time']].map(function(x){ return '<button type="button" data-act="popSort" data-s="' + x[0] + '" aria-pressed="' + (popSort === x[0]) + '">' + x[1] + '</button>'; }).join('') + '</div></div>' : '';
   var away = []; S.users.filter(function(u){ return u.active; }).forEach(function(u){ var s = statusOn(u.username, k); if (s) away.push({ u: u, s: s }); });
-  var ents = S.entries.filter(function(e){ return e.date === k && e.status !== 'Rejected' && (adm || e.username === S.me.username); });
+  var ents = S.entries.filter(function(e){ return e.status !== 'Rejected' && (e.date === k || (e.type === 'USE' && e.date <= k && (typeof dayOffEnd === 'function' ? dayOffEnd(e) : e.date) >= k)) && (adm || e.username === S.me.username); });
   // travel orders without an event on the calendar (they show as violet bars in the month) are listed here too
   var live = {}; S.events.forEach(function(e){ if (e.status !== 'Cancelled') live[e.id] = 1; });
   var trips = activeTOs().filter(function(t){ return t.dateFrom <= k && t.dateTo >= k && !(t.eventId && live[t.eventId]) && !isOffsetTO(t); });
@@ -910,7 +911,8 @@ function dayPop(k, inPlace){
     (ents.length ? '<div class="dsec">Offsets</div><ul class="list">' + ents.map(function(e){ return entryRow(e, { showName: adm }); }).join('') + '</ul>' : '') + '</aside></div>';
   // one main button; the offset actions for this day sit in a small "More" menu (the ✕ above closes the window)
   var extra = (adm ? '<button type="button" class="btn btn-ghost" data-act="useModal" data-date="' + k + '">' + ic('minus') + 'Record use</button>' : '') +
-    (future ? '<button type="button" class="btn btn-ghost" data-act="requestModal" data-date="' + k + '">' + ic('plane') + 'Use offset</button>' : '<button type="button" class="btn btn-ghost" data-act="logOn" data-date="' + k + '">' + ic('plus') + 'Log offset</button>');
+    (future || isCOS() ? '<button type="button" class="btn btn-ghost" data-act="requestModal" data-date="' + k + '">' + ic('plane') + (isCOS() ? 'Request day off' : 'Use offset') + '</button>' : '') +
+    (!future && !isCOS() ? '<button type="button" class="btn btn-ghost" data-act="logOn" data-date="' + k + '">' + ic('plus') + 'Log offset</button>' : '');
   var foot = cs ? '<details class="dmore"><summary class="btn btn-ghost">' + ic('menu') + 'More</summary><div class="dmore-m">' + extra + '</div></details>' +
       '<button type="button" class="btn btn-primary" data-act="evNew" data-d="' + k + '">' + ic('plus') + 'Add event</button>' : extra;
   if (inPlace && document.querySelector('#modal .panel-b')) return popSwap(body);
@@ -965,7 +967,7 @@ function calItems(mine){
   S.events.forEach(function(e){ if (e.status === 'Cancelled') return; live[e.id] = 1; var mm = evMine(e, me); if (mine && !mm) return; var st = evState(e); items.push({ s: e.date, e: e.dateTo, gap: evGaps(e), cls: 'b-' + st, t: e.title, un: e.status === 'Pending', mine: mm, pr: st === 'need' ? 0 : st === 'wait' ? 1 : 2 }); });
   activeTOs().forEach(function(t){ if ((t.eventId && live[t.eventId]) || isOffsetTO(t)) return; var mm = (t.usernames || []).indexOf(me) >= 0; if (mine && !mm) return; items.push({ s: t.dateFrom, e: t.dateTo, cls: 'b-to', t: t.event, mine: mm, pr: 3 }); });
   S.leaves.forEach(function(l){ if (/^ADJ/.test(l.type)) return; var mm = l.username === me; if (mine && !mm) return; items.push({ s: l.dateFrom, e: l.dateTo, cls: 'b-lv', t: (adm && !mm ? firstName(l.username) + ' · ' : '') + leaveName(l.type), mine: mm, pr: 4 }); });
-  S.entries.forEach(function(e){ if (e.type !== 'USE' || e.status === 'Rejected') return; var mm = e.username === me; if (mine && !mm) return; items.push({ s: e.date, e: e.date, cls: 'b-lv', t: (adm && !mm ? firstName(e.username) + ' · ' : '') + 'Day off', un: e.status === 'Pending', mine: mm, pr: 4 }); });
+  S.entries.forEach(function(e){ if (e.type !== 'USE' || e.status === 'Rejected') return; var mm = e.username === me; if (mine && !mm) return; items.push({ s: e.date, e: typeof dayOffEnd === 'function' ? dayOffEnd(e) : e.date, cls: 'b-lv', t: (adm && !mm ? firstName(e.username) + ' · ' : '') + 'Day off', un: e.status === 'Pending', mine: mm, pr: 4 }); });
   if (!adm) S.board.forEach(function(b){ if (b.username === me || mine) return; items.push({ s: b.from, e: b.to, cls: 'b-lv', t: firstName(b.username) + ' · ' + (b.kind === 'leave' ? 'On leave' : 'Day off'), pr: 4 }); });
   return items;
 }
@@ -1344,7 +1346,7 @@ function toModal(id, pre){
     '<fieldset class="field" style="border:0;padding:0;margin:0"><legend class="label" style="margin-bottom:6px">Type of travel order</legend><div class="seg">' + [['regular','Regular','Official work or event'],['dayoff','Day off','Uses offset']].map(function(o, i){ return '<input type="radio" name="toType" id="tty' + i + '" value="' + o[0] + '"' + ((t.toType || 'regular') === o[0] ? ' checked' : '') + '><label for="tty' + i + '"><b>' + o[1] + '</b><small>' + o[2] + '</small></label>'; }).join('') + '</div><span class="hint">A day-off travel order is the paper for using offset. Preparing it deducts 1 day per person for each date.</span></fieldset>' +
     '<div class="field"><label for="te">Purpose</label><input class="input" id="te" name="event" maxlength="200" value="' + esc(t.event) + '" placeholder="e.g. To cover the Provincial Board regular session" required><span class="hint">Copied exactly as you type it.</span></div>' +
     '<div class="field"><label for="tdst">Location</label><input class="input" id="tdst" name="destination" maxlength="120" value="' + esc(t.destination) + '" placeholder="e.g. Brgy. Gubat, Daet, Camarines Norte" required><span class="hint">Copied as: Purpose in Location on Date.</span></div>' +
-    '<div class="field"><label for="tp">People to be dispatched</label><div class="picker"><div class="chips" id="toChips"></div><input class="input" id="tp" autocomplete="off" placeholder="Type a name, then pick or press Enter" aria-autocomplete="list" aria-controls="toSug"><ul class="sug" id="toSug" role="listbox" hidden></ul></div>' +
+    '<div class="field"><label for="tp">People to be dispatched</label><div class="picker"><div class="chips" id="toChips"></div><input class="input" id="tp" autocomplete="off" placeholder="Type a name, then pick or press Enter" role="combobox" aria-autocomplete="list" aria-controls="toSug" aria-expanded="false"><ul class="sug" id="toSug" role="listbox" hidden></ul></div>' +
       '<div class="row-btns"><button type="button" class="btn btn-sm btn-ghost" data-act="toAddMe">' + ic('plus') + 'Add me</button><span class="hint">Names are saved in capital letters, ready to paste into the document.</span></div></div><div id="toWarn"></div>',
     (t.id ? '<button type="button" class="btn btn-danger" data-act="toDelete" data-id="' + t.id + '" style="margin-right:auto">' + ic('trash') + 'Delete</button>' : '') + '<button type="button" class="btn btn-ghost" data-act="close">Cancel</button><button class="btn btn-primary" type="submit">' + (t.id ? 'Save changes' : 'File travel order') + '</button>', 'saveTO');
   drawChips();
@@ -1359,12 +1361,13 @@ function drawChips(){
 }
 function addName(n){ n = String(n || '').trim().replace(/\s+/g, ' ').toUpperCase(); if (n && TO.names.indexOf(n) < 0) TO.names.push(n); var i = document.getElementById('tp'); if (i){ i.value = ''; i.focus(); } showSug(''); drawChips(); }
 function showSug(q){
-  var ul = document.getElementById('toSug'); if (!ul) return;
+  var ul = document.getElementById('toSug'), tp = document.getElementById('tp'); if (!ul) return;
   q = q.trim().toLowerCase();
   var list = q ? S.users.filter(function(u){ return u.active && TO.names.indexOf(u.name.toUpperCase()) < 0 && (u.name.toLowerCase().indexOf(q) >= 0 || u.username.indexOf(q) >= 0); }).slice(0, 6) : [];
-  ul.innerHTML = list.map(function(u, i){ return '<li role="option" data-pick="' + esc(u.name) + '"' + (i === 0 ? ' aria-selected="true"' : '') + '><b>' + esc(u.name.toUpperCase()) + '</b><span class="hint">' + esc((divOf(u.division) || {}).short || '') + '</span></li>'; }).join('') +
-    (q && !list.some(function(u){ return u.name.toLowerCase() === q; }) ? '<li role="option" data-pick="' + esc(q) + '"' + (list.length ? '' : ' aria-selected="true"') + '>Add “' + esc(q.toUpperCase()) + '”<span class="hint">not in the staff list</span></li>' : '');
+  ul.innerHTML = list.map(function(u, i){ return '<li id="toSugOpt-' + i + '" role="option" data-pick="' + esc(u.name) + '"' + (i === 0 ? ' aria-selected="true"' : '') + '><b>' + esc(u.name.toUpperCase()) + '</b><span class="hint">' + esc((divOf(u.division) || {}).short || '') + '</span></li>'; }).join('') +
+    (q && !list.some(function(u){ return u.name.toLowerCase() === q; }) ? '<li id="toSugOpt-' + list.length + '" role="option" data-pick="' + esc(q) + '"' + (list.length ? '' : ' aria-selected="true"') + '>Add “' + esc(q.toUpperCase()) + '”<span class="hint">not in the staff list</span></li>' : '');
   ul.hidden = !ul.innerHTML;
+  if (tp){ tp.setAttribute('aria-expanded', String(!ul.hidden)); tp.setAttribute('aria-activedescendant', ul.hidden ? '' : 'toSugOpt-0'); }
 }
 function toManageModal(id){
   var t = S.travelOrders.filter(function(x){ return x.id === id; })[0]; if (!t) return;
@@ -1538,6 +1541,7 @@ document.addEventListener('click', function(ev){
   else if (a === 'toAddMe') addName(S.me.name);
   else if (a === 'toDrop'){ TO.names.splice(+t.dataset.i, 1); drawChips(); }
   else if (a === 'toDelete'){ busy(t, act('deleteTO', { id: t.dataset.id }, 'Travel order deleted').then(closeModal), 'merr'); }
+  else if (a === 'evTask'){ var evT0 = S.events.filter(function(x){ return x.id === t.dataset.id; })[0]; if (evT0 && typeof taskModal === 'function') taskModal(null, { eventId: evT0.id, title: evT0.title, due: evT0.date }); }
   else if (a === 'leaveNew') leaveModal(t.dataset.u);
   else if (a === 'credits') creditsModal(t.dataset.u);
   else if (a === 'leaveDel'){ busy(t, act('deleteLeave', { id: t.dataset.id }, 'Leave record removed')); }
@@ -1548,7 +1552,7 @@ document.addEventListener('click', function(ev){
 document.addEventListener('keydown', function(ev){
   if (ev.target.id !== 'tp') return;
   var ul = document.getElementById('toSug'), items = ul ? Array.prototype.slice.call(ul.querySelectorAll('li')) : [], cur = items.findIndex(function(li){ return li.getAttribute('aria-selected') === 'true'; });
-  if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp'){ ev.preventDefault(); if (!items.length) return; var nx = (cur + (ev.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length; items.forEach(function(li, i){ li.setAttribute('aria-selected', String(i === nx)); }); }
+  if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp'){ ev.preventDefault(); if (!items.length) return; var nx = (cur + (ev.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length; items.forEach(function(li, i){ li.setAttribute('aria-selected', String(i === nx)); }); ev.target.setAttribute('aria-activedescendant', items[nx].id || ''); }
   else if (ev.key === 'Enter'){ ev.preventDefault(); if (cur >= 0) addName(items[cur].dataset.pick); else if (ev.target.value.trim()) addName(ev.target.value); }
   else if (ev.key === 'Backspace' && !ev.target.value && TO.names.length){ TO.names.pop(); drawChips(); }
 });
@@ -1793,7 +1797,7 @@ function nsPeriod(d){
 function nsInPeriod(per){
   var rows = [], take = function(kind, r, label){ (r.noShow || []).forEach(function(x){ var ds = (x.days || []).filter(function(d){ return d >= per.s && d <= per.e; }); if (ds.length) rows.push({ kind: kind, r: r, x: x, days: ds, label: label }); }); };
   S.travelOrders.forEach(function(t){ if (t.status !== 'Cancelled') take('to', t, 'Travel order' + (t.toNo ? ' No. ' + t.toNo : '')); });
-  S.events.forEach(function(e){ if (evKind(e) === 'tasking') take('ev', e, 'Dispatch order'); });
+  S.events.forEach(function(e){ if (e.status !== 'Cancelled' && evKind(e) === 'tasking') take('ev', e, 'Dispatch order'); });
   return rows.sort(function(a, b){ return a.days[0] < b.days[0] ? -1 : 1; });
 }
 function nsOrderLink(kind, r){ return kind === 'to' ? linkTO(r) : '<button type="button" class="lnk" data-act="evPick" data-id="' + esc(r.id) + '">' + esc(r.title) + '</button>'; }

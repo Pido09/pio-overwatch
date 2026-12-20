@@ -78,6 +78,7 @@ function userOf(u){ return S.users.filter(function(z){ return z.username === u; 
 function userName(u){ var x = userOf(u); return x ? x.name : u; }
 function firstName(u){ return userName(u).split(' ')[0]; }
 function isAdmin(){ return S.me && S.me.role === 'admin'; }
+function isCOS(u){ u = typeof u === 'string' ? userOf(u) : (u || S.me); return !!(u && /^cos\b|contract of service/i.test(String(u.empType || '').trim())); }
 function canSched(){ return !!S.me && (S.me.role === 'admin' || S.me.role === 'scheduler'); }
 /* Division leaders (role "scheduler") assign people; they do not file or edit travel orders. */
 function isLeader(){ return !!S.me && S.me.role === 'scheduler'; }
@@ -191,13 +192,20 @@ var POST_DIV_RX = /bantayog|social media|special project/i;
 function divCanPost(divId, divs){ var d = (divs || (typeof S !== 'undefined' && S.divisions) || []).filter(function(x){ return x.id === divId; })[0]; return !!(d && POST_DIV_RX.test(d.name + ' ' + (d.short || ''))); }
 function isCaptionStep(s){ return s.type === 'work' && /caption/i.test(s.name || ''); }
 /* steps open right now: work steps side by side (the design and the caption) run at the same time;
-   proofreading and posting wait until every step before them is done */
+   proofreading opens as soon as the caption is done even if the graphic is still to follow;
+   posting waits until every step before it is done */
 function taskOpenIdx(st){
   var i0 = -1; for (var i = 0; i < st.length; i++) if (!st[i].doneAt){ i0 = i; break; }
   if (i0 < 0) return [];
   if (st[i0].type !== 'work') return [i0];
   var a = i0, b = i0; while (a > 0 && st[a - 1].type === 'work') a--; while (b < st.length - 1 && st[b + 1].type === 'work') b++;
-  var out = []; for (var k = a; k <= b; k++) if (!st[k].doneAt) out.push(k); return out;
+  var out = []; for (var k = a; k <= b; k++) if (!st[k].doneAt) out.push(k);
+  var pf = b + 1;
+  if (pf < st.length && !st[pf].doneAt && st[pf].type === 'proof'){
+    var cap = st.slice(a, b + 1).filter(isCaptionStep)[0];
+    if (cap && cap.doneAt) out.push(pf);
+  }
+  return out;
 }
 function taskTpl(id){ return TASK_TPL.filter(function(t){ return t.id === id; })[0] || TASK_TPL[TASK_TPL.length - 1]; }
 /* a task's steps; older tasks without steps are one step done by everyone on it */
@@ -205,12 +213,18 @@ function taskStepsOf(t){
   if (Array.isArray(t.steps) && t.steps.length) return t.steps.map(function(s){ return Object.assign({ who: [], doneBy: '', doneAt: '' }, s, { who: (s.who || []).slice() }); });
   return [{ id: 's1', name: t.kind || 'Do the task', skill: '', type: 'work', who: (t.assignees || []).slice(), doneBy: t.status === 'Done' ? t.doneBy || '' : '', doneAt: t.status === 'Done' ? t.doneAt || '' : '' }];
 }
+var PROOF_LOCK_MS = 20 * 60 * 1000;
+function proofLockOf(s, nowMs){
+  if (!s || s.type !== 'proof' || s.doneAt || !s.readingBy || !s.readingAt) return null;
+  var ts = Date.parse(s.readingAt); if (!isFinite(ts)) return null;
+  return ((nowMs || Date.now()) - ts) < PROOF_LOCK_MS ? { by: s.readingBy, at: s.readingAt } : null;
+}
 function apply(d){
   S.me = d.me; S.users = d.users; S.entries = d.entries; S.divisions = d.divisions;
   S.holidays = d.holidays || []; S.settings = d.settings || S.settings; S.activity = d.activity || [];
   S.accomps = d.accomps || []; S.travelOrders = d.travelOrders || []; S.events = d.events || []; S.inventory = d.inventory || []; S.tasks = d.tasks || []; S.pubs = d.pubs || []; S.pubItems = d.pubItems || []; S.pubVotes = d.pubVotes || []; S.nsReports = d.nsReports || []; S.tevs = d.tevs || []; S.leaves = d.leaves || []; S.credits = d.credits || []; S.board = d.board || [];
   S.loadedAt = Date.now(); S.lastWrite = d.lastWrite || 0;
-  if (remembered()) lSet('pio_cache', JSON.stringify(d));
+  if (!FIRE && remembered()) lSet('pio_cache', JSON.stringify(d));
 }
 function call(action, p){
   return new Promise(function(resolve, reject){

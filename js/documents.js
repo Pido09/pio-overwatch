@@ -53,7 +53,7 @@ function viewTEV(){
     var t = toOf(id), vs = groups[id], sum = vs.reduce(function(n, v){ return n + v.total; }, 0), open = !!(S.tevAllOpen || S.tevOpen[id] || S.tevTO || order.length === 1);
     var byS = {}; vs.forEach(function(v){ byS[v.status] = (byS[v.status] || 0) + 1; });
     var cnt = vs.length + (vs.length === 1 ? ' person' : ' people') + ['To prepare', 'Pending', 'Claimed'].filter(function(s){ return byS[s]; }).map(function(s){ return ' · ' + byS[s] + ' ' + s.toLowerCase(); }).join('');
-    return '<li class="grp tev-grp tap' + (open ? ' open' : '') + '" data-act="tevGrp" data-id="' + id + '" tabindex="0" aria-expanded="' + open + '"><span class="to-chev" aria-hidden="true">' + ic('right') + '</span><div><b>' + esc(t ? t.event : 'Travel order') + '</b><span class="hint">' + (t ? fRange(t.dateFrom, t.dateTo, { month:'short', day:'numeric', year:'numeric' }) + (t.destination ? ' · ' + esc(t.destination) : '') + (t.toNo ? ' · TO No. ' + esc(t.toNo) : '') : 'Removed') + '</span><span class="hint tev-cnt">' + cnt + '</span></div>' +
+    return '<li class="grp tev-grp tap' + (open ? ' open' : '') + '" data-act="tevGrp" data-id="' + id + '" role="button" tabindex="0" aria-expanded="' + open + '"><span class="to-chev" aria-hidden="true">' + ic('right') + '</span><div><b>' + esc(t ? t.event : 'Travel order') + '</b><span class="hint">' + (t ? fRange(t.dateFrom, t.dateTo, { month:'short', day:'numeric', year:'numeric' }) + (t.destination ? ' · ' + esc(t.destination) : '') + (t.toNo ? ' · TO No. ' + esc(t.toNo) : '') : 'Removed') + '</span><span class="hint tev-cnt">' + cnt + '</span></div>' +
       (function(){ var pend = vs.filter(function(v){ return v.status === 'Pending' && !v._saving; }); return adm && pend.length > 1 ? '<button class="btn btn-sm btn-primary" data-act="tevClaimAll" data-ids="' + pend.map(function(v){ return v.id; }).join(',') + '">' + ic('check') + 'Claim all ' + pend.length + '</button>' : ''; })() +
       '<b class="num">' + peso(sum) + '</b>' + (adm ? '<button class="icon-btn" data-act="tevPrint" data-to="' + id + '" aria-label="Print TEV forms" title="Print TEV forms">' + ic('print') + '</button>' : '') + '</li>' +
       vs.sort(function(a, b){ return a.name < b.name ? -1 : 1; }).map(function(v){ return tevRow(v).replace('<li class="', '<li data-g="' + id + '" class="tevmem' + (open ? '' : ' shut') + ' '); }).join('');
@@ -147,7 +147,11 @@ function loadZip(){
 function xmlEsc(v){ return String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
 /* The Provincial Information Officer does not recommend her own travel. When she travels with other
    employees, their travel still needs her recommendation, so it is left out only when she goes alone. */
-function selfRecommend(t){ var n = t.names || []; return n.length === 1 && /SARAH/i.test(n[0]) && /AVIADO/i.test(n[0]); }
+function selfRecommend(t){
+  var n = t.names || [], pio = (typeof tevCfg === 'function' ? tevCfg().sign.pio[0] : '') || '';
+  var parts = pio.replace(/,.*$/, '').trim().split(/\s+/).filter(function(w){ return w.length > 2; });
+  return n.length === 1 && parts.length >= 2 && parts.every(function(w){ return new RegExp(w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i').test(n[0]); });
+}
 function toDocXml(x, t){
   var o = { month:'long', day:'numeric', year:'numeric' }, names = sortNames(t.names);
   // one line per extra person: copy the second name line
@@ -156,12 +160,13 @@ function toDocXml(x, t){
     var s = Math.max(x.lastIndexOf('<w:p ', p2), x.lastIndexOf('<w:p>', p2)), e = x.indexOf('</w:p>', p2) + 6, line = x.slice(s, e);
     x = x.slice(0, s) + names.slice(1).map(function(n){ return line.replace('{NAME}', xmlEsc(n)); }).join('') + x.slice(e);
   }
+  var pio = typeof tevCfg === 'function' ? tevCfg().sign.pio : ['SARAH MARIE P. AVIADO, DPA', 'Provincial Information Officer'];
   var rec = !selfRecommend(t), map = {
     DATE: fDate(t.datePrepared || today(), o), NAME: names[0] || '', DEST: t.destination || '',
     DEP: fDate(t.dateFrom, o), ARR: fDate(t.dateTo || t.dateFrom, o),
     PURPOSE: String(t.event || '').replace(/[.\s]+$/, '') + (t.destination ? ' at ' + t.destination : ''),
     X1: t.tev === 'No' ? 'X' : '', X2: t.tev === 'Yes' ? 'X' : '',
-    REC1: rec ? 'RECOMMENDING APPROVAL:' : '', REC2: rec ? '       SARAH MARIE P. AVIADO, DPA' : '', REC3: rec ? '         Provincial Information Officer' : ''
+    REC1: rec ? 'RECOMMENDING APPROVAL:' : '', REC2: rec ? '       ' + (pio[0] || '') : '', REC3: rec ? '         ' + (pio[1] || 'Provincial Information Officer') : ''
   };
   return x.replace(/\{(DATE|NAME|DEST|DEP|ARR|PURPOSE|X1|X2|REC1|REC2|REC3)\}/g, function(m, k){ return xmlEsc(map[k]); });
 }
@@ -330,7 +335,7 @@ function tevSheet(id){
     '<div class="sumbox"><b>' + esc(t.event) + '</b><span>' + esc(t.destination || '') + ' · ' + fRange(t.dateFrom, t.dateTo, { month:'short', day:'numeric', year:'numeric' }) + (ru.et ? ' · ' + esc(ru.et) : '') + '</span></div>' +
     (ru.none ? '<div class="warn-note" style="background:var(--red-soft);color:var(--red)">' + ic('x') + '<span>COS workers cannot claim a TEV. Delete this one, or change the employment type in Staff if it is wrong.</span></div>' : '') +
     (ru.noInc ? '<div class="info-note">' + ic('shield') + '<span>Job order: incidental expenses are not claimable.</span></div>' : '') +
-    '<fieldset class="field" style="border:0;padding:0;margin:0"><legend class="label" style="margin-bottom:6px">Where <span class="hint">(applies to everyone on this travel order)</span></legend><div class="seg">' +
+    '<fieldset class="field" style="border:0;padding:0;margin:0"><legend class="label" style="margin-bottom:6px">Where <span class="hint">(applies to everyone on this travel order' + ((S.tevs || []).filter(function(x){ return x.toId === t.id; }).length > 1 ? ' — recalculates all on save' : '') + ')</span></legend><div class="seg">' +
       SCOPES.map(function(s, i){ var cf = tevCfg(); if (s[0] === 'bicol') s = [s[0], s[1], peso(cf.bicol.daily).replace('.00', '') + ' a day']; if (s[0] === 'outside') s = [s[0], s[1], peso(cf.outside.daily).replace('.00', '') + ' a day']; return '<input type="radio" name="scope" id="sc' + i + '" value="' + s[0] + '"' + (c.trip.scope === s[0] ? ' checked' : '') + '><label for="sc' + i + '"><b>' + s[1] + '</b><small>' + s[2] + '</small></label>'; }).join('') + '</div></fieldset>' +
     '<div class="two"><label class="keep" id="farWrap"><input type="checkbox" id="tFar"' + (c.trip.far ? ' checked' : '') + '> 50 km or more from the Capitol</label><label class="keep"><input type="checkbox" id="tGov"' + (c.trip.gov ? ' checked' : '') + '> Government vehicle (no transportation claim)</label></div>' +
     '<div class="two"><div class="field"><label for="tDep">Departure time</label><input class="input" type="time" id="tDep" value="' + esc(c.trip.dep) + '"><span class="hint">Leaving 12:00 NN or later: the first day is not claimed.</span></div><div class="field"><label for="tArr">Arrival back at the station</label><input class="input" type="time" id="tArr" value="' + esc(c.trip.arr) + '"></div></div>' +
@@ -423,7 +428,7 @@ function tevPrintDialog(toId){
     (tripOf(t).scope ? '' : '<div class="warn-note">' + ic('flag') + '<span>Open a TEV and pick where the travel is first, so the amounts are right.</span></div>') +
     '<div class="label">Forms (printed in this order)</div><div class="wlist">' + TEV_FORMS.filter(function(f){ return f[0] !== 'jocert' || jo.length; }).map(function(f){ return '<label class="check" style="padding:10px 12px"><input type="checkbox" data-form-pick="' + f[0] + '" checked><span><b>' + f[1] + '</b>' + (f[2] ? '<br><span class="hint">' + f[2] + '</span>' : '') + '</span></label>'; }).join('') + '</div>' +
     '<div class="label">People</div><div class="wlist">' + list.map(function(v){ return '<label class="check" style="padding:10px 12px"><input type="checkbox" data-person-pick="' + v.id + '" checked><span><b>' + esc(v.name) + '</b><br><span class="hint">' + peso(tevCalc(t, v).total) + '</span></span></label>'; }).join('') + '</div>' +
-    (jo.length === 1 ? '<div class="field"><label for="pPron">Job Order certification says</label><select class="input" id="pPron"><option value="he">he is allowed…</option><option value="she">she is allowed…</option></select></div>' : '') +
+    (jo.length ? '<div class="field"><label for="pPron">Job Order certification says <span class="hint">(when printing 1 JO)</span></label><select class="input" id="pPron"><option value="he">he is allowed…</option><option value="she">she is allowed…</option></select></div>' : '') +
     '<div class="two"><div class="field"><label for="pDate">Date on the itinerary</label><input class="input" type="date" id="pDate" value="' + esc(t.datePrepared || today()) + '"></div><div class="field"><label for="pCert">Date of the certificate</label><input class="input" type="date" id="pCert" value="' + esc(addDays(t.dateTo || t.dateFrom, 3)) + '"></div></div>',
     '<button type="button" class="btn btn-ghost" data-act="close">Cancel</button><button type="button" class="btn btn-primary" data-act="tevPrintGo">' + ic('print') + 'Print</button>');
 }
@@ -771,7 +776,7 @@ function toDocHtml(list, prepared){
   return '<!doctype html><html><head><meta charset="utf-8"><base href="' + base + '"><title>Travel Order</title><style>' +
     '@page{size:A4 portrait;margin:0}html,body{margin:0;padding:0}' +
     'body{font-family:"Maiandra GD","Century Gothic","Segoe UI",Arial,sans-serif;font-size:11pt;color:#000;-webkit-print-color-adjust:exact;print-color-adjust:exact}' +
-    '.to{position:relative;width:210mm;height:297mm;overflow:hidden;page-break-after:always;break-after:page}.to:last-child{page-break-after:auto;break-after:auto}' +
+    '.to{position:relative;width:210mm;min-height:297mm;overflow:visible;page-break-after:always;break-after:page}.to:last-child{page-break-after:auto;break-after:auto}' +
     '.hdr{position:absolute;left:1.59mm;top:0;width:216mm;height:48.47mm}.wm{position:absolute;left:4.25mm;top:19.5mm;width:201.5mm;height:201.6mm;opacity:.05}' +
     '.ftr{position:absolute;left:3.35mm;top:266.9mm;width:203.3mm;height:29.11mm}' +
     '.body{position:absolute;left:25.4mm;top:36.6mm;width:159.2mm}' +
@@ -922,7 +927,7 @@ tevDocHtml = function(t, people, forms, dPrep, dCert, opts){
   if (forms.cert) calcs.forEach(function(x){
     page('Travel Completed Cert', { SH: sg.gov[0], SHT: sg.gov[1], SHT2: sg.gov[1], CDATE: rng(dCert, dCert), IDATE: rng(dPrep, dPrep), NAME: x.v.name, POS: x.r.pos || x.r.et, GOV: sg.gov[0] });
   });
-  if (forms.jocert){ var jo = calcs.filter(function(x){ return x.r.et === 'JO'; }); if (jo.length) pages.push(joCertHtml(t, jo.map(function(x){ return x.v.name; }), opts.pron, sg)); }
+  if (forms.jocert){ var jo = calcs.filter(function(x){ return x.r.et === 'JO'; }); if (jo.length) pages.push(joCertHtml(t, jo.map(function(x){ return x.v.name; }), opts.pron, sg, dCert)); }
   var base = location.href.replace(/[#?].*$/, '').replace(/[^\/]*$/, '');
   return '<!doctype html><html><head><meta charset="utf-8"><base href="' + base + '"><title>TEV · ' + esc(t.event) + '</title><style>' +
     (forms.payroll && Object.keys(forms).length === 1 ? '@page{size:13in 8.5in;margin:10mm 8mm}' : '@page{size:A4 portrait;margin:10mm 15mm 12mm}') + '@page land{size:A4 landscape;margin:12mm 8mm 10mm}@page long{size:13in 8.5in;margin:10mm 8mm}' +
@@ -948,18 +953,19 @@ function sentenceName(n){
 }
 function joinNames(a){ return a.length < 2 ? (a[0] || '') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1]; }
 function ordinal(d){ var v = d % 100; return d + ((v > 10 && v < 14) ? 'th' : ['th', 'st', 'nd', 'rd'][d % 10] || 'th'); }
-function joCertHtml(t, names, pron, sg){
+function joCertHtml(t, names, pron, sg, dCert){
   var MON = ['January','February','March','April','May','June','July','August','September','October','November','December'];
   var many = names.length > 1; pron = many ? 'they' : (pron || 'he');
   var ev = String(t.event || '').replace(/[.\s]+$/, ''); ev = ev.replace(/^To\b/, 'to');
   var what = ev + (t.destination && ev.toLowerCase().indexOf(String(t.destination).split(',')[0].trim().toLowerCase()) < 0 ? ' at ' + t.destination : '');
   var a = t.dateFrom, b = t.dateTo || t.dateFrom, x = { y: +a.slice(0, 4), m: +a.slice(5, 7) - 1, d: +a.slice(8, 10) }, y = { y: +b.slice(0, 4), m: +b.slice(5, 7) - 1, d: +b.slice(8, 10) };
+  var cd = dCert || today(), cx = { y: +cd.slice(0, 4), m: +cd.slice(5, 7) - 1, d: +cd.slice(8, 10) };
   var when = a === b ? MON[x.m] + ' ' + x.d + ', ' + x.y : (x.y === y.y && x.m === y.m) ? MON[x.m] + ' ' + x.d + '-' + y.d + ', ' + x.y : (x.y === y.y) ? MON[x.m] + ' ' + x.d + '-' + MON[y.m] + ' ' + y.d + ', ' + x.y : MON[x.m] + ' ' + x.d + ', ' + x.y + '-' + MON[y.m] + ' ' + y.d + ', ' + y.y;
   var body = '<p class="t">CERTIFICATION</p><p class="e" style="line-height:5.3mm;min-height:5.3mm"></p>' +
     '<p>TO WHOM IT MAY CONCERN:</p><p class="e"></p>' +
     '<p class="j">THIS IS TO CERTIFY that due to non-availability of regular/permanent employee <b>' + esc(what) + '</b> on <b>' + esc(when) + '</b>, <b>' + esc(joinNames(names.map(sentenceName))) + ',</b> Job Order' + (many ? 's' : '') + ' of this office ' + (many ? 'were' : 'was') + ' allowed to undertake said tasks.</p>' +
     '<p class="j">Certifying further that ' + pron + ' ' + (pron === 'they' ? 'are' : 'is') + ' allowed for reimbursable expenses covering meal allowance to the usual accounting and auditing rules and regulations chargeable to Travelling Expenses.</p>' +
-    '<p class="j">Issued this ' + ordinal(x.d) + ' day of ' + MON[x.m] + ' ' + x.y + ' at Daet, Camarines Norte.</p>' +
+    '<p class="j">Issued this ' + ordinal(cx.d) + ' day of ' + MON[cx.m] + ' ' + cx.y + ' at Daet, Camarines Norte.</p>' +
     '<p class="e"></p><p class="e"></p><p class="sg"><b>' + esc(sg.pio[0]) + '</b></p><p class="sg">' + esc(sg.pio[1]) + '</p>';
   return '<section class="pg cot"><div class="cotw"><img class="hdr" src="to-header.png" alt=""><img class="wm" src="to-watermark.jpg" alt=""><img class="ftr" src="to-footer.png" alt=""><div class="body">' + body + '</div></div></section>';
 }
@@ -984,7 +990,7 @@ function actKind(a){
 }
 activityRow = function(a){
   var tgt = a.target && userOf(a.target) ? userName(a.target) : a.target, k = actKind(a);
-  return '<li class="row tap" data-act="actDetail" tabindex="0" title="Tap to show the full text"><span class="mark ak-' + k + '" title="' + esc(ACT_KINDS[k].label) + '">' + ic(ACT_KINDS[k].ic) + '</span><div class="body"><div class="t">' + esc(userName(a.actor)) + ' · ' + esc(String(a.action || '').toLowerCase()) + (tgt && a.target !== a.actor ? ' · ' + esc(tgt) : '') + '</div><div class="m">' + esc(a.details) + '</div></div><span class="hint" title="' + esc(when(a.at)) + '">' + ago(a.at) + '</span></li>';
+  return '<li class="row tap" data-act="actDetail" role="button" tabindex="0" title="Tap to show the full text"><span class="mark ak-' + k + '" title="' + esc(ACT_KINDS[k].label) + '">' + ic(ACT_KINDS[k].ic) + '</span><div class="body"><div class="t">' + esc(userName(a.actor)) + ' · ' + esc(String(a.action || '').toLowerCase()) + (tgt && a.target !== a.actor ? ' · ' + esc(tgt) : '') + '</div><div class="m">' + esc(a.details) + '</div></div><span class="hint" title="' + esc(when(a.at)) + '">' + ago(a.at) + '</span></li>';
 };
 function actLegend(){
   var cur = S.actKind || '', n = {}; S.activity.forEach(function(a){ var k = actKind(a); n[k] = (n[k] || 0) + 1; });
