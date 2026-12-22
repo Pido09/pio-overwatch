@@ -1,7 +1,7 @@
 {
-  "ver": "v145",
+  "ver": "v146",
   "notes": [
-    "COS staff can request day offs without offset credits",
-    "Hide offset earning for COS staff"
+    "Improved skill-by-skill tasking on calendar events",
+    "Added 1-click Auto-fill and live skill coverage indicators"
   ]
 }

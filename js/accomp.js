@@ -34,12 +34,47 @@ function toJobs(t){
   return out;
 }
 
-/* ---------- the "Needed" chips above the people list ---------- */
-function jobChips(needs){
-  var list = needs.filter(function(n){ return JOB_NEEDS.indexOf(n) >= 0; });
+/* ---------- the "Task by skill" bar above the people list ---------- */
+function jobChips(needs, isAssign){
+  var needed = (needs || []).filter(function(n){ return JOB_NEEDS.indexOf(n) >= 0; }), list = needed.slice();
   JOB_NEEDS.forEach(function(n){ if (list.indexOf(n) < 0) list.push(n); });
-  return '<div class="jb-need" role="group" aria-label="Show people who can do a job"><span class="jb-nl">Show who can do</span>' + list.map(function(n){
-    return '<button type="button" class="jb-chip' + (needs.indexOf(n) >= 0 ? ' is-needed' : '') + '" data-act="ppkNeed" data-n="' + esc(n) + '" aria-pressed="false"' + (needs.indexOf(n) >= 0 ? ' title="Needed for this event"' : '') + '>' + esc(JOB_SHORT[n]) + '</button>'; }).join('') + '</div>';
+  return '<div class="jb-bar"><div class="jb-bar-h"><span class="jb-nl">Task by skill</span><span class="jb-cov" aria-live="polite"></span>' +
+    (isAssign && needed.length ? '<button type="button" class="btn btn-sm btn-ghost jb-auto" data-act="ppkAutoFill">' + ic('star') + 'Auto-fill</button>' : '') +
+    '</div><div class="jb-chips" role="group" aria-label="Filter people by skill">' +
+    '<button type="button" class="jb-chip" data-act="ppkNeed" data-n="" aria-pressed="true">All</button>' +
+    list.map(function(n){
+      var isN = needed.indexOf(n) >= 0;
+      return '<button type="button" class="jb-chip' + (isN ? ' is-needed is-open' : '') + '" data-act="ppkNeed" data-n="' + esc(n) + '" aria-pressed="false"' + (isN ? ' title="Needed for this event"' : '') + '><span class="jb-ic" aria-hidden="true"></span>' + esc(JOB_SHORT[n]) + '<span class="jb-cnt"></span></button>';
+    }).join('') + '</div></div>';
+}
+function jobChipsSync(box){
+  if (!box) return;
+  var counts = {}, isTO = !!box.closest('form[data-form="saveTO"]');
+  if (isTO){
+    (TO.names || []).forEach(function(n){ var j = (TO.jobs || {})[n]; if (j) counts[j] = (counts[j] || 0) + 1; });
+  } else {
+    box.querySelectorAll('.ppk-row input:checked').forEach(function(cb){ var j = JOBSEL[cb.value]; if (j) counts[j] = (counts[j] || 0) + 1; });
+  }
+  var needed = (JOBCTX.needs || []).filter(function(n){ return JOB_NEEDS.indexOf(n) >= 0; }), covN = 0;
+  box.querySelectorAll('.jb-chip[data-n]').forEach(function(b){
+    var n = b.dataset.n; if (!n) return;
+    var c = counts[n] || 0, isN = needed.indexOf(n) >= 0;
+    if (isN && c > 0) covN++;
+    b.classList.toggle('is-covered', c > 0);
+    b.classList.toggle('is-open', isN && c === 0);
+    var icEl = b.querySelector('.jb-ic'), cntEl = b.querySelector('.jb-cnt');
+    if (icEl) icEl.innerHTML = c > 0 ? ic('tick') : '';
+    if (cntEl) cntEl.textContent = c > 0 ? String(c) : (isN ? 'Needed' : '');
+  });
+  var cov = box.querySelector('.jb-cov'), auto = box.querySelector('.jb-auto');
+  if (cov){
+    if (needed.length){
+      cov.hidden = false;
+      cov.textContent = covN === needed.length ? 'All ' + needed.length + ' needed covered' : covN + '/' + needed.length + ' needed covered';
+      cov.classList.toggle('is-done', covN === needed.length);
+    } else { cov.hidden = true; cov.textContent = ''; }
+  }
+  if (auto) auto.hidden = !needed.length || covN === needed.length;
 }
 function jobRowsTag(box){
   box.querySelectorAll('.ppk-row').forEach(function(r){ var cb = r.querySelector('input[name=user], input.ppk-to'); var u = cb && userOf(cb.value); r.dataset.sk = skillsOf(u).join('|'); });
@@ -50,28 +85,37 @@ ppkApply = function(box){
     var on = r.querySelector('input:checked'), sk = (r.dataset.sk || '').split('|'), hit = words.every(function(w){ return r.dataset.q.indexOf(w) >= 0; }) &&
       (f === 'all' || (f === 'free' && r.dataset.free === '1') || (f.indexOf('div:') === 0 && r.dataset.div === f.slice(4))) &&
       (!need || want.some(function(s){ return sk.indexOf(s) >= 0; }));
-    r.hidden = !hit && !on; if (!r.hidden) any = true; });
+    r.hidden = !hit && !on; if (!r.hidden) any = true;
+    r.querySelectorAll('.ppk-sk').forEach(function(el){ el.classList.toggle('is-match', !!(need && want.indexOf(el.dataset.sk) >= 0)); });
+  });
   box.querySelectorAll('.ppk-h').forEach(function(h){ var n = h.nextElementSibling, vis = false; while (n && !n.classList.contains('ppk-h')){ if (!n.hidden) vis = true; n = n.nextElementSibling; } h.hidden = !vis; });
   var none = box.querySelector('.ppk-none'); if (none){ none.hidden = any; none.textContent = need && !any ? 'No one has the ' + JOB_SHORT[need].toLowerCase() + ' skill yet. Add it in Staff skills.' : 'No one matches.'; }
 };
 /* the picked list on Assign people: each person with their job */
 ppkPicked = function(box){
-  var bar = box.querySelector('.ppk-picked'); if (!bar) return;
+  var bar = box.querySelector('.ppk-picked');
   var on = [].slice.call(box.querySelectorAll('.ppk-row input:checked'));
   on.forEach(function(cb){ if (!Object.prototype.hasOwnProperty.call(JOBSEL, cb.value)) JOBSEL[cb.value] = box.dataset.need || jobFit(userOf(cb.value), JOBCTX.needs); });
-  bar.innerHTML = on.length ? '<span class="ppk-pl">Picked · ' + on.length + '</span>' + on.map(function(cb){ var u = userOf(cb.value), nm = u ? shortName(u) : cb.value;
-      return '<span class="chip on jb-pick">' + esc(nm) + jobSel(cb.value, JOBSEL[cb.value] || '', u ? u.name : cb.value, 'ev') + '<button type="button" data-act="ppkDrop" data-u="' + esc(cb.value) + '" aria-label="Remove ' + esc(u ? u.name : cb.value) + '">' + ic('x') + '</button></span>'; }).join('')
-    : '<span class="ppk-pl">No one picked yet</span>';
+  if (bar){
+    bar.innerHTML = on.length ? '<span class="ppk-pl">Picked · ' + on.length + '</span>' + on.map(function(cb){ var u = userOf(cb.value), nm = u ? shortName(u) : cb.value;
+        return '<span class="chip on jb-pick">' + esc(nm) + jobSel(cb.value, JOBSEL[cb.value] || '', u ? u.name : cb.value, 'ev') + '<button type="button" data-act="ppkDrop" data-u="' + esc(cb.value) + '" aria-label="Remove ' + esc(u ? u.name : cb.value) + '">' + ic('x') + '</button></span>'; }).join('')
+      : '<span class="ppk-pl">No one picked yet</span>';
+  }
+  jobChipsSync(box);
 };
 (function(){
   var AM = assignModal;
-  assignModal = function(id){
+  assignModal = function(id, preNeed){
     var e = S.events.filter(function(x){ return x.id === id; })[0];
     JOBSEL = Object.assign({}, (e && e.jobs) || {}); JOBCTX = { needs: (e && e.needs) || [] };
     AM(id);
     var box = document.querySelector('#modal form[data-form="assignEvent"] .ppk'); if (!box) return;
     jobRowsTag(box);
-    var f = box.querySelector('.ppk-f'); if (f) f.insertAdjacentHTML('afterend', jobChips(JOBCTX.needs));
+    var f = box.querySelector('.ppk-f'); if (f) f.insertAdjacentHTML('afterend', jobChips(JOBCTX.needs, true));
+    if (preNeed && JOB_NEEDS.indexOf(preNeed) >= 0){
+      box.dataset.need = preNeed;
+      box.querySelectorAll('[data-act="ppkNeed"]').forEach(function(b){ b.setAttribute('aria-pressed', String(b.dataset.n === preNeed)); });
+    }
     ppkPicked(box); ppkApply(box);
   };
   var TM = toModal;
@@ -88,13 +132,16 @@ ppkPicked = function(box){
   var DC = drawChips;
   drawChips = function(){
     DC();
-    var box = document.getElementById('toChips'); if (!box || !TO.jobs) return;
     var pk = document.querySelector('#modal .ppk'), need = pk ? pk.dataset.need || '' : '';
-    box.querySelectorAll('.chip').forEach(function(ch, i){
-      var n = TO.names[i]; if (!n) return;
-      if (!Object.prototype.hasOwnProperty.call(TO.jobs, n)) TO.jobs[n] = need || jobFit(nameToUser(n), JOBCTX.needs);
-      var b = ch.querySelector('button'); ch.classList.add('jb-pick'); if (b) b.insertAdjacentHTML('beforebegin', jobSel(n, TO.jobs[n] || '', dispName(n), 'to'));
-    });
+    var box = document.getElementById('toChips');
+    if (box && TO.jobs){
+      box.querySelectorAll('.chip').forEach(function(ch, i){
+        var n = TO.names[i]; if (!n) return;
+        if (!Object.prototype.hasOwnProperty.call(TO.jobs, n)) TO.jobs[n] = need || jobFit(nameToUser(n), JOBCTX.needs);
+        var b = ch.querySelector('button'); ch.classList.add('jb-pick'); if (b) b.insertAdjacentHTML('beforebegin', jobSel(n, TO.jobs[n] || '', dispName(n), 'to'));
+      });
+    }
+    if (pk) jobChipsSync(pk);
   };
 })();
 function jobToChips(){
@@ -102,21 +149,49 @@ function jobToChips(){
   var evIn = f.querySelector('input[name=eventId]:checked') || f.querySelector('input[type=hidden][name=eventId]');
   var e = evIn && evIn.value && S.events.filter(function(x){ return x.id === evIn.value; })[0];
   JOBCTX = { needs: (e && e.needs) || [] };
-  var box = f.querySelector('.ppk'); if (!box || box.querySelector('.jb-need')) return;
+  var box = f.querySelector('.ppk'); if (!box || box.querySelector('.jb-bar')) return;
   jobRowsTag(box);
-  var fl = box.querySelector('.ppk-f'); if (fl) fl.insertAdjacentHTML('afterend', jobChips(JOBCTX.needs));
-  ppkApply(box);
+  var fl = box.querySelector('.ppk-f'); if (fl) fl.insertAdjacentHTML('afterend', jobChips(JOBCTX.needs, false));
+  ppkApply(box); jobChipsSync(box);
 }
 document.addEventListener('click', function(ev){
-  var t = ev.target.closest('[data-act="ppkNeed"]'); if (!t) return;
-  var box = t.closest('.ppk'), on = t.getAttribute('aria-pressed') !== 'true';
-  box.querySelectorAll('[data-act="ppkNeed"]').forEach(function(b){ b.setAttribute('aria-pressed', String(on && b === t)); });
-  box.dataset.need = on ? t.dataset.n : '';
-  ppkApply(box);
+  var t = ev.target.closest('[data-act="ppkNeed"]');
+  if (t){
+    var box = t.closest('.ppk'), val = t.dataset.n || '', next = (!val || box.dataset.need === val) ? '' : val;
+    box.dataset.need = next;
+    box.querySelectorAll('[data-act="ppkNeed"]').forEach(function(b){ b.setAttribute('aria-pressed', String((b.dataset.n || '') === next)); });
+    ppkApply(box); return;
+  }
+  t = ev.target.closest('[data-act="ppkAutoFill"]');
+  if (t){
+    var box2 = t.closest('.ppk'), e = S.events.filter(function(x){ return x.id === M.id; })[0];
+    if (!box2 || !e) return;
+    var covered = {}; box2.querySelectorAll('.ppk-row input:checked').forEach(function(cb){ var j = JOBSEL[cb.value]; if (j) covered[j] = 1; });
+    var missing = (JOBCTX.needs || []).filter(function(n){ return JOB_NEEDS.indexOf(n) >= 0 && !covered[n]; });
+    if (!missing.length) return;
+    var LM = loadMap(), picked = {};
+    box2.querySelectorAll('.ppk-row input:checked').forEach(function(cb){ picked[cb.value] = 1; });
+    var L = function(u){ return LM[u.username] || { n: 0, last: '' }; };
+    var fair = function(a, b){ return L(a).n - L(b).n || (L(a).last || '0').localeCompare(L(b).last || '0') || byDiv(a, b); };
+    var pool = S.users.filter(function(u){ if (!u.active || u.role === 'admin' || picked[u.username]) return false; var b = busyRange(u.username, e); return !(b && b.hard); });
+    var added = 0, lastCb = null;
+    missing.forEach(function(n){
+      var sk = NEED_SKILL[n] || [], c = pool.filter(function(u){ return !picked[u.username] && skillsOf(u).some(function(x){ return sk.indexOf(x) >= 0; }); }).sort(fair)[0];
+      if (!c) return;
+      var cb = box2.querySelector('.ppk-row input[name=user][value="' + c.username + '"]');
+      if (cb && !cb.checked){ picked[c.username] = 1; JOBSEL[c.username] = n; cb.checked = true; lastCb = cb; added++; }
+    });
+    if (lastCb) lastCb.dispatchEvent(new Event('change', { bubbles: true }));
+    toast(added ? 'Filled ' + added + ' skill' + (added === 1 ? '' : 's') : 'No free staff found for the remaining skills');
+    return;
+  }
+  t = ev.target.closest('[data-act="evAssignSkill"]');
+  if (t && typeof assignModal === 'function') assignModal(t.dataset.id, t.dataset.need);
 });
 document.addEventListener('change', function(ev){
   var s = ev.target; if (!s.classList || !s.classList.contains('jb-sel')) return;
   if (s.dataset.jc === 'to'){ TO.jobs = TO.jobs || {}; TO.jobs[s.dataset.jk] = s.value; } else JOBSEL[s.dataset.jk] = s.value;
+  var pk = s.closest('.ppk') || document.querySelector('#modal .ppk'); if (pk) jobChipsSync(pk);
 });
 /* the chip's ✕ and the select live together; a tap on the select must not remove the person */
 document.addEventListener('click', function(ev){ if (ev.target.closest && ev.target.closest('.jb-sel')) ev.stopPropagation(); }, true);
@@ -126,11 +201,30 @@ function jobListHtml(map, nameOf){
   var keys = Object.keys(map).filter(function(k){ return map[k]; }); if (!keys.length) return '';
   return '<span class="jb-list">' + keys.map(function(k){ return '<span class="jb-tag"><b>' + esc(nameOf(k)) + '</b>' + esc(JOB_SHORT[map[k]] || map[k]) + '</span>'; }).join('') + '</span>';
 }
+function evSkillCoverageHtml(e){
+  var jobs = evJobs(e), byJob = {}, needs = (e.needs || []).filter(function(n){ return JOB_NEEDS.indexOf(n) >= 0; }), seen = {};
+  Object.keys(jobs).forEach(function(u){ var j = jobs[u]; if (!j) return; (byJob[j] = byJob[j] || []).push(shortName(userOf(u) || { name: u })); });
+  var canPick = e.status !== 'Cancelled' && canSched() && (evKind(e) === 'tasking' || isLeader());
+  var slots = needs.map(function(n){
+    seen[n] = 1;
+    var who = byJob[n] || [], label = JOB_SHORT[n] || n;
+    if (who.length) return '<span class="jb-slot is-covered">' + ic('tick') + '<b>' + esc(label) + '</b><span>' + esc(who.join(', ')) + '</span></span>';
+    if (canPick) return '<button type="button" class="jb-slot is-open" data-act="evAssignSkill" data-id="' + esc(e.id) + '" data-need="' + esc(n) + '"><b>' + esc(label) + '</b><span>Assign</span></button>';
+    return '<span class="jb-slot is-open"><b>' + esc(label) + '</b><span>Needs someone</span></span>';
+  });
+  Object.keys(byJob).forEach(function(n){
+    if (seen[n]) return;
+    slots.push('<span class="jb-slot is-covered">' + ic('tick') + '<b>' + esc(JOB_SHORT[n] || n) + '</b><span>' + esc(byJob[n].join(', ')) + '</span></span>');
+  });
+  if ((e.needs || []).indexOf('Other') >= 0 || e.needOther) slots.push('<span class="pill off">' + esc(e.needOther || 'Other') + '</span>');
+  return slots.length ? '<div class="jb-slots">' + slots.join('') + '</div>' : '';
+}
 (function(){
   var EC = evCard;
   evCard = function(e){
-    var h = EC(e), j = jobListHtml(evJobs(e), function(u){ var x = userOf(u); return x ? shortName(x) : u; });
-    return j ? h.replace('<dt>Needed</dt>', '<dt>Jobs</dt><dd>' + j + '</dd><dt>Needed</dt>') : h;
+    var h = EC(e), cov = evSkillCoverageHtml(e);
+    if (cov) h = h.replace(/<dt>Needed<\/dt><dd>[\s\S]*?<\/dd>/, '<dt>Skills</dt><dd>' + cov + '</dd>');
+    return h;
   };
   var TV = toView;
   toView = function(id){

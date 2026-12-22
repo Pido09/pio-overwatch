@@ -4,7 +4,7 @@
    newest version and a few lines on what changed. When it differs from this page's APP_VER, a card offers
    a refresh. Checked when the app comes back to the front and every 10 minutes. Keep APP_VER, version.json
    and the cache name in sw.js the same when publishing. */
-var APP_VER = 'v145';
+var APP_VER = 'v146';
 (function(){
   var shown = null, last = 0;
   function check(force){
@@ -1101,10 +1101,11 @@ var PPK_HEAD = ['Suggested', 'Free, with the skill needed', 'Free', 'Not free on
 function ppkRows(data, input){
   var last = -1;
   return data.map(function(p){
-    var d = divOf(p.u.division), b = p.busy, head = p.rank !== last ? '<div class="ppk-h" data-rank="' + p.rank + '">' + PPK_HEAD[p.rank] + '</div>' : ''; last = p.rank;
+    var d = divOf(p.u.division), b = p.busy, sks = skillsOf(p.u), head = p.rank !== last ? '<div class="ppk-h" data-rank="' + p.rank + '">' + PPK_HEAD[p.rank] + '</div>' : ''; last = p.rank;
     var st = b ? '<small class="ppk-st ' + (b.hard ? 'bad' : 'warn') + '">' + esc(b.why) + '</small>' : '<small class="ppk-st ok">Free</small>';
-    return head + '<label class="ppk-row' + (b && b.hard ? ' is-busy' : '') + '" data-rank="' + p.rank + '" data-div="' + esc(p.u.division || '') + '" data-free="' + (b && b.hard ? 0 : 1) + '" data-q="' + esc([p.u.name, d ? (d.short || '') + ' ' + d.name : '', skillsOf(p.u).join(' ')].join(' ').toLowerCase()) + '">' +
-      input(p) + avatarHtml(p.u, 32) + '<span class="ppk-t"><b>' + esc(p.u.name) + '</b><small>' + esc([d ? (d.short || d.name) : 'No division'].concat(skillsOf(p.u).slice(0, 2)).join(' · ')) + '</small><small>' + esc(loadText(p.load)) + (p.rank === 0 && p.why ? ' · suggested for ' + esc(p.why) : '') + '</small></span>' + st + '</label>';
+    var skHtml = sks.length ? '<span class="ppk-sks">' + sks.map(function(s){ return '<span class="ppk-sk" data-sk="' + esc(s) + '">' + esc(s) + '</span>'; }).join('') + '</span>' : '';
+    return head + '<label class="ppk-row' + (b && b.hard ? ' is-busy' : '') + '" data-rank="' + p.rank + '" data-div="' + esc(p.u.division || '') + '" data-free="' + (b && b.hard ? 0 : 1) + '" data-q="' + esc([p.u.name, d ? (d.short || '') + ' ' + d.name : '', sks.join(' ')].join(' ').toLowerCase()) + '">' +
+      input(p) + avatarHtml(p.u, 32) + '<span class="ppk-t"><b>' + esc(p.u.name) + '</b><small>' + esc(d ? (d.short || d.name) : 'No division') + ' · ' + esc(loadText(p.load)) + (p.rank === 0 && p.why ? ' · suggested for ' + esc(p.why) : '') + '</small>' + skHtml + '</span>' + st + '</label>';
   }).join('');
 }
 function ppkShell(rows, data, picked, tools){
