@@ -502,10 +502,10 @@ var Fire = (function(){
   function startSync(){
     if (syncing) return syncing;
     loadStore();
-    var adm = member.role === 'admin';
+    var adm = member.role === 'admin', lead = member.role === 'scheduler';
     var jobs = Object.keys(COLS).map(function(c){
       return new Promise(function(res){
-        var q, own = PRIVATE[c] && !adm, first = true;
+        var q, own = PRIVATE[c] && !adm && !(c === 'accomps' && lead), first = true;
         if (own) q = F.query(F.collection(db, c), F.where('username', '==', me));
         else q = F.query(F.collection(db, c), F.where('_t', '>', F.Timestamp.fromMillis(Math.max(0, (store[c].since || 0) - 5000))));
         unsub.push(F.onSnapshot(q, function(snap){
@@ -1016,7 +1016,7 @@ function yes(v){ return v === true || v === 'on' || v === '1' || v === 'true'; }
     var board = leaves.filter(function(l){ return !/^ADJ/.test(l.type); }).map(function(l){ return { username:l.username, from:l.dateFrom, to:l.dateTo, kind:'leave', label: adm || l.username === me.username ? l.type : '' }; });
     if (!adm) entries.forEach(function(e){ if (e.type === 'USE' && e.status === 'Confirmed' && e.username !== me.username) board.push({ username:e.username, from:e.date, to:e.date, kind:'off', label:'' }); });
     return { me:pub(me), users: users.map(pub), divisions:copy(divisions), holidays:copy(holidays), settings:copy(settings), activity: adm ? copy(activity) : [], entries: copy(entries.filter(function(e){ return adm || e.username === me.username; })),
-      lastWrite: lastWrite, travelOrders: copy(tos), events: copy(events), inventory: (canInv(me) ? copy(inventory) : []), tasks: copy(tasks), pubs: copy(pubs), pubItems: copy(pubItems), pubVotes: copy(pubVotes), nsReports: copy(nsReports.filter(function(x){ return adm || x.username === me.username; })), accomps: copy(accomps.filter(function(x){ return adm || x.username === me.username; })), tevs: copy(tevs.filter(function(v){ return adm || v.username === me.username; })), leaves: copy(leaves.filter(function(l){ return adm || l.username === me.username; })), credits: copy(credits.filter(function(c){ return adm || c.username === me.username; })), board: board }; }
+      lastWrite: lastWrite, travelOrders: copy(tos), events: copy(events), inventory: (canInv(me) ? copy(inventory) : []), tasks: copy(tasks), pubs: copy(pubs), pubItems: copy(pubItems), pubVotes: copy(pubVotes), nsReports: copy(nsReports.filter(function(x){ return adm || x.username === me.username; })), accomps: copy(accomps.filter(function(x){ return adm || me.role === 'scheduler' || x.username === me.username; })), tevs: copy(tevs.filter(function(v){ return adm || v.username === me.username; })), leaves: copy(leaves.filter(function(l){ return adm || l.username === me.username; })), credits: copy(credits.filter(function(c){ return adm || c.username === me.username; })), board: board }; }
   /* Shared with the Firebase layer: the same rules run in the browser, and the changes are written to Firestore. */
   var OP = '', K = 0, extBoard = null;
   function nid(){ return OP ? OP.replace(/[^A-Za-z0-9_-]/g, '') + '-' + (++K) : Date.now().toString(36) + Math.random().toString(36).slice(2, 8) + (++K); }
@@ -1269,7 +1269,9 @@ function yes(v){ return v === true || v === 'on' || v === '1' || v === 'true'; }
       if (a === 'setTaskDone'){   // one-step tasks: the round check
         if (st.length !== 1) return fail('This task has steps. Finish each step on its own.');
         if (!mayDo(st[0])) return fail('Only the people on this task can mark it done.');
-        var dn = yes(p.done); st[0] = Object.assign({}, st[0], { doneBy: dn ? me.username : '', doneAt: dn ? now : '' }); finish();
+        var who0 = st[0].who && st[0].who.length === 1 ? st[0].who[0] : (tkO.assignees && tkO.assignees.length === 1 ? tkO.assignees[0] : me.username);
+        var dn = yes(p.done), doneWho = dn ? ((lead && who0 && who0 !== me.username) ? who0 : me.username) : '';
+        st[0] = Object.assign({}, st[0], { doneBy: doneWho, doneAt: dn ? now : '' }); finish();
         log(me, dn ? 'Finished a task' : 'Reopened a task', tkO.assignees.join(', '), tkO.title); return ok(me);
       }
       if (a === 'taskStep'){

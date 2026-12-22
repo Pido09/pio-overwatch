@@ -1,7 +1,7 @@
 {
-  "ver": "v147",
+  "ver": "v148",
   "notes": [
-    "Removed Add task button from calendar events",
-    "Assign people by skill directly from any calendar event"
+    "Fixed accomplishment detection for no-shows, day offs, and manual weekly lines",
+    "Division leaders can now view their division's submitted reports"
   ]
 }

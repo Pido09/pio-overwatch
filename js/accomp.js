@@ -21,11 +21,11 @@ function jobSel(key, val, who, ctx){
   return '<select class="jb-sel" data-jk="' + esc(key) + '" data-jc="' + ctx + '" aria-label="Job of ' + esc(who) + '"><option value="">No job</option>' +
     JOB_NEEDS.map(function(n){ return '<option value="' + esc(n) + '"' + (val === n ? ' selected' : '') + '>' + esc(JOB_SHORT[n]) + '</option>'; }).join('') + '</select>';
 }
-/* who does what on an event: its own tags, then any tags on its travel orders */
+/* who does what on an event: event tags first, then travel order overrides */
 function evJobs(e){
   var out = {};
-  evLinked(e).forEach(function(t){ Object.keys(t.jobs || {}).forEach(function(n){ var u = nameToUser(n); if (u) out[u.username || u] = t.jobs[n]; }); });
-  Object.keys(e.jobs || {}).forEach(function(u){ out[u] = e.jobs[u]; });
+  Object.keys(e.jobs || {}).forEach(function(u){ if (e.jobs[u]) out[u] = e.jobs[u]; });
+  evLinked(e).forEach(function(t){ Object.keys(t.jobs || {}).forEach(function(n){ var u = nameToUser(n); u = u && (u.username || u); if (u && t.jobs[n]) out[u] = t.jobs[n]; }); });
   return out;
 }
 function toJobs(t){
@@ -299,17 +299,35 @@ function accStepLine(t, s){
     'Editing': 'Edited the video on ' + tt, 'Review': 'Reviewed the ' + n + ' on ' + tt };
   return L[s.name] || accCap(s.name + ' for the ' + n + ' on ' + tt);
 }
+function accToUser(t, un, u){
+  var hit = (t.names || []).filter(function(n){ return sameName(n, u.name); })[0];
+  if (hit) return hit;
+  var idx = (t.usernames || []).indexOf(un);
+  return idx >= 0 ? ((t.names || [])[idx] || u.name) : '';
+}
+function accNoShow(rec, un, nm, d){
+  return noShowDays(rec, un).indexOf(d) >= 0 || (nm && noShowDays(rec, nm).indexOf(d) >= 0);
+}
+function accEvDone(e, un, u, d){
+  if (evKind(e) === 'tasking') return assignedOn(e, un, d) && !dayOffOn(un, d) && !accNoShow(e, un, u.name, d);
+  if (dayOffOn(un, d) || accNoShow(e, un, u.name, d)) return false;
+  return evLinked(e).some(function(t){
+    if (t.dateFrom > d || (t.dateTo || t.dateFrom) < d) return false;
+    var nm = accToUser(t, un, u);
+    return !!nm && !accNoShow(t, un, nm, d);
+  });
+}
 function accDayItems(un, d){
   var u = userOf(un), out = [], tosDone = {}; if (!u) return out;
   S.events.forEach(function(e){
-    if (e.status === 'Cancelled' || e._del || evDays(e).indexOf(d) < 0 || !evMine(e, un, d)) return;
-    if (noShowDays(e, un).indexOf(d) >= 0) return;
+    if (e.status === 'Cancelled' || e._del || evDays(e).indexOf(d) < 0) return;
     evLinked(e).forEach(function(t){ tosDone[t.id] = 1; });
+    if (!accEvDone(e, un, u, d)) return;
     out.push(accEvLine(evJobs(e)[un] || '', e.title, e.venue));
   });
   (S.travelOrders || []).forEach(function(t){
     if (tosDone[t.id] || t.status === 'Cancelled' || isOffsetTO(t) || t.dateFrom > d || (t.dateTo || t.dateFrom) < d) return;
-    var nm = (t.names || []).filter(function(n){ return sameName(n, u.name); })[0]; if (!nm || noShowDays(t, nm).indexOf(d) >= 0) return;
+    var nm = accToUser(t, un, u); if (!nm || dayOffOn(un, d) || accNoShow(t, un, nm, d)) return;
     out.push(accEvLine(toJobs(t)[nm] || '', t.event, t.destination));
   });
   (typeof tasksAll === 'function' ? tasksAll() : []).forEach(function(t){ taskStepsOf(t).forEach(function(s){ if (s.doneBy === un && taskDay(s.doneAt) === d) out.push(accStepLine(t, s)); }); });
@@ -340,9 +358,9 @@ function accCollateRange(un, d1, d2, sumAll){
     var tosDone = {};
     S.events.forEach(function(e){
       if (e.status === 'Cancelled' || e._del) return;
-      var ds = evDays(e).filter(function(d){ return d >= m1 && d <= m2 && evMine(e, un, d) && noShowDays(e, un).indexOf(d) < 0; });
-      if (!ds.length) return;
       evLinked(e).forEach(function(t){ tosDone[t.id] = 1; });
+      var ds = evDays(e).filter(function(d){ return d >= m1 && d <= m2 && accEvDone(e, un, u, d); });
+      if (!ds.length) return;
       var job = evJobs(e)[un] || '';
       if (job === 'Video Documentation') vidEv++;
       else if (job === 'Photo Documentation') phoEv++;
@@ -354,10 +372,10 @@ function accCollateRange(un, d1, d2, sumAll){
     });
     (S.travelOrders || []).forEach(function(t){
       if (tosDone[t.id] || t.status === 'Cancelled' || isOffsetTO(t) || t.dateFrom > m2 || (t.dateTo || t.dateFrom) < m1) return;
-      var nm = (t.names || []).filter(function(n){ return sameName(n, u.name); })[0]; if (!nm) return;
+      var nm = accToUser(t, un, u); if (!nm) return;
       var anyDay = false;
       for (var d = (t.dateFrom < m1 ? m1 : t.dateFrom); d <= ((t.dateTo || t.dateFrom) > m2 ? m2 : (t.dateTo || t.dateFrom)); d = addDays(d, 1)){
-        if (noShowDays(t, nm).indexOf(d) < 0){ anyDay = true; break; }
+        if (!dayOffOn(un, d) && !accNoShow(t, un, nm, d)){ anyDay = true; break; }
       }
       if (!anyDay) return;
       var job = toJobs(t)[nm] || '';
@@ -406,25 +424,34 @@ function accCollateRange(un, d1, d2, sumAll){
 function accMonthCollate(un, m){
   return accCollateRange(un, m + '-01', m + '-' + String(accLastDay(m)).padStart(2, '0'), true);
 }
-function accIsCollatedLine(l){ return /^(took |wrote |covered |photo documented |video documented |livestreamed |served as emcee|edited |selected and edited |designed the |proofread the |posted the |conducted (video|photo) documentation)/i.test(String(l || '').trim()); }
+function accAutoKeys(un, d1, d2){
+  var keys = {}, stop = d2 < today() ? d2 : today();
+  for (var d = d1; d <= stop; d = addDays(d, 1)) accDayItems(un, d).forEach(function(l){ keys[accKey(l)] = 1; });
+  return keys;
+}
 /* the month: collated video/photo/article totals + non-collated activities; weekly reports remain in Suggestions */
 function accMonthDraft(un, m){
   var col = accMonthCollate(un, m), wks = accWeeksOfMonth(m), fromWeekly = [], n = 0;
+  var end = m + '-' + String(accLastDay(m)).padStart(2, '0'), autoKeys = accAutoKeys(un, m + '-01', end);
+  col.other.forEach(function(l){ autoKeys[accKey(l)] = 1; });
   wks.forEach(function(ws){
     var r = accWeek(un, ws);
     if (r && r.lines.length){ fromWeekly = fromWeekly.concat(r.lines); if (r.at) n++; }
   });
-  var extra = fromWeekly.filter(function(l){ return !accIsCollatedLine(l); });
+  var extra = fromWeekly.filter(function(l){ return !autoKeys[accKey(l)]; });
   var compact = accUniq(col.summary.concat(col.other).concat(extra));
   return { counts: col.counts, collated: col.summary, weekly: accUniq(fromWeekly), app: accUniq(col.other), compact: compact, submitted: n, totalWeeks: wks.length };
 }
 
 /* ---------- state ---------- */
 function accState(){
-  var me = S.me.username, td = today();
+  var me = S.me.username, td = today(), lead = typeof canLead === 'function' && canLead();
   if (!S.acc) S.acc = { mode: 'week', scope: 'one', u: me, w: accWeekStart(td), m: +td.slice(8, 10) <= 7 ? accPrevM(td.slice(0, 7)) : td.slice(0, 7) };
-  if (!isAdmin()) S.acc.u = me;
-  if (!(typeof canLead === 'function' && canLead())) S.acc.scope = 'one';
+  if (!isAdmin()){
+    var sel = userOf(S.acc.u);
+    if (!lead || !sel || sel.division !== S.me.division) S.acc.u = me;
+  }
+  if (!lead) S.acc.scope = 'one';
   if (!S.acc.scope) S.acc.scope = 'one';
   var a = S.acc, key = a.mode + '|' + a.u + '|' + (a.mode === 'week' ? a.w : a.m);
   if (a.key !== key){
@@ -461,7 +488,8 @@ function accLinesHtml(a){
 function accTime(iso){ try { return new Date(iso).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }); } catch(e){ return ''; } }
 function viewAccomp(){
   var a = accState(), adm = isAdmin(), lead = typeof canLead === 'function' && canLead(), off = lead && a.scope === 'office', u = userOf(a.u) || S.me, mine = a.u === S.me.username, wk = a.mode === 'week', td = today(), curW = accWeekStart(td);
-  var people = adm ? S.users.filter(function(x){ return x.active; }).sort(function(x, y){ return x.name < y.name ? -1 : 1; }) : [];
+  var people = adm ? S.users.filter(function(x){ return x.active; }).sort(function(x, y){ return x.name < y.name ? -1 : 1; })
+    : lead ? S.users.filter(function(x){ return x.active && x.division === S.me.division; }).sort(function(x, y){ return x.name < y.name ? -1 : 1; }) : [];
   var atEnd = wk ? a.w >= curW : a.m >= td.slice(0, 7), state0 = '';
   var ctrl = '<div class="ac-ctrl no-print"><div class="ac-tabs" role="group" aria-label="Report period">' +
       '<button type="button" data-act="accMode" data-v="week" aria-pressed="' + wk + '">Weekly</button><button type="button" data-act="accMode" data-v="month" aria-pressed="' + !wk + '">Monthly</button></div>' +
@@ -470,7 +498,7 @@ function viewAccomp(){
     '<div class="ac-mon" role="group" aria-label="' + (wk ? 'Week' : 'Month') + '"><button type="button" class="icon-btn" data-act="accM" data-d="-1" aria-label="' + (wk ? 'Previous week' : 'Previous month') + '">' + ic('left') + '</button>' +
       '<b>' + esc(wk ? accWeekLabel(a.w) : accMonthName(a.m)) + '</b><button type="button" class="icon-btn ac-nx" data-act="accM" data-d="1" aria-label="' + (wk ? 'Next week' : 'Next month') + '"' + (atEnd ? ' disabled' : '') + '>' + ic('left') + '</button>' +
       (wk && a.w !== curW ? '<button type="button" class="btn btn-sm btn-ghost" data-act="accToday">This week</button>' : '') + '</div>' +
-    (adm && !off ? '<label class="ac-who"><span class="label">Whose report</span><select class="input" data-act="accWho" aria-label="Whose report">' + people.map(function(x){ return '<option value="' + esc(x.username) + '"' + (x.username === a.u ? ' selected' : '') + '>' + esc(x.name) + '</option>'; }).join('') + '</select></label>' : '') + '</div>';
+    (lead && !off ? '<label class="ac-who"><span class="label">Whose report</span><select class="input" data-act="accWho" aria-label="Whose report">' + people.map(function(x){ return '<option value="' + esc(x.username) + '"' + (x.username === a.u ? ' selected' : '') + '>' + esc(x.name) + '</option>'; }).join('') + '</select></label>' : '') + '</div>';
   if (off){
     return { eyebrow: 'Accomplishment report', title: wk ? (a.w === curW ? 'This week' : accWeekLabel(a.w)) : accMonthName(a.m),
       sub: wk ? 'Office-wide weekly summary.' : 'Office-wide monthly summary.',
@@ -550,7 +578,11 @@ function accOfficeSummary(a){
   var open = allT.filter(function(t){ return t.status !== 'Done'; }), late = open.filter(function(t){ return t.due && t.due < td; }).length;
   var tot = { video: 0, photo: 0, articles: 0, proof: 0, design: 0, posted: 0, live: 0, emcee: 0, covered: 0 };
   var people = S.users.filter(function(u){ return u.active; }).sort(byDiv).map(function(u){
-    var col = accCollateRange(u.username, from, to, true), lines = col.summary.concat(col.other);
+    var col = accCollateRange(u.username, from, to, true), autoKeys = accAutoKeys(u.username, from, to);
+    col.other.forEach(function(l){ autoKeys[accKey(l)] = 1; });
+    var wks = wk ? [a.w] : accWeeksOfMonth(a.m), man = [];
+    wks.forEach(function(ws){ var r = accWeek(u.username, ws); if (r && r.lines) r.lines.forEach(function(l){ if (!autoKeys[accKey(l)]) man.push(l); }); });
+    var lines = accUniq(col.summary.concat(col.other).concat(man));
     Object.keys(tot).forEach(function(k){ tot[k] += col.counts[k] || 0; });
     return { u: u, counts: col.counts, lines: lines };
   });

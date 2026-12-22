@@ -639,7 +639,7 @@ function evPeople(e, day){
   evUnfiled(e, day).forEach(function(u){ var x = userOf(u); out.push({ name: x ? x.name : u, u: u, st: 'Assigned', part: day ? '' : assignPart(e, u) }); });
   return out;
 }
-function evMine(e, u, d){ return evKind(e) === 'tasking' ? assignedOn(e, u, d) : evPeople(e, d).some(function(p){ return p.u === u; }); }
+function evMine(e, u, d){ return evKind(e) === 'tasking' ? assignedOn(e, u, d) && !(d && dayOffOn(u, d)) : evPeople(e, d).some(function(p){ return p.u === u; }); }
 function evTime(h){ var p = String(h).split(':'), n = Number(p[0]); return (n % 12 || 12) + ':' + p[1] + ' ' + (n < 12 ? 'AM' : 'PM'); }
 function evTimes(e){ return e.time ? evTime(e.time) + (e.timeEnd ? ' to ' + evTime(e.timeEnd) : '') : (e.timeEnd ? 'Until ' + evTime(e.timeEnd) : ''); }
 function evDates(e){

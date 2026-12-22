@@ -585,6 +585,39 @@ withState(Object.assign({}, base, { me: users[0] }), function(){
     Ec.run('adm', 'review', { id: ce.id, decision: 'Confirmed' }).ok && Ec.dump().entries[0].status === 'Confirmed');
   check('admin can record a day off for COS staff without offset balance',
     Ec.run('adm', 'recordUse', { username: 'cos1', date: D(4), days: 1 }).ok && Ec.dump().entries.length === 2);
+
+  // Accomplishment detection & wiring
+  const Ea = engine({
+    divisions: [{ id: 'd1', name: 'Bantayog', short: 'Bantayog' }],
+    users: [
+      { username: 'adm', name: 'Admin One', role: 'admin', division: 'd1', empType: 'Regular', active: true },
+      { username: 'lead', name: 'Leader One', role: 'scheduler', division: 'd1', empType: 'Regular', active: true },
+      { username: 'staff1', name: 'Juan Dela Cruz', role: 'employee', division: 'd1', empType: 'JO', active: true }
+    ],
+    events: [
+      { id: 'ev1', title: 'Summit', venue: 'Naga', date: '2026-12-10', dateTo: '2026-12-10', kind: 'travel', status: 'Confirmed', assigned: ['staff1'], jobs: { staff1: 'Photo Documentation' } },
+      { id: 'ev2', title: 'Briefing', venue: 'Capitol', date: '2026-12-11', dateTo: '2026-12-11', kind: 'tasking', status: 'Confirmed', assigned: ['staff1'], jobs: { staff1: 'Video Documentation' } }
+    ],
+    tos: [
+      { id: 'to1', eventId: 'ev1', event: 'To cover Summit', destination: 'Naga', dateFrom: '2026-12-10', dateTo: '2026-12-10', status: 'Prepared', names: ['JUAN DELA CRUZ'], usernames: ['staff1'], jobs: { 'JUAN DELA CRUZ': 'News and Write-up' }, noShow: [{ who: 'JUAN DELA CRUZ', days: ['2026-12-10'] }] }
+    ],
+    entries: [
+      { id: 'u1', username: 'staff1', type: 'USE', date: '2026-12-11', category: 'Used', days: 1, status: 'Confirmed' }
+    ],
+    accomps: [
+      { id: 'staff1_2026-12', username: 'staff1', month: '2026-12', weekly: { '2026-12-07': { lines: ['Wrote a letter to the Governor'], at: '2026-12-11T10:00:00Z' } } }
+    ]
+  });
+  const dLead = Ea.data('lead');
+  G.S.users = dLead.users; G.S.events = dLead.events; G.S.travelOrders = dLead.travelOrders; G.S.entries = dLead.entries; G.S.board = dLead.board; G.S.accomps = dLead.accomps; G.S.divisions = dLead.divisions; G.S.holidays = dLead.holidays; G.S.tasks = dLead.tasks; G.S.leaves = dLead.leaves;
+  check('division leader receives accomps in engine data', dLead.accomps && dLead.accomps.length === 1);
+  check('travel order job overrides event job in evJobs', G.evJobs(dLead.events[0]).staff1 === 'News and Write-up');
+  check('linked travel order no-show is excluded from accDayItems', G.accDayItems('staff1', '2026-12-10').length === 0);
+  check('approved day off on dispatch order is excluded from evMine and accDayItems',
+    !G.evMine(dLead.events[1], 'staff1', '2026-12-11') && G.accDayItems('staff1', '2026-12-11').length === 0);
+  const md = G.accMonthDraft('staff1', '2026-12');
+  check('manual weekly line starting with Wrote is preserved in accMonthDraft',
+    md.compact.indexOf('Wrote a letter to the Governor') >= 0, md.compact);
 })();
 
 report();

@@ -150,7 +150,7 @@ service cloud.firestore {
       allow update: if stamped() && (isAdmin() || isLeader()) && request.resource.data._del == true;
     }
     match /accomps/{id} {                        // accomplishment reports and daily reports: admins read everyone's; everyone writes only their own
-      allow read: if isAdmin() || (isMember() && resource.data.username == myName());
+      allow read: if isAdmin() || isLeader() || (isMember() && resource.data.username == myName());
       allow create: if stamped() && isMember() && request.resource.data.username == myName()
         && request.resource.data.month is string && id == myName() + '_' + request.resource.data.month
         && request.resource.data.get('_del', false) == false;

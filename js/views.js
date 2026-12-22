@@ -998,7 +998,13 @@ function dayOffEnd(e){
   return end;
 }
 /* is this person on a day off (approved or requested) on this date? */
-function dayOffOn(u, d){ if (isWeekend(d) || holidayOn(d)) return null; return S.entries.filter(function(e){ if (e.username !== u || e.type !== 'USE' || e.status === 'Rejected') return false; return e.date <= d && dayOffEnd(e) >= d; })[0] || null; }
+function dayOffOn(u, d){
+  if (isWeekend(d) || holidayOn(d)) return null;
+  var hit = S.entries.filter(function(e){ if (e.username !== u || e.type !== 'USE' || e.status === 'Rejected') return false; return e.date <= d && dayOffEnd(e) >= d; })[0];
+  if (hit) return hit;
+  var b = (S.board || []).filter(function(x){ return x.kind === 'off' && x.username === u && x.from <= d && (x.to || x.from) >= d; })[0];
+  return b ? { username: u, type: 'USE', date: b.from, status: 'Confirmed' } : null;
+}
 /* people on a regular (dispatch) travel order who have a day off on its dates: they are not really dispatched */
 function toDayOffClash(t){
   if (!t || t.toType === 'dayoff' || t.status === 'Cancelled') return [];
