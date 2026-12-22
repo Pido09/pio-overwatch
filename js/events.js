@@ -862,7 +862,6 @@ function evCard(e){
   var allTs = ts.concat(evOffsetTOs(e));
   if (allTs.length) people += '<div class="ev-tos">' + ic('route') + allTs.map(function(t){ return linkTO(t, (isOffsetTO(t) ? 'Day off: ' : '') + sortNames(t.names).map(dispName).slice(0, 2).join(', ') + (t.names.length > 2 ? ' +' + (t.names.length - 2) : '')) + ' ' + toStatusPill(t); }).join('<span class="sep" aria-hidden="true">·</span>') + '</div>';
   if (cs){
-    if (e.status !== 'Cancelled' && typeof taskModal === 'function') acts += '<button type="button" class="btn btn-sm btn-ghost" data-act="evTask" data-id="' + e.id + '">' + ic('tick') + 'Add task</button>';
     acts += '<button type="button" class="btn btn-sm btn-ghost" data-act="evEdit" data-id="' + e.id + '">' + ic('edit') + 'Edit</button>';
     if (e.status === 'Cancelled' && adm) acts += '<button type="button" class="btn btn-sm btn-ghost" data-act="evReopen" data-id="' + e.id + '">Reopen</button>';
     acts += '<button type="button" class="btn btn-sm btn-ghost btn-rm" data-act="evRemove" data-id="' + e.id + '">' + ic('trash') + 'Remove</button>';
@@ -1541,7 +1540,6 @@ document.addEventListener('click', function(ev){
   else if (a === 'toAddMe') addName(S.me.name);
   else if (a === 'toDrop'){ TO.names.splice(+t.dataset.i, 1); drawChips(); }
   else if (a === 'toDelete'){ busy(t, act('deleteTO', { id: t.dataset.id }, 'Travel order deleted').then(closeModal), 'merr'); }
-  else if (a === 'evTask'){ var evT0 = S.events.filter(function(x){ return x.id === t.dataset.id; })[0]; if (evT0 && typeof taskModal === 'function') taskModal(null, { eventId: evT0.id, title: evT0.title, due: evT0.date }); }
   else if (a === 'leaveNew') leaveModal(t.dataset.u);
   else if (a === 'credits') creditsModal(t.dataset.u);
   else if (a === 'leaveDel'){ busy(t, act('deleteLeave', { id: t.dataset.id }, 'Leave record removed')); }

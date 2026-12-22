@@ -38,7 +38,7 @@ function toJobs(t){
 function jobChips(needs, isAssign){
   var needed = (needs || []).filter(function(n){ return JOB_NEEDS.indexOf(n) >= 0; }), list = needed.slice();
   JOB_NEEDS.forEach(function(n){ if (list.indexOf(n) < 0) list.push(n); });
-  return '<div class="jb-bar"><div class="jb-bar-h"><span class="jb-nl">Task by skill</span><span class="jb-cov" aria-live="polite"></span>' +
+  return '<div class="jb-bar"><div class="jb-bar-h"><span class="jb-nl">Assign by skill</span><span class="jb-cov" aria-live="polite"></span>' +
     (isAssign && needed.length ? '<button type="button" class="btn btn-sm btn-ghost jb-auto" data-act="ppkAutoFill">' + ic('star') + 'Auto-fill</button>' : '') +
     '</div><div class="jb-chips" role="group" aria-label="Filter people by skill">' +
     '<button type="button" class="jb-chip" data-act="ppkNeed" data-n="" aria-pressed="true">All</button>' +
@@ -204,7 +204,7 @@ function jobListHtml(map, nameOf){
 function evSkillCoverageHtml(e){
   var jobs = evJobs(e), byJob = {}, needs = (e.needs || []).filter(function(n){ return JOB_NEEDS.indexOf(n) >= 0; }), seen = {};
   Object.keys(jobs).forEach(function(u){ var j = jobs[u]; if (!j) return; (byJob[j] = byJob[j] || []).push(shortName(userOf(u) || { name: u })); });
-  var canPick = e.status !== 'Cancelled' && canSched() && (evKind(e) === 'tasking' || isLeader());
+  var canPick = e.status !== 'Cancelled' && canSched();
   var slots = needs.map(function(n){
     seen[n] = 1;
     var who = byJob[n] || [], label = JOB_SHORT[n] || n;

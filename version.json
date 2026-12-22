@@ -1,7 +1,7 @@
 {
-  "ver": "v146",
+  "ver": "v147",
   "notes": [
-    "Improved skill-by-skill tasking on calendar events",
-    "Added 1-click Auto-fill and live skill coverage indicators"
+    "Removed Add task button from calendar events",
+    "Assign people by skill directly from any calendar event"
   ]
 }
