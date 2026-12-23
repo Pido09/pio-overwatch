@@ -198,7 +198,7 @@ document.addEventListener('submit', function(ev){
     else { err.textContent = 'Pick a reason.'; return; } }
   else if (kind === 'moveUse'){ d.id = M.id; p = act('moveUse', d, 'Day off rescheduled').then(closeModal); }
   else if (kind === 'saveEvent'){ d.needs = [].map.call(f.querySelectorAll('input[name=need]:checked'), function(x){ return x.value; }); var wasNew = !d.id;
-    p = act('saveEvent', d, wasNew ? 'Event added' : 'Event saved').then(function(r){ closeModal(); var ne = S.events.filter(function(x){ return x.id === (r && r.id); })[0];
+    p = act('saveEvent', d, function(r){ return r && r.count > 1 ? 'Added ' + r.count + ' recurring events' : (wasNew ? 'Event added' : 'Event saved'); }).then(function(r){ closeModal(); var ne = S.events.filter(function(x){ return x.id === (r && r.id); })[0];
       if (ne){ var dd = pd(ne.date); S.cal = { y: dd.getFullYear(), m: dd.getMonth() }; S.selDay = ''; S.pop = ''; render(); if (wasNew) setTimeout(function(){ evPrompt(ne); }, 250); } }); }
   else if (kind === 'assignEvent'){ d.users = [].map.call(f.querySelectorAll('input[name=user]:checked'), function(x){ return x.value; }); d.id = M.id; var jbS = {}; d.users.forEach(function(u){ var j = (window.JOBSEL || {})[u]; if (j) jbS[u] = j; }); d.jobs = JSON.stringify(jbS);
     // multi-day: the days each person goes (only sent for people not going every day)
@@ -820,6 +820,7 @@ function evModal(id){
     '<div class="field"><label for="evt">Event name</label><input class="input" id="evt" name="title" maxlength="160" value="' + esc(e.title) + '" placeholder="e.g. Provincial Board regular session" required></div><div class="dupwarn" id="evDup" hidden></div>' +
     '<div class="field"><label for="evv">Location <span class="hint">(you can add it later)</span></label><input class="input" id="evv" name="venue" maxlength="160" value="' + esc(e.venue) + '" placeholder="e.g. Capitol Gym, Daet"></div>' +
     '<div class="two"><div class="field"><label for="evd1">When</label><input class="input" id="evd1" name="date" type="date" value="' + esc(e.date) + '" required></div><div class="field"><label for="evd2">Until when <span class="hint">(if more than one day)</span></label><input class="input" id="evd2" name="dateTo" type="date" value="' + (e.dateTo && e.dateTo !== e.date ? esc(e.dateTo) : '') + '"></div></div>' +
+    (!e.id ? '<div class="two"><div class="field"><label for="evRep">Repeat</label><select class="input" id="evRep" name="repeat"><option value="">Does not repeat</option><option value="weekly">Weekly</option><option value="biweekly">Every 2 weeks</option><option value="monthly">Monthly</option></select></div><div class="field" id="evRepNWrap" hidden><label for="evRepN">Times</label><input class="input num" id="evRepN" name="repeatN" type="number" min="2" max="12" value="4"></div></div><p class="hint" id="evRepHint" style="margin:-4px 0 10px" hidden></p>' : '') +
     '<div class="field"><label for="evtm">Time of the event</label><input class="input" id="evtm" name="time" type="time" value="' + esc(e.time || '') + '"><input type="hidden" name="timeEnd" value="' + esc(e.timeEnd || '') + '"></div>' +
     '<fieldset class="field" style="border:0;padding:0;margin:0 0 12px"><legend class="label" style="margin-bottom:6px">How will staff be sent?</legend><div class="seg">' + kinds.map(function(o, i){ return '<input type="radio" name="kind" id="evk' + i + '" value="' + o[0] + '"' + (evKind(e) === o[0] ? ' checked' : '') + '><label for="evk' + i + '"><b>' + o[1] + '</b><small>' + o[2] + '</small></label>'; }).join('') + '</div></fieldset>' +
     '<fieldset class="field" style="border:0;padding:0;margin:0 0 12px"><legend class="label" style="margin-bottom:6px">What is needed?</legend><div style="display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(210px,1fr))">' + EV_NEEDS.map(function(n){ return '<label class="check" style="padding:10px 12px"><input type="checkbox" name="need" value="' + esc(n) + '"' + ((e.needs || []).indexOf(n) >= 0 ? ' checked' : '') + '><span>' + esc(n) + '</span></label>'; }).join('') + '</div><input class="input" name="needOther" maxlength="120" value="' + esc(e.needOther || '') + '" placeholder="If Other, what is needed?" aria-label="Other, what is needed" style="margin-top:8px"></fieldset>' +
@@ -828,7 +829,23 @@ function evModal(id){
     '<div class="field"><label for="evc">Contact person <span class="hint">(optional)</span></label><input class="input" id="evc" name="contact" maxlength="120" value="' + esc(e.contact || '') + '" placeholder="Name and number"></div>' +
     '<div class="info-note">' + ic('shield') + '<span>' + (adm ? 'Events you add are confirmed right away.' : 'An admin confirms the event. Editing a confirmed event asks for confirmation again.') + '</span></div>',
     '<button type="button" class="btn btn-ghost" data-act="close">Cancel</button><button class="btn btn-primary" type="submit">' + (e.id ? 'Save event' : 'Add event') + '</button>', 'saveEvent');
-  var ef = document.querySelector('#modal form[data-form="saveEvent"]'); if (ef) evFormDupes(ef);
+  var ef = document.querySelector('#modal form[data-form="saveEvent"]'); if (ef){ evFormDupes(ef);
+    var repSel = ef.querySelector('#evRep'), repN = ef.querySelector('#evRepN'), repW = ef.querySelector('#evRepNWrap'), repH = ef.querySelector('#evRepHint'), d1i = ef.querySelector('#evd1');
+    var repSync = function(){
+      if (!repSel) return; var r = repSel.value;
+      if (repW) repW.hidden = !r;
+      if (!repH) return;
+      if (!r || !d1i || !d1i.value){ repH.hidden = true; repH.textContent = ''; return; }
+      var n = Math.max(2, Math.min(12, Number(repN && repN.value) || 4)), dates = [];
+      for (var i = 0; i < n; i++){
+        if (r === 'weekly') dates.push(addDays(d1i.value, i * 7));
+        else if (r === 'biweekly') dates.push(addDays(d1i.value, i * 14));
+        else { var dt = pd(d1i.value), day = dt.getDate(); dt.setDate(1); dt.setMonth(dt.getMonth() + i); var md = new Date(dt.getFullYear(), dt.getMonth() + 1, 0).getDate(); dt.setDate(Math.min(day, md)); dates.push(ymd(dt)); }
+      }
+      repH.hidden = false; repH.textContent = 'Creates ' + n + ' events: ' + dates.slice(0, 4).map(function(x){ return fDate(x, { month: 'short', day: 'numeric' }); }).join(', ') + (dates.length > 4 ? ' … ' + fDate(dates[dates.length - 1], { month: 'short', day: 'numeric' }) : '');
+    };
+    if (repSel){ repSel.addEventListener('change', repSync); if (repN) repN.addEventListener('input', repSync); if (d1i) d1i.addEventListener('change', repSync); }
+  }
 }
 function assignModal(id){
   var e = S.events.filter(function(x){ return x.id === id; })[0]; if (!e) return;

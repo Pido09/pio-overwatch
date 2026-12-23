@@ -2,3 +2,7 @@ push-worker/.vapid-private.json
 push-worker/.wrangler/
 push-worker/node_modules/
 node_modules/
+mockups/
+video-2026/
+.impeccable/
+.agents/

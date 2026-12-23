@@ -1,7 +1,7 @@
 {
-  "ver": "v148",
+  "ver": "v149",
   "notes": [
-    "Fixed accomplishment detection for no-shows, day offs, and manual weekly lines",
-    "Division leaders can now view their division's submitted reports"
+    "Added Quarterly & Yearly accomplishment rollups with CSV export",
+    "Added recurring Calendar events, Dispatch Fairness view, and offline retry"
   ]
 }

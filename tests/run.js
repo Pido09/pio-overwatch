@@ -618,6 +618,15 @@ withState(Object.assign({}, base, { me: users[0] }), function(){
   const md = G.accMonthDraft('staff1', '2026-12');
   check('manual weekly line starting with Wrote is preserved in accMonthDraft',
     md.compact.indexOf('Wrote a letter to the Governor') >= 0, md.compact);
+
+  // Recurring events + Quarterly rollup
+  const rec = Ea.run('adm', 'saveEvent', { title: 'Board Session', venue: 'Capitol', date: '2026-12-07', kind: 'tasking', repeat: 'weekly', repeatN: 3 });
+  const recEvs = Ea.dump().events.filter(function(x){ return x.title === 'Board Session'; });
+  check('recurring weekly event creates 3 events spaced 7 days apart with shared seriesId',
+    rec.ok && recEvs.length === 3 && recEvs[0].seriesId && recEvs[0].seriesId === recEvs[2].seriesId && recEvs[1].date === '2026-12-14' && recEvs[2].date === '2026-12-21', recEvs);
+  const qr = G.accQuarterRange('2026-Q4');
+  check('accQuarterRange and accQuarterShift compute Q4 and next quarter',
+    qr[0] === '2026-10-01' && qr[1] === '2026-12-31' && G.accQuarterShift('2026-Q4', 1) === '2027-Q1');
 })();
 
 report();

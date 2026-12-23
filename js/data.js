@@ -154,10 +154,11 @@ function savedBadge(){
 function syncBadge(){
   var b = document.getElementById('syncPill');
   if (!b){ b = document.createElement('div'); b.id = 'syncPill'; b.className = 'sync-pill'; b.setAttribute('role', 'status'); document.body.appendChild(b); }
-  var n = Q.ops.length; if (n) clearTimeout(Q.doneT);
-  b.innerHTML = !n ? '' : Q.offline ? ic('clock') + 'No connection · ' + n + ' waiting, will send automatically' : '<span class="spin" aria-hidden="true"></span>Saving ' + n + '…';
-  b.className = 'sync-pill' + (Q.offline ? ' off' : '');
-  b.hidden = !n;
+  var n = Q.ops.length, off = (typeof navigator !== 'undefined' && navigator.onLine === false) || Q.offline;
+  if (n || off) clearTimeout(Q.doneT);
+  b.innerHTML = !n && !off ? '' : !n && off ? ic('clock') + 'Offline · changes will send when back online' : Q.offline ? ic('clock') + 'No connection · ' + n + ' waiting <button type="button" class="sync-retry" data-act="syncRetry">Retry</button>' : '<span class="spin" aria-hidden="true"></span>Saving ' + n + '…';
+  b.className = 'sync-pill' + (off ? ' off' : '');
+  b.hidden = !n && !off;
 }
 /* After fresh data arrives: pick up saves left from last time, and keep unsent changes on screen. */
 var _apply = apply;
@@ -167,7 +168,9 @@ apply = function(d){
   reapply();
 };
 window.addEventListener('beforeunload', function(e){ if (Q.ops.length && !Q.offline){ e.preventDefault(); e.returnValue = ''; } });
-window.addEventListener('online', function(){ Q.wait = 0; pump(); });
+window.addEventListener('offline', syncBadge);
+window.addEventListener('online', function(){ Q.wait = 0; Q.offline = false; syncBadge(); pump(); });
+document.addEventListener('click', function(ev){ var t = ev.target && ev.target.closest && ev.target.closest('[data-act="syncRetry"]'); if (!t) return; Q.wait = 0; Q.offline = false; syncBadge(); pump(); });
 
 function cleanup(op){
   ['entries','travelOrders','leaves','tevs'].forEach(function(k){ if (!S[k]) return; S[k] = S[k].filter(function(x){ return x.id !== op.tmp; }); S[k].forEach(function(x){ delete x._saving; }); });
@@ -1371,9 +1374,28 @@ function yes(v){ return v === true || v === 'on' || v === '1' || v === 'true'; }
         var evF = { title: evT, venue: evV, date: ev1, dateTo: ev2, time: /^\d\d:\d\d$/.test(p.time || '') ? p.time : '', requester: String(p.requester || '').trim().slice(0, 120), needs: (Array.isArray(p.needs) ? p.needs : []).map(String).filter(Boolean).slice(0, 12), note: String(p.note || '').trim().slice(0, 400), timeEnd: /^\d\d:\d\d$/.test(p.timeEnd || '') ? p.timeEnd : '', kind: p.kind === 'tasking' && wkDays(ev1, ev2).length ? 'tasking' : 'travel', contact: String(p.contact || '').trim().slice(0, 120), needOther: String(p.needOther || '').trim().slice(0, 120), updatedBy: me.username, updatedAt: now };
         if (evF.time && evF.timeEnd && ev1 === ev2 && evF.timeEnd <= evF.time) return fail('The end time is before the start time.');
         if (evX){ Object.assign(evX, evF); fitDispatch(evX); if (evX.status === 'Pending'){ evX.status = 'Confirmed'; evX.confirmedBy = me.username; evX.confirmedAt = now; } log(me, 'Edited an event', evT, ev1); return ok(me, { id: evX.id }); }
+        var nd = String(p.notDupIds || '').split(',').filter(function(x){ return x && events.some(function(y){ return y.id === x; }); });
+        var rep = String(p.repeat || ''), repN = rep === 'weekly' || rep === 'biweekly' || rep === 'monthly' ? Math.max(2, Math.min(12, Number(p.repeatN) || 4)) : 1;
+        if (repN > 1){
+          var span = dayDiff(ev2, ev1), sid = 'sr' + nid(), firstId = '';
+          var stepDate = function(base, idx){
+            if (rep === 'weekly') return addDays(base, idx * 7);
+            if (rep === 'biweekly') return addDays(base, idx * 14);
+            var dt = pd(base), day = dt.getDate(); dt.setDate(1); dt.setMonth(dt.getMonth() + idx);
+            var maxD = new Date(dt.getFullYear(), dt.getMonth() + 1, 0).getDate(); dt.setDate(Math.min(day, maxD));
+            return ymd(dt);
+          };
+          for (var ri = 0; ri < repN; ri++){
+            var rd1 = stepDate(ev1, ri), rd2 = span > 0 ? addDays(rd1, span) : rd1;
+            var evR = Object.assign({ id: 'ev' + nid(), seriesId: sid, status: 'Confirmed', createdBy: me.username, createdAt: now, confirmedBy: me.username, confirmedAt: now }, evF, { date: rd1, dateTo: rd2, kind: p.kind === 'tasking' && wkDays(rd1, rd2).length ? 'tasking' : 'travel' });
+            if (ri === 0 && nd.length && p.notDupOk) evR.notDup = nd;
+            if (!firstId) firstId = evR.id;
+            events.push(evR);
+          }
+          log(me, 'Added ' + repN + ' recurring events', evT, ev1 + ' · ' + evV); return ok(me, { id: firstId, count: repN });
+        }
         var evN = Object.assign({ id: 'ev' + nid(), status: 'Confirmed', createdBy: me.username, createdAt: now, confirmedBy: me.username, confirmedAt: now }, evF);   // admins and division leaders: confirmed as added
         // the person looked at the likely duplicates and said this one is different: do not flag that pair again
-        var nd = String(p.notDupIds || '').split(',').filter(function(x){ return x && events.some(function(y){ return y.id === x; }); });
         if (nd.length && p.notDupOk) evN.notDup = nd;
         events.push(evN); log(me, 'Added an event', evT, ev1 + ' · ' + evV); return ok(me, { id: evN.id });
       }

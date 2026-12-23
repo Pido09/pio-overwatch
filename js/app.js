@@ -4,7 +4,7 @@
    newest version and a few lines on what changed. When it differs from this page's APP_VER, a card offers
    a refresh. Checked when the app comes back to the front and every 10 minutes. Keep APP_VER, version.json
    and the cache name in sw.js the same when publishing. */
-var APP_VER = 'v148';
+var APP_VER = 'v149';
 (function(){
   var shown = null, last = 0;
   function check(force){
@@ -630,6 +630,35 @@ document.addEventListener('change', function(ev){
   call('setSkills', { username: u, skills: list }).catch(function(e){ toast(e.message); });
 });
 document.addEventListener('click', function(ev){ var t = ev.target.closest('[data-act="skillsModal"]'); if (t) skillsModal(); });
+/* ---------- dispatch fairness overview (last 30d + next 14d) ---------- */
+function fairnessModal(){
+  var LM = loadMap(), rows = S.users.filter(function(u){ return u.active && u.role !== 'admin'; }).map(function(u){
+    return { u: u, load: LM[u.username] || { n: 0, last: '' }, sk: skillsOf(u) };
+  }).sort(function(a, b){ return a.load.n - b.load.n || (a.load.last || '0').localeCompare(b.load.last || '0') || byDiv(a.u, b.u) || (a.u.name < b.u.name ? -1 : 1); });
+  var maxN = Math.max(1, rows.reduce(function(m, r){ return Math.max(m, r.load.n); }, 0));
+  var chips = '<div class="jb-chips" role="group" aria-label="Filter by skill"><button type="button" class="jb-chip" data-act="fairSk" data-sk="" aria-pressed="true">All</button>' +
+    SKILLS.map(function(k){ return '<button type="button" class="jb-chip" data-act="fairSk" data-sk="' + esc(k) + '" aria-pressed="false">' + esc(k) + '</button>'; }).join('') + '</div>';
+  var list = '<div class="fair-list">' + rows.map(function(r){
+    var dv = divOf(r.u.division), pct = Math.round((r.load.n / maxN) * 100);
+    return '<div class="fair-row" data-sk="' + esc(r.sk.join('|')) + '">' + avatarHtml(r.u, 32) +
+      '<div class="fair-info"><b>' + esc(r.u.name) + '</b><small>' + esc([dv ? (dv.short || dv.name) : 'No division', loadText(r.load)].join(' · ')) + '</small>' +
+      (r.sk.length ? '<span class="ppk-sks">' + r.sk.map(function(s){ return '<span class="ppk-sk" data-sk="' + esc(s) + '">' + esc(s) + '</span>'; }).join('') + '</span>' : '') +
+      '</div><div class="fair-stat"><b class="num">' + r.load.n + '</b><span class="fair-bar" aria-hidden="true"><i style="width:' + pct + '%"></i></span></div></div>';
+  }).join('') + '</div>';
+  modal('Dispatch fairness', '<p class="hint" style="margin:0 0 10px">Trips and dispatch orders in the last 30 days and next 14 days, fewest first.</p>' + chips + list,
+    '<button type="button" class="btn btn-primary" data-act="close">Done</button>');
+}
+document.addEventListener('click', function(ev){
+  var t = ev.target.closest('[data-act="fairnessModal"]'); if (t) return fairnessModal();
+  t = ev.target.closest('[data-act="fairSk"]'); if (!t) return;
+  var m = document.getElementById('modal'), sk = t.dataset.sk || ''; if (!m) return;
+  m.querySelectorAll('[data-act="fairSk"]').forEach(function(b){ b.setAttribute('aria-pressed', String(b === t)); });
+  m.querySelectorAll('.fair-row').forEach(function(r){
+    var hit = !sk || (r.dataset.sk || '').split('|').indexOf(sk) >= 0;
+    r.hidden = !hit;
+    r.querySelectorAll('.ppk-sk').forEach(function(el){ el.classList.toggle('is-match', !!(sk && el.dataset.sk === sk)); });
+  });
+});
 /* skills on a person's page (admin) */
 (function(){
   var PM = personModal;
@@ -703,7 +732,7 @@ function inMyDiv(u){ var x = userOf(u); return !!x && !!S.me.division && x.divis
     var seg = '<div class="tabs calscope" role="group" aria-label="Show on the calendar">' + [['mine', 'Mine'], ['div', 'My division'], ['all', 'Everyone']].filter(function(o){ return o[0] !== 'div' || S.me.division; })
       .map(function(o){ return '<button type="button" data-act="calScope" data-s="' + o[0] + '" aria-pressed="' + (sc === o[0]) + '">' + o[1] + '</button>'; }).join('') + '</div>';
     v.body = v.body.replace(/<label class="keep" style="font-size:13.5px"><input type="checkbox" id="calMine"[^>]*>Only mine<\/label>/, seg);
-    if (canSkills()) v.body = v.body.replace('<div class="row-btns cal-rtools">', '<div class="row-btns cal-rtools"><button type="button" class="btn btn-sm btn-ghost" data-act="skillsModal">' + ic('users') + 'Staff skills</button>');
+    if (canSkills()) v.body = v.body.replace('<div class="row-btns cal-rtools">', '<div class="row-btns cal-rtools"><button type="button" class="btn btn-sm btn-ghost" data-act="skillsModal">' + ic('users') + 'Staff skills</button><button type="button" class="btn btn-sm btn-ghost" data-act="fairnessModal">' + ic('chart') + 'Fairness</button>');
     return v;
   };
 })();

@@ -2687,3 +2687,19 @@ button.jb-slot.is-open:focus-visible{outline:2px solid var(--brand);outline-offs
 .wf-card .wrap-bye{margin-top:14px}
 @media (max-height:700px){ .wrap-poster{height:46vh} }
 @media (prefers-reduced-motion:reduce){ .wrap-poster{transition:none;rotate:0deg} }
+
+/* v149: fairness overview, rollup table, offline retry, mobile tabs */
+.fair-list{display:grid;gap:6px;margin-top:12px}
+.fair-row{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:12px;background:var(--surface-2);border:1px solid var(--line)}
+.fair-row[hidden]{display:none}
+.fair-info{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.fair-info b{font-size:14px;font-weight:650;overflow-wrap:anywhere}
+.fair-info small{font-size:12px;color:var(--muted)}
+.fair-stat{flex:none;width:72px;text-align:right;display:grid;gap:4px}
+.fair-stat b{font-size:15px;font-variant-numeric:tabular-nums}
+.fair-bar{display:block;height:6px;border-radius:999px;background:var(--line);overflow:hidden}
+.fair-bar i{display:block;height:100%;border-radius:999px;background:var(--brand);transition:width .25s ease-out}
+.ac-roll-tbl td,.ac-roll-tbl th{font-variant-numeric:tabular-nums}
+.sync-retry{margin-left:8px;padding:2px 8px;border:1px solid currentColor;border-radius:999px;background:transparent;color:inherit;font:inherit;font-size:11.5px;font-weight:700;cursor:pointer}
+.sync-retry:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+@media (max-width:640px){ .ac-tabs{flex-wrap:wrap} .ac-tabs button{min-height:40px} }
