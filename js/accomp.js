@@ -7,8 +7,8 @@
      office format. Admins can edit and print anyone's.
    ===================================================================== */
 var JOB_SHORT = { 'Photo Documentation': 'Photo', 'Video Documentation': 'Video', 'Livestreaming': 'Livestream', 'News and Write-up': 'Write-up', 'Emcee or Hosting': 'Emcee' };
-var JOB_VERB = { 'Photo Documentation': 'Took photo documentation of', 'Video Documentation': 'Took video documentation of', 'Livestreaming': 'Livestreamed',
-  'News and Write-up': 'Wrote news and write-ups on', 'Emcee or Hosting': 'Served as emcee or host of', '': 'Covered' };
+var JOB_VERB = { 'Photo Documentation': 'Conducted photo documentation of', 'Video Documentation': 'Conducted video documentation of', 'Livestreaming': 'Conducted livestreaming coverage of',
+  'News and Write-up': 'Wrote and prepared news articles and write-ups on', 'Emcee or Hosting': 'Served as emcee and host for', '': 'Attended and covered' };
 var JOBSEL = {}, JOBCTX = { needs: [] };
 
 /* the job that fits a person best: the first need of the event their skills cover */
@@ -320,9 +320,9 @@ var ACC_NOUN = { pubmat: 'pubmat', release: 'press release', photo: 'photo relea
 function accStepLine(t, s){
   var tt = accTitle(t.title) || String(t.title || '').trim(), n = ACC_NOUN[t.template] || 'output';
   if ((t.template || 'other') === 'other') return accCap(s.name && s.name !== 'Do the task' ? s.name + ': ' + tt : tt);
-  var L = { 'Design': 'Designed the ' + n + ' for ' + tt, 'Caption': 'Wrote the caption for the ' + n + ' on ' + tt, 'Proofreading': 'Proofread the caption for the ' + n + ' on ' + tt,
-    'Posting': 'Posted the ' + n + ' on ' + tt + ' on the office’s social media pages', 'Selection and editing': 'Selected and edited the photos of ' + tt,
-    'Editing': 'Edited the video on ' + tt, 'Review': 'Reviewed the ' + n + ' on ' + tt };
+  var L = { 'Design': 'Designed and prepared the ' + n + ' for ' + tt + ' for social media posting', 'Caption': 'Wrote the caption for the ' + n + ' on ' + tt + ' for social media posting', 'Proofreading': 'Proofread the caption for the ' + n + ' on ' + tt,
+    'Posting': 'Posted the ' + n + ' on ' + tt + ' on the office’s official social media pages', 'Selection and editing': 'Selected, branded, and edited the photos of ' + tt,
+    'Editing': 'Edited and prepared the video on ' + tt + ' for social media posting', 'Review': 'Reviewed the ' + n + ' on ' + tt };
   return L[s.name] || accCap(s.name + ' for the ' + n + ' on ' + tt);
 }
 function accToUser(t, un, u){
@@ -429,18 +429,18 @@ function accCollateRange(un, d1, d2, sumAll){
     });
   }
   var summary = [];
-  if (covEv) summary.push('Covered ' + covEv + ' ' + (covEv === 1 ? 'event' : 'events'));
-  if (phoEv) summary.push('Photo documented ' + phoEv + ' ' + (phoEv === 1 ? 'event' : 'events'));
-  if (vidEv) summary.push('Video documented ' + vidEv + ' ' + (vidEv === 1 ? 'event' : 'events'));
+  if (covEv) summary.push('Attended and covered ' + covEv + ' ' + (covEv === 1 ? 'event of the Provincial Government' : 'events and activities of the Provincial Government'));
+  if (phoEv) summary.push('Conducted photo documentation for ' + phoEv + ' ' + (phoEv === 1 ? 'event of the Provincial Government' : 'events and activities of the Provincial Government'));
+  if (vidEv) summary.push('Conducted video documentation for ' + vidEv + ' ' + (vidEv === 1 ? 'event of the Provincial Government' : 'events and activities of the Provincial Government'));
   var artTot = artEv + artTk;
-  if (artTot) summary.push('Wrote ' + artTot + ' ' + (artTot === 1 ? 'article' : 'articles'));
-  if (liveEv) summary.push('Livestreamed ' + liveEv + ' ' + (liveEv === 1 ? 'event' : 'events'));
-  if (emceeEv) summary.push('Served as emcee/host for ' + emceeEv + ' ' + (emceeEv === 1 ? 'event' : 'events'));
-  if (vidEd) summary.push('Edited ' + vidEd + ' ' + (vidEd === 1 ? 'video' : 'videos'));
-  if (phoEd) summary.push('Selected and edited ' + phoEd + ' ' + (phoEd === 1 ? 'photo set' : 'photo sets'));
-  if (proofTk) summary.push('Proofread ' + proofTk + ' ' + (proofTk === 1 ? 'caption/article' : 'captions and articles'));
-  if (desTk) summary.push('Designed ' + desTk + ' ' + (desTk === 1 ? 'pubmat/graphic' : 'pubmats and graphics'));
-  if (postTk) summary.push('Posted ' + postTk + ' ' + (postTk === 1 ? 'output' : 'outputs') + ' on the office’s social media pages');
+  if (artTot) summary.push('Wrote and prepared ' + artTot + ' ' + (artTot === 1 ? 'article/caption' : 'articles and captions') + ' for social media and newspaper releases of the office');
+  if (liveEv) summary.push('Conducted livestreaming coverage for ' + liveEv + ' ' + (liveEv === 1 ? 'event of the Provincial Government' : 'events and activities of the Provincial Government'));
+  if (emceeEv) summary.push('Served as emcee and host for ' + emceeEv + ' ' + (emceeEv === 1 ? 'event of the Provincial Government' : 'events and activities of the Provincial Government'));
+  if (vidEd) summary.push('Edited and prepared ' + vidEd + ' ' + (vidEd === 1 ? 'video/reel' : 'videos and reels') + ' for social media postings');
+  if (phoEd) summary.push('Selected, branded, and edited ' + phoEd + ' ' + (phoEd === 1 ? 'photo set' : 'photo sets') + ' for social media postings');
+  if (proofTk) summary.push('Proofread ' + proofTk + ' ' + (proofTk === 1 ? 'caption/news release' : 'captions and news releases') + ' for social media and newspaper releases of the office');
+  if (desTk) summary.push('Designed ' + desTk + ' ' + (desTk === 1 ? 'pubmat/graphic' : 'pubmats, congratulatory graphics, and infographics') + ' for social media postings');
+  if (postTk) summary.push('Posted ' + postTk + ' ' + (postTk === 1 ? 'output' : 'outputs') + ' on the office’s official social media pages');
   return {
     counts: { video: vidEv + vidEd, photo: phoEv + phoEd, articles: artTot, proof: proofTk, design: desTk, posted: postTk, live: liveEv, emcee: emceeEv, covered: covEv },
     summary: summary,

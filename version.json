@@ -1,7 +1,6 @@
 {
-  "ver": "v149",
+  "ver": "v150",
   "notes": [
-    "Added Quarterly & Yearly accomplishment rollups with CSV export",
-    "Added recurring Calendar events, Dispatch Fairness view, and offline retry"
+    "Updated accomplishment report wording to formal quantifiable PIO style"
   ]
 }
