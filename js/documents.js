@@ -774,11 +774,11 @@ function toDocHtml(list, prepared){
   var base = location.href.replace(/[#?].*$/, '').replace(/[^\/]*$/, '');
   // measurements in mm, taken from the Word template (margins 25.4, default tabs every 12.7)
   return '<!doctype html><html><head><meta charset="utf-8"><base href="' + base + '"><title>Travel Order</title><style>' +
-    '@page{size:A4 portrait;margin:0}html,body{margin:0;padding:0}' +
+    '@page{size:210mm 297mm;margin:0}html,body{margin:0;padding:0}' +
     'body{font-family:"Maiandra GD","Century Gothic","Segoe UI",Arial,sans-serif;font-size:11pt;color:#000;-webkit-print-color-adjust:exact;print-color-adjust:exact}' +
-    '.to{position:relative;width:210mm;min-height:297mm;overflow:visible;page-break-after:always;break-after:page}.to:last-child{page-break-after:auto;break-after:auto}' +
-    '.hdr{position:absolute;left:1.59mm;top:0;width:216mm;height:48.47mm}.wm{position:absolute;left:4.25mm;top:19.5mm;width:201.5mm;height:201.6mm;opacity:.05}' +
-    '.ftr{position:absolute;left:3.35mm;top:266.9mm;width:203.3mm;height:29.11mm}' +
+    '.to{position:relative;width:210mm;height:296mm;overflow:hidden;box-sizing:border-box;page-break-after:always;break-after:page}.to:last-child{page-break-after:auto;break-after:auto}' +
+    '.hdr{position:absolute;left:0;top:0;width:210mm;height:47.12mm}.wm{position:absolute;left:4.25mm;top:19.5mm;width:201.5mm;height:201.6mm;opacity:.05}' +
+    '.ftr{position:absolute;left:3.35mm;bottom:1mm;width:203.3mm;height:29.11mm}' +
     '.body{position:absolute;left:25.4mm;top:36.6mm;width:159.2mm}' +
     '.p{position:relative;line-height:4.7mm;min-height:4.7mm;white-space:pre-wrap}.e9{min-height:3.9mm;line-height:3.9mm}.e7{min-height:3mm;line-height:3mm}' +
     '.title{font-family:Calibri,Carlito,Arial,sans-serif;font-weight:bold;font-size:13pt;text-align:center;line-height:5.6mm;min-height:6.8mm}' +
