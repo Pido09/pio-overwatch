@@ -1,7 +1,6 @@
 {
-  "ver": "v152",
+  "ver": "v153",
   "notes": [
-    "Fixed A4 print sizing on accomplishment reports and JO certifications",
-    "Quarterly and Yearly reports now print on the official letterhead"
+    "In office today now shows employee availability per division"
   ]
 }

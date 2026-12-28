@@ -1493,7 +1493,30 @@ WIDGETS.employee.push(['leave', 'My leave credits', 12]);
 function outWidget(n){
   var td = today(), rows = S.users.filter(function(u){ return u.active; }).sort(byDiv).map(function(u){ return { u: u, s: statusOn(u.username, td) }; }).filter(function(r){ return r.s; });
   return panel('Who’s out today', 'users', rows.length ? '<ul class="list">' + rows.slice(0, 6).map(function(r){ return '<li data-grp="' + esc(r.u.division) + '" class="row avail"><span class="avatar">' + esc(initials(r.u.name)) + '</span><div class="body"><div class="t">' + esc(r.u.name) + '</div><div class="m">' + (r.s.kind === 'to' ? esc(r.s.ref.event) + (r.s.ref.destination ? ' · ' + esc(r.s.ref.destination) : '') : esc(r.u.empType)) + '</div></div>' + statusPill(r.s) + '</li>'; }).join('') + '</ul>'
-    : empty('check', 'Everyone is in today', isWeekend(td) || holidayOn(td) ? 'It’s a non-working day anyway.' : 'No travel orders, leaves or days off today.'), '<button class="btn btn-sm btn-ghost" data-go="availability">Availability</button>', span(n));
+    : empty('check', 'Everyone is in today', isWeekend(td) || holidayOn(td) ? 'It’s a non-working day anyway.' : 'No travel orders, leaves or days off today.'), '<button class="btn btn-sm btn-ghost" data-act="inOfficeModal">By division</button>', span(n));
+}
+function inOfficeModal(){
+  var td = today(), staff = S.users.filter(function(u){ return u.active; }).sort(function(a, b){ return a.name < b.name ? -1 : 1; });
+  var rows = staff.map(function(u){ return { u: u, s: statusOn(u.username, td) }; });
+  var inN = rows.filter(function(r){ return !r.s; }).length, outN = rows.length - inN;
+  var groups = S.divisions.map(function(d){ return { name: d.short || d.name, color: d.color, list: rows.filter(function(r){ return r.u.division === d.id; }) }; });
+  var other = rows.filter(function(r){ return !S.divisions.some(function(d){ return d.id === r.u.division; }); });
+  if (other.length) groups.push({ name: 'Other', color: '', list: other });
+  var chips = '<div class="jb-chips" role="group" aria-label="Filter availability">' +
+    '<button type="button" class="jb-chip" data-act="ioF" data-f="all" aria-pressed="true">All <span class="jb-cnt">' + rows.length + '</span></button>' +
+    '<button type="button" class="jb-chip" data-act="ioF" data-f="in" aria-pressed="false">In office <span class="jb-cnt">' + inN + '</span></button>' +
+    '<button type="button" class="jb-chip" data-act="ioF" data-f="out" aria-pressed="false">Out <span class="jb-cnt">' + outN + '</span></button></div>';
+  var body = chips + groups.filter(function(g){ return g.list.length; }).map(function(g){
+    var gIn = g.list.filter(function(r){ return !r.s; }).length;
+    return '<div class="io-div"><div class="io-div-h"><span>' + (g.color ? '<i class="dot" style="background:' + esc(g.color) + '"></i>' : '') + esc(g.name) + '</span><b>' + gIn + ' / ' + g.list.length + ' in office</b></div>' +
+      '<div class="io-list">' + g.list.map(function(r){
+        var st = r.s, det = !st ? (r.u.position || r.u.empType || '') : (st.kind === 'to' ? (st.ref.destination || st.ref.event || 'On travel') : st.label);
+        return '<div class="io-row" data-st="' + (st ? 'out' : 'in') + '">' + avatarHtml(r.u, 30) +
+          '<div class="io-info"><b>' + esc(r.u.name) + '</b>' + (det ? '<small>' + esc(det) + '</small>' : '') + '</div>' +
+          (st ? statusPill(st) : '<span class="pill Confirmed">In office</span>') + '</div>';
+      }).join('') + '</div></div>';
+  }).join('');
+  modal('In the office today · ' + fDate(td, { month: 'short', day: 'numeric' }), body, '<button type="button" class="btn btn-primary" data-act="close">Done</button>');
 }
 function tosWidget(n, mine){
   var td = today(), list = activeTOs().filter(function(t){ return t.dateTo >= td && (!mine || t.usernames.indexOf(S.me.username) >= 0 || t.createdBy === S.me.username); }).sort(function(a,b){ return a.dateFrom < b.dateFrom ? -1 : 1; }).slice(0, 4);
@@ -1513,6 +1536,17 @@ function leaveWidget(n){
 /* ----- events for the new screens ----- */
 document.addEventListener('click', function(ev){
   var p = ev.target.closest('[data-pick]'); if (p){ addName(p.dataset.pick); return; }
+  var io = ev.target.closest('[data-act="inOfficeModal"]'); if (io) return inOfficeModal();
+  var iof = ev.target.closest('[data-act="ioF"]'); if (iof){
+    var m = document.getElementById('modal'), f = iof.dataset.f || 'all'; if (!m) return;
+    m.querySelectorAll('[data-act="ioF"]').forEach(function(b){ b.setAttribute('aria-pressed', String(b === iof)); });
+    m.querySelectorAll('.io-div').forEach(function(dv){
+      var vis = 0;
+      dv.querySelectorAll('.io-row').forEach(function(r){ var show = f === 'all' || r.dataset.st === f; r.hidden = !show; if (show) vis++; });
+      dv.hidden = !vis;
+    });
+    return;
+  }
   var t = ev.target.closest('[data-act]'); if (!t) return;
   var a = t.dataset.act;
   if (a === 'avPrev' || a === 'avNext'){ S.availDate = addDays(S.availDate || today(), a === 'avNext' ? 1 : -1); render(); }
