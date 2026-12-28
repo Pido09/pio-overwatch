@@ -1455,6 +1455,15 @@ function yes(v){ return v === true || v === 'on' || v === '1' || v === 'true'; }
       if (a === 'deleteEvent'){ if (!adm && evO.status !== 'Pending') return fail('Only an admin can delete a confirmed event.'); events.splice(events.indexOf(evO), 1); log(me, 'Deleted an event', evO.title, evO.date); return ok(me); }
       if (['Confirmed', 'Pending', 'Cancelled'].indexOf(p.status) < 0) return fail('Unknown status.');
       if (p.status === 'Confirmed' && !adm) return fail('Only an admin can confirm an event.');
+      if (p.status === 'Cancelled' && yes(p.allSeries) && evO.seriesId){
+        var sn = 0, snNote = String(p.note || '').trim().slice(0, 200);
+        events.forEach(function(x){
+          if (x.seriesId === evO.seriesId && x.status !== 'Cancelled' && x.date >= evO.date){
+            x.status = 'Cancelled'; x.removeReason = 'Cancelled'; x.removeNote = snNote; x.updatedBy = me.username; x.updatedAt = now; sn++;
+          }
+        });
+        log(me, 'Cancelled ' + sn + ' recurring events', evO.title, evO.date); return ok(me, { count: sn });
+      }
       evO.status = p.status; evO.updatedBy = me.username; evO.updatedAt = now; if (p.status === 'Confirmed'){ evO.confirmedBy = me.username; evO.confirmedAt = now; }
       if (p.status === 'Cancelled'){ evO.removeReason = 'Cancelled'; evO.removeNote = String(p.note || '').trim().slice(0, 200); } else { delete evO.removeReason; delete evO.removeNote; }
       log(me, p.status === 'Confirmed' ? 'Confirmed an event' : p.status === 'Cancelled' ? 'Cancelled an event' : 'Reopened an event', evO.title, evO.date); return ok(me);

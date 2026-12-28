@@ -437,10 +437,12 @@ function viewDashboard(){
   if (more.length) html += '<section class="panel span-12 dash-more" aria-label="More on Home"><div class="panel-h"><h2>More on Home</h2></div><ul class="more-l">' +
     more.map(function(id){ return '<li><button type="button" class="more-r" data-act="wFold" data-w="' + id + '" aria-expanded="false"><span>' + esc(widgetDef(id)[1]) + '</span>' + ic('right') + '</button></li>'; }).join('') + '</ul></section>';
   var actions = (adm ? '<button class="btn btn-ghost" data-act="personAdd" data-u="' + esc((staffPick(staff) || S.me).username) + '">' + ic('plus') + 'Offset for staff</button>' : '') + '<button class="btn btn-sun" data-act="requestModal">' + ic('plane') + (isCOS() ? 'Request day off' : 'Use offset') + '</button>';
+  var yrNow = today().slice(0, 4), bkRem = adm && today().slice(5, 7) === '12' && lGet('pio_bk_rem_' + yrNow) !== '1'
+    ? '<div class="span-12 info-note" style="justify-content:space-between;flex-wrap:wrap">' + ic('drive') + '<span style="flex:1;min-width:200px"><b>Year-end backup reminder:</b> Download a backup copy of office records in Settings.</span><span class="row-btns"><button type="button" class="btn btn-sm btn-ghost" data-act="exportJson">' + ic('download') + 'Backup (.json)</button><button type="button" class="btn btn-sm btn-ghost" data-act="bkDismiss">Dismiss</button></span></div>' : '';
   return { eyebrow: fDate(today(), { weekday:'long', month:'long', day:'numeric', year:'numeric' }),
     title: greeting() + ', ' + esc(S.me.name.split(' ')[0]) + '!',
     sub: (adm ? officeToday() + (S.dashDiv === 'all' ? '' : ' · ' + esc(divOf(S.dashDiv).short)) : (S.me.division ? divChip(S.me.division) : '')) + (function(){ var q = quip(); return q ? ' ' + esc(q) : ''; })(),
-    actions: actions, body: '<div class="grid dash">' + (html || '<div class="span-12 panel">' + empty('sliders', 'Your dashboard is empty', 'Turn widgets back on to see your numbers.', '<button class="btn btn-primary" data-act="customize">Customize</button>') + '</div>') + '</div>' +
+    actions: actions, body: '<div class="grid dash">' + bkRem + (html || '<div class="span-12 panel">' + empty('sliders', 'Your dashboard is empty', 'Turn widgets back on to see your numbers.', '<button class="btn btn-primary" data-act="customize">Customize</button>') + '</div>') + '</div>' +
       (html ? '<div class="dash-foot"><button class="btn btn-sm btn-ghost" data-act="customize">' + ic('sliders') + 'Customize dashboard</button></div>' : '') };
 }
 /* the line under the greeting: what is happening across the office today */
@@ -1124,6 +1126,7 @@ function gapsModal(){ var g = toGaps().sort(function(a, b){ return a.date < b.da
     (g.length ? '<ul class="list">' + g.map(function(e){ return entryRow(e, { showName: true }); }).join('') + '</ul>' : '<p class="hint">All set.</p>'),
     '<button type="button" class="btn btn-ghost" data-go="travel">Open travel orders</button><button type="button" class="btn btn-primary" data-act="close">Done</button>'); }
 document.addEventListener('click', function(ev){ var t = ev.target.closest('[data-act="toGaps"]'); if (t) gapsModal(); });
+document.addEventListener('click', function(ev){ var t = ev.target.closest('[data-act="bkDismiss"]'); if (t){ lSet('pio_bk_rem_' + today().slice(0, 4), '1'); render(); } });
 document.addEventListener('click', function(ev){ var t = ev.target.closest('[data-act="offsetPick"]'); if (!t) return; var e = S.entries.filter(function(x){ return x.id === t.dataset.id; })[0]; if (e) offsetTOModal(e); });
 function clashNote(t){ var c = toDayOffClash(t); if (!c.length) return '';
   return '<div class="warn-note clash">' + ic('plane') + '<span><b>Not a real dispatch for ' + c.length + (c.length === 1 ? ' person' : ' people') + ':</b> ' + c.map(function(x){ return esc(dispName(x.name)) + ' has a day off on ' + fDate(x.date, { month:'short', day:'numeric' }); }).join('; ') + '. A day off uses a day-off travel order, not a dispatch.</span></div>'; }

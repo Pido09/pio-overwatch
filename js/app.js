@@ -4,7 +4,7 @@
    newest version and a few lines on what changed. When it differs from this page's APP_VER, a card offers
    a refresh. Checked when the app comes back to the front and every 10 minutes. Keep APP_VER, version.json
    and the cache name in sw.js the same when publishing. */
-var APP_VER = 'v155';
+var APP_VER = 'v156';
 (function(){
   var shown = null, last = 0;
   function check(force){
@@ -365,7 +365,7 @@ function toEventField(form, keep){
   if (isNew && box.dataset.picked !== '1' && keep == null) prev = null;     // follow the dates until someone picks
   var list = toEventChoices(g('dateFrom'), g('dateTo'), prev);
   if (prev == null || prev === undefined) prev = isNew ? (list.length ? '' : '__new') : 'none';
-  var opt = function(v, title, sub){ return '<label class="check" style="padding:10px 12px"><input type="radio" name="eventId" value="' + esc(v) + '" required' + (prev === v ? ' checked' : '') + '><span><b>' + title + '</b>' + (sub ? '<br><span class="hint">' + sub + '</span>' : '') + '</span></label>'; };
+  var opt = function(v, title, sub){ return '<label class="check" style="padding:10px 12px"><input type="radio" name="eventId" value="' + esc(v) + '"' + (prev === v ? ' checked' : '') + '><span><b>' + title + '</b>' + (sub ? '<br><span class="hint">' + sub + '</span>' : '') + '</span></label>'; };
   box.innerHTML = '<div style="display:grid;gap:8px">' +
     list.map(function(e){ return opt(e.id, esc(e.title), esc(evShort(e)) + (e.venue ? ' · ' + esc(e.venue) : '') + ' · ' + EV_LABEL[evState(e)]); }).join('') +
     opt('__new', 'Add it to the calendar as a new event', 'Uses the purpose, place and dates above. You can edit the event later.') +
@@ -391,7 +391,22 @@ function toEventField(form, keep){
 })();
 document.addEventListener('change', function(ev){
   var f = ev.target.closest && ev.target.closest('#modal form[data-form="saveTO"]'); if (!f || !f.querySelector('#toEvBox')) return;
-  if (ev.target.name === 'eventId'){ f.querySelector('#toEvBox').dataset.picked = '1'; return; }
+  if (ev.target.name === 'eventId'){
+    f.querySelector('#toEvBox').dataset.picked = '1';
+    var evObj = S.events.filter(function(x){ return x.id === ev.target.value; })[0];
+    if (evObj && evObj.venue){
+      var muEl = f.querySelector('#tmuni'), dsEl = f.querySelector('#tdst');
+      var m = typeof muniOf === 'function' ? muniOf({ destination: evObj.venue }) : '';
+      if (muEl && !muEl.value && m) muEl.value = m;
+      if (dsEl && !dsEl.value){
+        var v = String(evObj.venue);
+        if (m && m !== 'Outside Camarines Norte'){ v = v.replace(new RegExp(',?\\s*' + m.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(,?\\s*Camarines Norte)?$', 'i'), '').trim(); if (v.toLowerCase() === m.toLowerCase()) v = ''; }
+        dsEl.value = v;
+      }
+      if (typeof toLocSync === 'function') toLocSync();
+    }
+    return;
+  }
   if (/^(dateFrom|dateTo|toType)$/.test(ev.target.name)) toEventField(f);
 });
 // "none" is a form value only

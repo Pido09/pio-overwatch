@@ -649,6 +649,11 @@ withState(Object.assign({}, base, { me: users[0] }), function(){
   check('saveTO accepts municipality-only location and rejects blank Outside Camarines Norte',
     stoMuniOnly.ok && toDaet && toDaet.destination === 'Daet, Camarines Norte' &&
     !Ea.run('adm', 'saveTO', { dateFrom: '2026-12-16', dateTo: '2026-12-16', event: 'Trip', municipality: 'Outside Camarines Norte', destination: '', names: 'JUAN DELA CRUZ' }).ok, toDaet);
+  const b0 = Ea.dump().events.filter(function(x){ return x.title === 'Board Session'; })[0];
+  const sc = Ea.run('adm', 'setEventStatus', { id: b0.id, status: 'Cancelled', allSeries: '1' });
+  const bAfter = Ea.dump().events.filter(function(x){ return x.title === 'Board Session'; });
+  check('setEventStatus with allSeries cancels this and all following recurring events',
+    sc.ok && sc.data.count === 3 && bAfter.every(function(x){ return x.status === 'Cancelled'; }), bAfter);
 })();
 
 report();

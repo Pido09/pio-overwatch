@@ -193,7 +193,7 @@ document.addEventListener('submit', function(ev){
       .then(function(r){ closeModal(); var tid = r && (r.id || (r.data && r.data.id)); if (tid) setTimeout(function(){ if (S.travelOrders.some(function(t){ return t.id === tid; })) toManageModal(tid); }, 200); }); }
   else if (kind === 'evRemove'){ var rmId = M.id, back = function(){ if (S.pop) dayPop(S.pop); else closeModal(); };
     if (d.why === 'resched'){ if (!d.date){ err.textContent = 'Pick the new date.'; return; } p = act('rescheduleEvent', { id: rmId, date: d.date, dateTo: d.dateTo, note: d.note }, 'Event moved to ' + fDate(d.date)).then(back); }
-    else if (d.why === 'cancel') p = act('setEventStatus', { id: rmId, status: 'Cancelled', note: d.note }, 'Event cancelled').then(back);
+    else if (d.why === 'cancel') p = act('setEventStatus', { id: rmId, status: 'Cancelled', note: d.note, allSeries: d.allSeries ? '1' : '' }, function(r){ return r && r.count > 1 ? 'Cancelled ' + r.count + ' recurring events' : 'Event cancelled'; }).then(back);
     else if (d.why === 'dup') p = act('mergeEvent', { id: rmId, into: d.into === '__none' ? '' : d.into, note: d.note }, 'Duplicate removed').then(back);
     else { err.textContent = 'Pick a reason.'; return; } }
   else if (kind === 'moveUse'){ d.id = M.id; p = act('moveUse', d, 'Day off rescheduled').then(closeModal); }
@@ -371,8 +371,11 @@ function dispName(n){ var u = S.users.filter(function(x){ return sameName(x.name
 /* dashboard version: a summary that opens the Travel orders page; only "Prepare" stays as a shortcut */
 function toMini(t){
   var prep = isAdmin() && t.status === 'Filed' && !t._saving;
+  var tks = typeof tasksAll === 'function' ? tasksAll().filter(function(tk){ return tk.toId === t.id || (t.eventId && tk.eventId === t.eventId); }) : [];
+  var tkOpen = tks.filter(function(tk){ return tk.status !== 'Done'; }).length;
+  var tkTxt = tks.length ? ' · ' + tks.length + ' task' + (tks.length === 1 ? '' : 's') + (tkOpen ? ' (' + tkOpen + ' open)' : ' done') : '';
   return '<li class="row tap to-mini" data-act="toView" data-id="' + t.id + '" role="button" tabindex="0"><div class="to-date"><b>' + fDate(t.dateFrom, { month:'short' }).toUpperCase() + '</b><span class="num">' + pd(t.dateFrom).getDate() + (t.dateTo !== t.dateFrom ? '–' + pd(t.dateTo).getDate() : '') + '</span></div>' +
-    '<div class="body"><div class="t">' + esc(t.event) + '</div><div class="m">' + (t.destination ? esc(t.destination) + ' · ' : '') + esc(sortNames(t.names).map(dispName).join(', ')) + '</div></div>' +
+    '<div class="body"><div class="t">' + esc(t.event) + '</div><div class="m">' + (t.destination ? esc(t.destination) + ' · ' : '') + esc(sortNames(t.names).map(dispName).join(', ')) + esc(tkTxt) + '</div></div>' +
     (prep ? '<button class="btn btn-sm btn-primary" data-act="toManage" data-id="' + t.id + '">' + ic('shield') + 'Prepare</button>' : '<span class="pill ' + (t.status === 'Prepared' ? 'Confirmed' : t.status === 'Cancelled' ? 'Rejected' : 'Pending') + '">' + t.status + '</span>') + '</li>';
 }
 /* ---------- links between records ----------
@@ -767,6 +770,8 @@ function evRemoveAsk(id, pre){
       (cands.length ? cands.map(function(m, i){ return pick(m.e, i, m.s); }).join('') : near.map(function(x, i){ return pick(x, i, 0); }).join('') + (near.length ? '' : '<p class="hint" style="margin:0 0 6px">No similar events found nearby.</p>')) +
       '<label class="check opt"><input type="radio" name="into" value="__none"' + (cands.length && cands[0].s >= 0.55 ? '' : ' checked') + '><span><b>None of these</b><small>Just remove this entry.</small></span></label>' +
       ((evLinked(e).length + evOffsetTOs(e).length + (e.assigned || []).length) ? '<p class="hint" style="margin:6px 0 0">Its people and travel orders move to the event you keep.</p>' : '') + '</fieldset></div>' +
+    (function(){ var laterN = e.seriesId ? S.events.filter(function(x){ return x.seriesId === e.seriesId && x.id !== e.id && x.status !== 'Cancelled' && x.date >= e.date; }).length : 0;
+      return laterN ? '<label class="check rm-part" data-for="cancel"' + (pre === 'cancel' ? '' : ' hidden') + '><input type="checkbox" name="allSeries" value="1"><span>Also cancel the ' + laterN + ' following recurring date' + (laterN === 1 ? '' : 's') + '</span></label>' : ''; })() +
     '<div class="field rm-part" data-for="resched cancel dup"' + (pre ? '' : ' hidden') + '><label for="rmN">Note <span class="hint">(optional)</span></label><input class="input" id="rmN" name="note" maxlength="200" placeholder="e.g. moved by the organizer, per letter"></div>',
     '<button type="button" class="btn btn-ghost" data-act="evBack">Keep event</button><button class="btn btn-danger" type="submit" id="rmGo">' + rmLabel(pre) + '</button>', 'evRemove');
 }
@@ -1416,6 +1421,7 @@ function toStepGo(n, force){
       var mu = (f.querySelector('#tmuni') || {}).value || '', ds = ((f.querySelector('#tdst') || {}).value || '').trim();
       if (mu === 'Outside Camarines Norte' && !ds){ toStepGo(2, true); if (err) err.textContent = 'Enter the city or venue outside Camarines Norte.'; var di = f.querySelector('#tdst'); if (di) di.focus(); return; }
       if (!mu && !ds){ toStepGo(2, true); if (err) err.textContent = 'Pick a municipality or enter a venue.'; return; }
+      if (f.querySelector('#toEvBox input[type=radio][name=eventId]') && !f.querySelector('#toEvBox input[type=radio][name=eventId]:checked')){ toStepGo(2, true); if (err) err.textContent = 'Pick which event this travel order is for.'; return; }
     }
   }
   TO.step = Math.max(1, Math.min(3, n));

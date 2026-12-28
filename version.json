@@ -1,6 +1,7 @@
 {
-  "ver": "v155",
+  "ver": "v156",
   "notes": [
-    "Fixed Travel Order wizard step validation, Enter-to-advance, and municipality-only locations"
+    "Fixed Travel Order Step 2 event validation and auto-fill",
+    "Added recurring series cancel, linked task badges on Travel Orders, and year-end backup reminder"
   ]
 }
