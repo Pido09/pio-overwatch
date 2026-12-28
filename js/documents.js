@@ -933,7 +933,7 @@ tevDocHtml = function(t, people, forms, dPrep, dCert, opts){
     (forms.payroll && Object.keys(forms).length === 1 ? '@page{size:13in 8.5in;margin:10mm 8mm}' : '@page{size:A4 portrait;margin:10mm 15mm 12mm}') + '@page land{size:A4 landscape;margin:12mm 8mm 10mm}@page long{size:13in 8.5in;margin:10mm 8mm}' +
     'html,body{margin:0}body{color:#000;-webkit-print-color-adjust:exact;print-color-adjust:exact}' +
     '.pg{page-break-after:always;break-after:page;break-inside:avoid;position:relative}.pg:last-child{page-break-after:auto;break-after:auto}' +
-    '.pg.land{page:land}.pg.long{page:long}@page cot{size:A4 portrait;margin:0}.pg.cot{page:cot}' + JO_CERT_CSS +
+    '.pg.land{page:land}.pg.long{page:long}@page cot{size:210mm 297mm;margin:0}.pg.cot{page:cot}' + JO_CERT_CSS +
     '.xlw{position:relative;margin:0 auto}.xl{border-collapse:collapse;table-layout:fixed}.xl td{padding:0 3px;line-height:1.15;overflow:visible}.xl td>.v{display:block}' +
     '.xs{position:absolute;border:1px solid #000;background:#fff;box-sizing:border-box;text-align:center;font:10pt Arial,sans-serif;display:flex;align-items:center;justify-content:center}' +
     '</style></head><body>' + pages.join('') +
@@ -943,8 +943,8 @@ tevDocHtml = function(t, people, forms, dPrep, dCert, opts){
 
 /* Certification for Job Order staff (cot-template.docx): letterhead like the travel order, Maiandra GD 12 pt, 1.15 lines, 1-inch margins */
 var JO_CERT_CSS = '.cotw{position:relative;width:210mm;height:296mm;overflow:hidden;font-family:"Maiandra GD","Century Gothic","Segoe UI",Arial,sans-serif;font-size:12pt}' +
-  '.cotw .hdr{position:absolute;left:1.59mm;top:0;width:216mm;height:48.47mm}.cotw .wm{position:absolute;left:4.25mm;top:19.5mm;width:201.5mm;height:201.6mm;opacity:.05}' +
-  '.cotw .ftr{position:absolute;left:3.35mm;top:266.9mm;width:203.3mm;height:29.11mm}' +
+  '.cotw .hdr{position:absolute;left:0;top:0;width:210mm;height:47.12mm}.cotw .wm{position:absolute;left:4.25mm;top:19.5mm;width:201.5mm;height:201.6mm;opacity:.05}' +
+  '.cotw .ftr{position:absolute;left:3.35mm;bottom:1mm;width:203.3mm;height:29.11mm}' +
   '.cotw .body{position:absolute;left:25.4mm;top:36.6mm;width:159.2mm}' +
   '.cotw p{margin:0 0 2.82mm;line-height:5.85mm}.cotw .t{font-size:14pt;font-weight:bold;text-align:center;line-height:6.3mm}.cotw .e{min-height:5.85mm}' +
   '.cotw .j{text-align:justify;text-indent:12.7mm}.cotw .sg{margin:0;text-align:center;font-size:13pt;line-height:6.3mm}';

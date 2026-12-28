@@ -199,7 +199,7 @@ document.addEventListener('submit', function(ev){
   else if (kind === 'moveUse'){ d.id = M.id; p = act('moveUse', d, 'Day off rescheduled').then(closeModal); }
   else if (kind === 'saveEvent'){ d.needs = [].map.call(f.querySelectorAll('input[name=need]:checked'), function(x){ return x.value; }); var wasNew = !d.id;
     p = act('saveEvent', d, function(r){ return r && r.count > 1 ? 'Added ' + r.count + ' recurring events' : (wasNew ? 'Event added' : 'Event saved'); }).then(function(r){ closeModal(); var ne = S.events.filter(function(x){ return x.id === (r && r.id); })[0];
-      if (ne){ var dd = pd(ne.date); S.cal = { y: dd.getFullYear(), m: dd.getMonth() }; S.selDay = ''; S.pop = ''; render(); if (wasNew) setTimeout(function(){ evPrompt(ne); }, 250); } }); }
+      if (ne){ var dd = pd(ne.date); S.cal = { y: dd.getFullYear(), m: dd.getMonth() }; S.selDay = ''; S.pop = ''; render(); if (wasNew) setTimeout(function(){ evPrompt(ne, r && r.count); }, 250); } }); }
   else if (kind === 'assignEvent'){ d.users = [].map.call(f.querySelectorAll('input[name=user]:checked'), function(x){ return x.value; }); d.id = M.id; var jbS = {}; d.users.forEach(function(u){ var j = (window.JOBSEL || {})[u]; if (j) jbS[u] = j; }); d.jobs = JSON.stringify(jbS);
     // multi-day: the days each person goes (only sent for people not going every day)
     var adEv = S.events.filter(function(x){ return x.id === M.id; })[0], adAll = adEv ? evDays(adEv) : [], adMap = {};
@@ -805,11 +805,11 @@ function evDispatch(e){
   var d1 = dd[0] || e.date, d2 = dd[dd.length - 1] || e.dateTo || e.date;
   toModal('', { event: pre + e.title, destination: e.venue, dateFrom: d1, dateTo: d2 !== d1 ? d2 : '', eventId: e.id, names: names });
 }
-function evPrompt(e){
-  var tasking = evKind(e) === 'tasking';
-  modal('Event added', '<div class="sumbox"><b>' + esc(e.title) + '</b><span>' + esc(e.venue) + ' · ' + esc(evDates(e)) + '</span></div>' +
+function evPrompt(e, count){
+  var tasking = evKind(e) === 'tasking', multi = count && count > 1;
+  modal(multi ? 'Recurring events added' : 'Event added', '<div class="sumbox"><b>' + esc(e.title) + '</b><span>' + esc(e.venue) + ' · ' + esc(evDates(e)) + '</span></div>' +
     '<div class="field"><span class="label">What is needed</span><div>' + esc(evNeedsText(e).join(', ') || 'Not specified yet') + '</div></div>' +
-    '<p style="margin:0">Nobody is dispatched yet. ' + (tasking ? 'Assign the people who will cover it so it shows on their dashboards.' : 'Prepare the travel order now so the event is covered.') + (e.status === 'Pending' ? ' An admin still needs to confirm the event.' : '') + '</p>',
+    '<p style="margin:0">' + (multi ? 'Created ' + count + ' recurring dates. Assign people for the first date below, or open any other date on the calendar.' : 'Nobody is dispatched yet. ' + (tasking ? 'Assign the people who will cover it so it shows on their dashboards.' : 'Prepare the travel order now so the event is covered.') + (e.status === 'Pending' ? ' An admin still needs to confirm the event.' : '')) + '</p>',
     '<button type="button" class="btn btn-ghost" data-act="close">Later</button>' + (tasking || isLeader() ? (canSched() ? '<button type="button" class="btn btn-primary" data-act="evAssign" data-id="' + e.id + '">' + ic('users') + 'Assign people</button>' : '') : '<button type="button" class="btn btn-primary" data-act="evDispatch" data-id="' + e.id + '">' + ic('route') + 'Prepare travel order</button>'));
 }
 function evModal(id){

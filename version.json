@@ -1,6 +1,7 @@
 {
-  "ver": "v151",
+  "ver": "v152",
   "notes": [
-    "Fixed Travel Order A4 print sizing and removed extra blank page"
+    "Fixed A4 print sizing on accomplishment reports and JO certifications",
+    "Quarterly and Yearly reports now print on the official letterhead"
   ]
 }

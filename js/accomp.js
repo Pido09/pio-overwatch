@@ -560,10 +560,10 @@ function viewAccomp(){
       tallyR +
       '<div class="label ac-lab">Month-by-month breakdown</div><div class="table-wrap"><table class="cards ac-roll-tbl"><thead><tr><th>Month</th><th class="r">Video</th><th class="r">Photo</th><th class="r">Articles</th><th class="r">Proofreads</th><th class="r">Designs</th><th class="r">Posted</th><th class="r">Other</th></tr></thead><tbody>' + mRows + '</tbody></table></div>' +
       (colR.summary.length || colR.other.length ? '<div class="label ac-lab">Summary</div><ul class="rp-l">' + colR.summary.concat(colR.other).map(function(l){ return '<li>' + ic('tick') + '<span><b>' + esc(l) + '</b></span></li>'; }).join('') + '</ul>' : '<p class="hint">Nothing recorded in this ' + esc(pm.noun) + ' yet.</p>') +
-      '<div class="row-btns ac-acts no-print"><button type="button" class="btn btn-ghost" data-act="accExportCsv">' + ic('download') + 'Export CSV</button><button type="button" class="btn btn-primary" data-act="print">' + ic('print') + 'Print</button></div></section>';
+      '<div class="row-btns ac-acts no-print"><button type="button" class="btn btn-ghost" data-act="accExportCsv">' + ic('download') + 'Export CSV</button><button type="button" class="btn btn-primary" data-act="accRollPrint">' + ic('print') + 'Print</button></div></section>';
     return { eyebrow: 'Accomplishment report', title: pm.title,
       sub: a.mode === 'quarter' ? 'Quarterly rollup from coverages, tasks, and weekly reports.' : 'Year-end rollup from coverages, tasks, and weekly reports.',
-      actions: '<button class="btn btn-glass no-print" data-act="accExportCsv">' + ic('download') + 'Export CSV</button><button class="btn btn-primary no-print" data-act="print">' + ic('print') + 'Print</button>',
+      actions: '<button class="btn btn-glass no-print" data-act="accExportCsv">' + ic('download') + 'Export CSV</button><button class="btn btn-primary no-print" data-act="accRollPrint">' + ic('print') + 'Print</button>',
       body: ctrl + '<div class="grid">' + rollBody + '</div>' };
   }
   if (!mine && !wk && !a.saved) state0 = '<span class="pill off">Not saved yet</span>';
@@ -629,7 +629,7 @@ function accWhoSent(ws, divId){
         return '<li><button type="button" class="ac-ws" data-act="accOpenU" data-u="' + esc(it.u.username) + '">' + avatarHtml(it.u, 28) + '<span>' + esc(it.u.name) + '</span>' + st + '</button></li>';
       }).join('');
   }).join('');
-  var remind = sent < ppl.length && typeof pushSend === 'function' ? '<button type="button" class="btn btn-sm btn-ghost" data-act="accRemind" data-w="' + esc(ws) + '" data-div="' + esc(divId || '') + '">' + ic('bell') + 'Remind</button>' : '';
+  var remind = sent < ppl.length && typeof pushReady === 'function' && pushReady() ? '<button type="button" class="btn btn-sm btn-ghost" data-act="accRemind" data-w="' + esc(ws) + '" data-div="' + esc(divId || '') + '">' + ic('bell') + 'Remind</button>' : '';
   return '<section class="panel ac-sent"><div class="panel-h"><h2>Submitted · ' + sent + ' of ' + ppl.length + '</h2>' + remind + '</div><ul class="ac-wl">' + rows + '</ul></section>';
 }
 function accOfficeSummary(a){
@@ -791,11 +791,21 @@ document.addEventListener('click', function(ev){
     else if (a.mode === 'quarter'){ var nq = accQuarterShift(a.q, dir); if (nq > accCurQuarter(td)) return; accLeave(function(){ a.q = nq; a.key = ''; render(); }); }
     else { var ny = String(+a.y + dir); if (ny > td.slice(0, 4)) return; accLeave(function(){ a.y = ny; a.key = ''; render(); }); } }
   else if (k === 'accRemind'){
+    if (typeof pushReady !== 'function' || !pushReady()) return toast('Phone alerts are not enabled.');
     var ws = t.dataset.w, dId = t.dataset.div || '', me = S.me.username;
     var items = S.users.filter(function(u){ return u.active && u.username !== me && (!dId || u.division === dId) && !(accWeek(u.username, ws) && accWeek(u.username, ws).at); })
       .map(function(u){ return { to: u.username, id: 'weekly-nudge:' + ws, title: 'Weekly accomplishment report', body: 'Please submit your accomplishment report for ' + accWeekLabel(ws) + '.', url: './?go=weekly#accomp' }; });
     if (!items.length) return toast('Everyone already submitted for this week.');
     pushSend(items); toast('Reminder sent to ' + items.length + ' ' + (items.length === 1 ? 'person' : 'people'));
+  }
+  else if (k === 'accRollPrint'){
+    var pmR = accPeriodMeta(a), colP = accCollateRange(a.u, pmR.from, pmR.to, true), akP = accAutoKeys(a.u, pmR.from, pmR.to), manP = [];
+    colP.other.forEach(function(l){ akP[accKey(l)] = 1; });
+    accWeeksInRange(pmR.from, pmR.to).forEach(function(ws){ var r = accWeek(a.u, ws); if (r && r.lines) r.lines.forEach(function(l){ if (!akP[accKey(l)]) manP.push(l); }); });
+    var linesP = accUniq(colP.summary.concat(colP.other).concat(manP));
+    if (!linesP.length) return toast('Nothing recorded to print for this period.');
+    var uP = userOf(a.u);
+    accPrint([{ u: uP, periodLabel: a.mode === 'quarter' ? accQuarterLabel(a.q).toUpperCase() : 'JANUARY 1-DECEMBER 31, ' + a.y, lines: linesP, date: today(), position: (uP && uP.position) || '', town: accTownOf(a.u) }]);
   }
   else if (k === 'accExportCsv') accExportCsv(a);
   else if (k === 'accToday') accLeave(function(){ a.w = accWeekStart(today()); a.key = ''; render(); });
@@ -842,7 +852,7 @@ function accPage(r){
   var nm = accName(r.u), nb = accNoted();
   return '<section class="ar"><div class="ar-t">ACCOMPLISHMENT REPORT</div>' +
     '<table class="ar-h"><tr><td>NAME:</td><td>' + esc(nm) + '</td></tr><tr><td>POSITION:</td><td>' + esc(String(r.position || '').toUpperCase()) + '</td></tr><tr><td>DATE:</td><td>' + esc(accFmtDate(r.date)) + '</td></tr></table>' +
-    '<div class="ar-p"><u>' + esc(MONTHS[+r.m.slice(5, 7) - 1].toUpperCase() + ' 1-' + accLastDay(r.m) + ', ' + r.m.slice(0, 4)) + '</u><br>DATE COVERED</div>' +
+    '<div class="ar-p"><u>' + esc(r.periodLabel || (MONTHS[+r.m.slice(5, 7) - 1].toUpperCase() + ' 1-' + accLastDay(r.m) + ', ' + r.m.slice(0, 4))) + '</u><br>DATE COVERED</div>' +
     '<p class="ar-i">The following activities enumerated below were performed by the hereunder <b>' + esc(nm) + '</b>' + (r.town ? ' of ' + esc(r.town) : '') + ', under the Provincial Information Office, to wit:</p>' +
     '<ul class="ar-l">' + r.lines.map(function(l){ return '<li>' + esc(l) + '</li>'; }).join('') + '</ul>' +
     '<div class="ar-s"><div class="ar-pb"><b>Prepared by:</b><br><br><br><b>' + esc(nm) + '</b><br><span>Employee</span></div>' +
@@ -857,9 +867,9 @@ function accDocHtml(list){
   var base = location.href.replace(/[#?].*$/, '').replace(/[^\/]*$/, '');
   // the letterhead repeats on every page; the empty table head and foot keep the text clear of it
   return '<!doctype html><html><head><meta charset="utf-8"><base href="' + base + '"><title>Accomplishment report</title><style>' +
-    '@page{size:A4 portrait;margin:0}html,body{margin:0;padding:0}' +
+    '@page{size:210mm 297mm;margin:0}html,body{margin:0;padding:0}' +
     'body{font-family:"Times New Roman",Times,serif;font-size:12pt;color:#000;-webkit-print-color-adjust:exact;print-color-adjust:exact}' +
-    '.hdr{position:fixed;left:1.59mm;top:0;width:216mm;height:48.47mm}.wm{position:fixed;left:4.25mm;top:47mm;width:201.5mm;height:201.6mm;opacity:.05}.ftr{position:fixed;left:3.35mm;bottom:0;width:203.3mm;height:29.11mm}' +
+    '.hdr{position:fixed;left:0;top:0;width:210mm;height:47.12mm}.wm{position:fixed;left:4.25mm;top:47mm;width:201.5mm;height:201.6mm;opacity:.05}.ftr{position:fixed;left:3.35mm;bottom:1mm;width:203.3mm;height:29.11mm}' +
     'table.pg{width:100%;border-collapse:collapse}td.pc{padding:0 25.4mm}thead td.pc{height:42mm}tfoot td.pc{height:34mm}' +
     '.ar{break-after:page;page-break-after:always}.ar:last-child{break-after:auto;page-break-after:auto}' +
     '.ar-t{text-align:center;font-weight:bold;margin:4mm 0 9mm}.ar-h{border-collapse:collapse;font-weight:bold;margin-bottom:6mm}.ar-h td{padding:0;vertical-align:top;line-height:1.15}.ar-h td:first-child{width:28mm}' +
