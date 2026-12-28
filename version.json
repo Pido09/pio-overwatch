@@ -1,6 +1,7 @@
 {
-  "ver": "v153",
+  "ver": "v154",
   "notes": [
-    "In office today now shows employee availability per division"
+    "Added Municipality dropdown, Requester tracking, and 3-step Travel Order wizard",
+    "Connected Travel Orders and Tasks with linked follow-up tasks and coverage stats"
   ]
 }

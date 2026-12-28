@@ -121,9 +121,10 @@ function taskRow(t, opts){
       ? '<span class="tk-next t-locked" title="' + esc(userName(nx.lockedBy) + ' is proofreading this right now') + '">' + ic(nx.icon) + '<span>' + esc(nx.label) + '</span></span>'
       : '<button type="button" class="tk-next t-' + nx.type + '" data-act="taskStep" data-step="done" data-id="' + esc(t.id) + '">' + ic(nx.icon) + '<span>' + esc(nx.label) + '</span></button>';
   }
+  var reqL = typeof reqLabel === 'function' ? reqLabel(t) : '';
   return '<li class="row tk-row' + (done ? ' is-done' : '') + (myTurn(t) ? ' my-turn' : '') + '">' + lead +
     '<button type="button" class="tk-body" data-act="taskOpen" data-id="' + esc(t.id) + '"><span class="tk-t">' + esc(t.title) + '</span>' +
-    '<span class="tk-m"><span class="tk-kind">' + ic(tpl.icon) + esc(t.template ? tpl.name : t.kind || 'Task') + '</span><span class="tk-due ' + due.cls + '">' + esc(due.txt) + '</span>' + (stepTxt ? ' · ' + stepTxt : '') + '</span></button>' +
+    '<span class="tk-m"><span class="tk-kind">' + ic(tpl.icon) + esc(t.template ? tpl.name : t.kind || 'Task') + '</span>' + (reqL ? '<span class="tk-req">' + esc(reqL) + '</span>' : '') + '<span class="tk-due ' + due.cls + '">' + esc(due.txt) + '</span>' + (stepTxt ? ' · ' + stepTxt : '') + '</span></button>' +
     actBtn + (showFaces ? '<span class="tk-faces" data-tip="' + esc(who.map(userName).join('\n')) + '">' + faces(who, 28, 2) + '</span>' : '') + '</li>';
 }
 
@@ -175,8 +176,10 @@ function taskView(t){
         (cur && t.sentBack ? '<div class="tk-backnote">' + ic('flag') + 'Sent back by ' + esc(firstName(t.sentBack.by)) + ': “' + esc(t.sentBack.note) + '”</div>' : '');
       return '<li class="tk-step' + (s.doneAt ? ' on' : '') + (cur ? ' cur' : '') + '"><span class="tk-dot" aria-hidden="true">' + (s.doneAt ? ic('tick') : i + 1) + '</span><div><b>' + esc(s.name) + '</b>' + (s.skill ? ' <span class="tk-skill">' + esc(s.skill) + '</span>' : '') + (cur ? ' <span class="tk-nowtag">Now</span>' : '') + '<div class="tk-sd">' + det + '</div></div></li>';
     }).join('');
-  var body = '<div class="tk-view"><p class="tk-m"><span class="tk-kind">' + ic(tpl.icon) + esc(t.template ? tpl.name : t.kind || 'Task') + '</span><span class="tk-due ' + dd.cls + '">' + esc(dd.txt) + '</span><span>' + taskDoneN(t) + ' of ' + st.length + ' steps done</span></p>' +
-    (t.note ? '<p class="tk-note">' + esc(t.note) + '</p>' : '') + (ev ? '<p class="hint">For: ' + esc(ev.title) + ' · ' + esc(fDate(ev.date)) + '</p>' : '') +
+  var reqL = typeof reqLabel === 'function' ? reqLabel(t) : '', toRef = t.toId && (S.travelOrders || []).filter(function(x){ return x.id === t.toId; })[0];
+  var body = '<div class="tk-view"><p class="tk-m"><span class="tk-kind">' + ic(tpl.icon) + esc(t.template ? tpl.name : t.kind || 'Task') + '</span>' + (reqL ? '<span class="tk-req">' + esc(reqL) + '</span>' : '') + '<span class="tk-due ' + dd.cls + '">' + esc(dd.txt) + '</span><span>' + taskDoneN(t) + ' of ' + st.length + ' steps done</span></p>' +
+    (t.note ? '<p class="tk-note">' + esc(t.note) + '</p>' : '') + (ev ? '<p class="hint">For event: ' + esc(ev.title) + ' · ' + esc(fDate(ev.date)) + '</p>' : '') +
+    (toRef ? '<p class="hint">Travel order: <button type="button" class="lnk" data-act="toView" data-id="' + esc(toRef.id) + '">' + esc(toRef.event) + ' · ' + esc(fDate(toRef.dateFrom)) + '</button></p>' : '') +
     captionBox(t) + (st.length > 1 ? '<div class="tk-tl-bar">' + taskBar(t, true) + '</div>' : '') + '<ol class="tk-tl">' + li + '</ol></div>';
   var canUndo = lastDone >= 0 && (canLead() || st[lastDone].doneBy === me);
   var foot = (taskCanEdit(t) ? '<button type="button" class="btn btn-ghost" data-act="taskEdit" data-id="' + esc(t.id) + '">' + ic('edit') + 'Edit</button>' : '') +
@@ -320,7 +323,10 @@ function taskModal(t, preset){
   // events to link: ongoing today and the next two weeks (or up to the due date), plus the one already linked
   var evLinked = t && t.eventId, evDue = t ? t.due : preset.due || '', evTo = evDue > addDays(today(), 14) ? evDue : addDays(today(), 14);
   var evs = S.events.filter(function(e){ return e.id === evLinked || (e.status !== 'Cancelled' && (e.dateTo || e.date) >= today() && e.date <= evTo); }).sort(function(a, b){ return a.date < b.date ? -1 : 1; });
-  var evId = (t && t.eventId) || preset.eventId || '', due = t ? t.due : preset.due || '';
+  var evId = (t && t.eventId) || preset.eventId || '', toId = (t && t.toId) || preset.toId || '', due = t ? t.due : preset.due || '';
+  var rType = (t && t.reqType) || preset.reqType || 'PGCN', rName = (t && t.reqName) || preset.reqName || '';
+  var rOpts = (typeof reqTypes === 'function' ? reqTypes() : ['PGCN','LGU','NGA','NGO','CSO','Others']).map(function(x){ return '<option value="' + esc(x) + '"' + (rType === x ? ' selected' : '') + '>' + esc(x) + '</option>'; }).join('');
+  var tos = (S.travelOrders || []).filter(function(x){ return x.id === toId || (x.status !== 'Cancelled' && x.toType !== 'dayoff' && x.dateTo >= addDays(today(), -14)); }).sort(function(a, b){ return a.dateFrom < b.dateFrom ? 1 : -1; }).slice(0, 30);
   var whoArr = t ? taskStepsOf(t).map(function(s){ return s.who; }) : taskTpl(tplId).steps.map(function(s){ return s[2] === 'work' && preset.assignees ? preset.assignees : []; });
   var tpls = '<fieldset class="tk-tpls"' + (started ? ' disabled' : '') + '><legend>Type of output</legend>' + TASK_TPL.map(function(x){
     return '<label class="tk-tpl"><input type="radio" name="template" value="' + x.id + '"' + (x.id === tplId ? ' checked' : '') + '><span>' + ic(x.icon) + '<b>' + esc(x.name) + '</b></span></label>'; }).join('') +
@@ -329,9 +335,11 @@ function taskModal(t, preset){
   var body = '<input type="hidden" name="id" value="' + esc(t ? t.id : '') + '">' +
     '<div class="field"><label for="tkT">What needs to be done</label><input class="input" id="tkT" name="title" maxlength="140" required placeholder="e.g. Congratulatory post for the board passers" value="' + esc(t ? t.title : preset.title || '') + '"></div>' +
     tpls + '<div class="label" style="margin-bottom:6px">Steps and people</div><div id="tkSteps">' + stepEditor(tplId, whoArr, t) + '</div>' +
-    '<div class="field" style="margin-top:14px"><label for="tkD">Due date <span class="hint">(optional)</span></label><input class="input" type="date" id="tkD" name="due" value="' + esc(due) + '">' +
+    '<div class="two" style="margin-top:14px"><div class="field"><label for="tkRqT">Requested by</label><select class="input" id="tkRqT" name="reqType">' + rOpts + '</select></div><div class="field"><label for="tkRqN">Office / group <span class="hint">(optional)</span></label><input class="input" id="tkRqN" name="reqName" maxlength="120" value="' + esc(rName) + '" placeholder="e.g. PDRRMO, Red Cross"></div></div>' +
+    '<div class="field" style="margin-top:10px"><label for="tkD">Due date <span class="hint">(optional)</span></label><input class="input" type="date" id="tkD" name="due" value="' + esc(due) + '">' +
       '<div class="tk-quick"><button type="button" class="chip" data-act="tkDue" data-n="0">Today</button><button type="button" class="chip" data-act="tkDue" data-n="1">Tomorrow</button><button type="button" class="chip" data-act="tkDue" data-n="">No date</button></div></div>' +
-    '<details class="tk-more-f"' + (evId || (t && t.note) ? ' open' : '') + '><summary>More options <span class="hint">(event, notes)</span></summary>' +
+    '<details class="tk-more-f"' + (evId || toId || (t && t.note) ? ' open' : '') + '><summary>More options <span class="hint">(travel order, event, notes)</span></summary>' +
+      '<div class="field"><label for="tkTO">From travel order <span class="hint">(optional)</span></label><select class="input" id="tkTO" name="toId"><option value="">None</option>' + tos.map(function(x){ return '<option value="' + esc(x.id) + '"' + (x.id === toId ? ' selected' : '') + '>' + esc(fDate(x.dateFrom, { month: 'short', day: 'numeric' }) + ' · ' + x.event) + '</option>'; }).join('') + '</select></div>' +
       '<div class="field"><label for="tkE">For an event <span class="hint">(optional)</span></label><select class="input" id="tkE" name="eventId"><option value="">None</option>' + evs.map(function(e){ return '<option value="' + esc(e.id) + '"' + (e.id === evId ? ' selected' : '') + '>' + esc((e.date < today() && (e.dateTo || e.date) >= today() ? 'Today (ongoing)' : e.date === today() ? 'Today' : fDate(e.date, { weekday: 'short', month: 'short', day: 'numeric' })) + ' · ' + e.title) + '</option>'; }).join('') + '</select></div>' +
       '<div class="field"><label for="tkN">Notes <span class="hint">(optional)</span></label><textarea class="input" id="tkN" name="note" rows="3" maxlength="600" placeholder="Sizes, wording, links to photos…">' + esc(t ? t.note : '') + '</textarea></div>' +
     '</details>';
@@ -404,6 +412,10 @@ document.addEventListener('change', function(ev){
     if (li.dataset.i === '0') syncPoster(!S.tkPostTouched);
   }
   if (ev.target.id === 'tkD') taskAway();
+  if (ev.target.id === 'tkTO'){
+    var toX = (S.travelOrders || []).filter(function(x){ return x.id === ev.target.value; })[0];
+    if (toX){ var rt = document.getElementById('tkRqT'), rn = document.getElementById('tkRqN'); if (rt && toX.reqType) rt.value = toX.reqType; if (rn && !rn.value && toX.reqName) rn.value = toX.reqName; }
+  }
 });
 document.addEventListener('input', function(ev){ if (ev.target.id === 'tkD') taskAway(); });
 document.addEventListener('click', function(ev){

@@ -523,6 +523,32 @@ function accPeriodMeta(a){
   var curY = td.slice(0, 4), yr = accYearRange(a.y);
   return { from: yr[0], to: yr[1], label: a.y, title: 'Year ' + a.y, atEnd: a.y >= curY, noun: 'year' };
 }
+function accMuniReqStats(from, to, un){
+  var munis = {}, reqs = {}, u = un ? userOf(un) : null;
+  (S.travelOrders || []).forEach(function(t){
+    if (t.status === 'Cancelled' || isOffsetTO(t) || t.dateFrom > to || (t.dateTo || t.dateFrom) < from) return;
+    if (u && !accToUser(t, un, u)) return;
+    var m = typeof muniOf === 'function' ? muniOf(t) : (t.municipality || '');
+    if (m) munis[m] = (munis[m] || 0) + 1;
+    if (t.reqType) reqs[t.reqType] = (reqs[t.reqType] || 0) + 1;
+  });
+  (typeof tasksAll === 'function' ? tasksAll() : []).forEach(function(tk){
+    if (!tk.reqType) return;
+    var hit = taskStepsOf(tk).some(function(s){ var sd = taskDay(s.doneAt); return sd >= from && sd <= to && (!un || s.doneBy === un); });
+    if (hit) reqs[tk.reqType] = (reqs[tk.reqType] || 0) + 1;
+  });
+  var coveredN = (typeof CN_MUNIS !== 'undefined' ? CN_MUNIS.slice(0, 12) : []).filter(function(m){ return munis[m] > 0; }).length;
+  return { munis: munis, reqs: reqs, coveredN: coveredN };
+}
+function accMuniReqHtml(geo){
+  var mKeys = Object.keys(geo.munis).sort(function(a, b){ return geo.munis[b] - geo.munis[a]; });
+  var rKeys = Object.keys(geo.reqs).sort(function(a, b){ return geo.reqs[b] - geo.reqs[a]; });
+  if (!mKeys.length && !rKeys.length) return '';
+  return '<div class="ac-geo">' +
+    (mKeys.length ? '<div><div class="label ac-lab">Municipalities covered · ' + geo.coveredN + ' of 12 in Camarines Norte</div><div class="ac-geo-grid">' + mKeys.map(function(m){ return '<span class="ac-muni-chip"><b>' + esc(m) + '</b><span class="num">' + geo.munis[m] + '</span></span>'; }).join('') + '</div></div>' : '') +
+    (rKeys.length ? '<div><div class="label ac-lab">By requester</div><div class="ac-geo-grid">' + rKeys.map(function(r){ return '<span class="ac-muni-chip"><b>' + esc(r) + '</b><span class="num">' + geo.reqs[r] + '</span></span>'; }).join('') + '</div></div>' : '') +
+    '</div>';
+}
 function viewAccomp(){
   var a = accState(), adm = isAdmin(), lead = typeof canLead === 'function' && canLead(), off = lead && a.scope === 'office', u = userOf(a.u) || S.me, mine = a.u === S.me.username, wk = a.mode === 'week', mon = a.mode === 'month', roll = a.mode === 'quarter' || a.mode === 'year', td = today(), curW = accWeekStart(td);
   var pm = accPeriodMeta(a);
@@ -556,8 +582,9 @@ function viewAccomp(){
       var mc = accMonthCollate(a.u, mm).counts;
       return '<tr><td><b>' + esc(MONTHS[+mm.slice(5, 7) - 1]) + '</b></td><td class="r num">' + mc.video + '</td><td class="r num">' + mc.photo + '</td><td class="r num">' + mc.articles + '</td><td class="r num">' + mc.proof + '</td><td class="r num">' + mc.design + '</td><td class="r num">' + mc.posted + '</td><td class="r num">' + (mc.live + mc.emcee + mc.covered) + '</td></tr>';
     }).join('');
+    var geoR = accMuniReqStats(pm.from, pm.to, a.u);
     var rollBody = '<section class="panel span-12 ac-rep"><div class="panel-h"><h2>' + esc(u.name) + ' · ' + esc(pm.label) + '</h2></div>' +
-      tallyR +
+      tallyR + accMuniReqHtml(geoR) +
       '<div class="label ac-lab">Month-by-month breakdown</div><div class="table-wrap"><table class="cards ac-roll-tbl"><thead><tr><th>Month</th><th class="r">Video</th><th class="r">Photo</th><th class="r">Articles</th><th class="r">Proofreads</th><th class="r">Designs</th><th class="r">Posted</th><th class="r">Other</th></tr></thead><tbody>' + mRows + '</tbody></table></div>' +
       (colR.summary.length || colR.other.length ? '<div class="label ac-lab">Summary</div><ul class="rp-l">' + colR.summary.concat(colR.other).map(function(l){ return '<li>' + ic('tick') + '<span><b>' + esc(l) + '</b></span></li>'; }).join('') + '</ul>' : '<p class="hint">Nothing recorded in this ' + esc(pm.noun) + ' yet.</p>') +
       '<div class="row-btns ac-acts no-print"><button type="button" class="btn btn-ghost" data-act="accExportCsv">' + ic('download') + 'Export CSV</button><button type="button" class="btn btn-primary" data-act="accRollPrint">' + ic('print') + 'Print</button></div></section>';
@@ -674,9 +701,10 @@ function accOfficeSummary(a){
       '<ul class="rp-l">' + p.lines.map(function(l){ return '<li>' + ic('tick') + '<span><b>' + esc(l) + '</b></span></li>'; }).join('') + '</ul></div>';
   }).join('');
   var head = '<div class="print-head"><img src="' + LOGO + '" alt=""><div><b>Provincial Information Office · Camarines Norte</b><div>' + (wk ? 'Weekly accomplishment summary · ' : a.mode === 'month' ? 'Monthly accomplishment report · ' : a.mode === 'quarter' ? 'Quarterly accomplishment report · ' : 'Yearly accomplishment report · ') + esc(label) + '</div></div></div>';
+  var geoOff = accMuniReqStats(from, to, '');
   return panel((wk ? 'Weekly summary' : a.mode === 'month' ? 'Monthly summary' : a.mode === 'quarter' ? 'Quarterly summary' : 'Yearly summary') + ' · ' + esc(label), 'chart',
     '<div class="panel-b">' + head +
-      '<div class="mm-tiles rp-tiles">' + tiles.join('') + '</div>' +
+      '<div class="mm-tiles rp-tiles">' + tiles.join('') + '</div>' + accMuniReqHtml(geoOff) +
       '<p class="hint rp-kinds">' + open.length + ' task' + (open.length === 1 ? '' : 's') + ' still open' + (late ? ', ' + late + ' overdue' : '') + '</p>' +
       (rows ? '<div class="rp-list">' + rows + '</div>' : empty('chart', 'Nothing recorded yet', wk ? 'Finished tasking, proofreading and coverages for this week show here.' : 'Finished tasking, proofreading and coverages for this month show here.')) +
       (quiet && rows ? '<p class="hint" style="margin-top:12px">' + quiet + ' other ' + (quiet === 1 ? 'person has' : 'people have') + ' no tallied accomplishments ' + (wk ? 'this week' : 'this month') + '.</p>' : '') +

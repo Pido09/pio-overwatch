@@ -83,7 +83,7 @@ service cloud.firestore {
         && request.resource.data.createdBy == myName() && request.resource.data.status == 'Filed'
         && request.resource.data.tev == resource.data.tev
         && request.resource.data.get('noShow', []) == resource.data.get('noShow', [])
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['names', 'usernames', 'jobs', 'dateFrom', 'dateTo', 'event', 'destination', 'eventId', 'toType', 'tev', 'note', 'updatedBy', 'updatedAt', '_t'])));   // only admins mark who did not report
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['names', 'usernames', 'jobs', 'dateFrom', 'dateTo', 'event', 'destination', 'municipality', 'reqType', 'reqName', 'eventId', 'toType', 'tev', 'note', 'updatedBy', 'updatedAt', '_t'])));   // only admins mark who did not report
     }
     match /events/{id} {
       allow read: if isMember();

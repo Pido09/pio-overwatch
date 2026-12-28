@@ -305,7 +305,14 @@ document.addEventListener('submit', function(ev){
     if (!String(d.destination || '').trim()) return bad(errId, 'Location is required.');
     if (!TO.names.length) return bad(errId, 'Add at least one person.');
     var names = TO.names.slice(), usernames = names.map(function(n){ var x = S.users.filter(function(u){ return sameName(u.name, n); })[0]; return x ? x.username : null; }).filter(Boolean);
-    var fields = { dateFrom: d.dateFrom, dateTo: d.dateTo || d.dateFrom, event: d.event.trim(), destination: (d.destination || '').trim(), names: names, usernames: usernames, toType: d.toType === 'dayoff' ? 'dayoff' : 'regular', eventId: d.eventId === '__new' ? '' : (d.eventId || ''), updatedBy: me, updatedAt: now, _saving: true };
+    var muni = String(d.municipality || '').trim(), rawDst = String(d.destination || '').trim();
+    var dst = rawDst;
+    if (muni && muni !== 'Outside Camarines Norte'){
+      if (!dst) dst = muni + ', Camarines Norte';
+      else if (dst.toLowerCase().indexOf(muni.toLowerCase()) < 0) dst = dst + ', ' + muni;
+    }
+    d.destination = dst;
+    var fields = { dateFrom: d.dateFrom, dateTo: d.dateTo || d.dateFrom, event: d.event.trim(), destination: dst, municipality: muni, reqType: String(d.reqType || '').trim(), reqName: String(d.reqName || '').trim(), names: names, usernames: usernames, toType: d.toType === 'dayoff' ? 'dayoff' : 'regular', eventId: d.eventId === '__new' ? '' : (d.eventId || ''), updatedBy: me, updatedAt: now, _saving: true };
     var tjobs = {}; names.forEach(function(n){ var j = (TO.jobs || {})[n]; if (j) tjobs[n] = j; }); fields.jobs = tjobs; d.jobs = JSON.stringify(tjobs);
     if (TO.id){ return bg('saveTO', d, { arr: 'travelOrders', id: TO.id, patch: fields }, 'Travel order saved', 'The travel order “' + fields.event + '”'); }
     var nt = Object.assign({ id: id, toNo: '', status: 'Filed', tev: '', createdBy: me, createdAt: now }, fields);
@@ -1255,7 +1262,7 @@ function yes(v){ return v === true || v === 'on' || v === '1' || v === 'true'; }
         var all = uniq([].concat.apply([], steps.map(function(s){ return s.who; })));
         if (all.some(function(u){ var x = find(u); return !x || !x.active; })) return fail('Pick people from the list.');
         var tkF = { title: tkT.slice(0, 140), template: tpl.id, kind: tpl.name, note: String(p.note || '').trim().slice(0, 600), steps: steps, assignees: all,
-          due: /^\d{4}-\d\d-\d\d$/.test(p.due || '') ? p.due : '', eventId: String(p.eventId || ''), updatedBy: me.username, updatedAt: now };
+          due: /^\d{4}-\d\d-\d\d$/.test(p.due || '') ? p.due : '', eventId: String(p.eventId || ''), toId: String(p.toId || ''), reqType: String(p.reqType || '').trim().slice(0, 40), reqName: String(p.reqName || '').trim().slice(0, 120), updatedBy: me.username, updatedAt: now };
         if (tkX){ delete tkX.flow; delete tkX.stage; Object.assign(tkX, tkF); log(me, 'Edited a task', all.join(', '), tkF.title); return ok(me, { id: tkX.id }); }
         var tkN = Object.assign({ id: 'k' + nid(), status: 'Open', doneBy: '', doneAt: '', sentBack: null, createdBy: me.username, createdAt: now }, tkF); tasks.push(tkN);
         log(me, all.length === 1 && all[0] === me.username ? 'Added a task for themselves' : 'Gave a task', all.join(', '), tkF.title); return ok(me, { id: tkN.id });
@@ -1469,8 +1476,13 @@ function yes(v){ return v === true || v === 'on' || v === '1' || v === 'true'; }
       log(me, 'Rescheduled a day off', mu.username, was + ' to ' + p.date); return ok(me); }
     // Division leaders assign people to events; only admins and the staff themselves file travel orders.
     if ((a === 'saveTO' || a === 'deleteTO') && me.role === 'scheduler') return fail('Division leaders assign people to the event. An admin files and prepares the travel order.');
-    if (a === 'saveTO'){ var nm = String(p.names||'').split('\n').map(function(s){ return s.trim().toUpperCase(); }).filter(Boolean); if (!nm.length) return fail('Add at least one person.'); if (!String(p.event||'').trim()) return fail('Purpose is required.'); if (!String(p.destination||'').trim()) return fail('Location is required.'); if (!p.dateFrom) return fail('Pick a valid date.');
-      var tf = { dateFrom:p.dateFrom, dateTo:p.dateTo || p.dateFrom, event:p.event.trim(), destination:(p.destination||'').trim(), names:nm, toType:(p.toType === 'dayoff' ? 'dayoff' : 'regular'), eventId:String(p.eventId || ''), updatedBy:me.username, updatedAt:now };
+    if (a === 'saveTO'){ var nm = String(p.names||'').split('\n').map(function(s){ return s.trim().toUpperCase(); }).filter(Boolean); if (!nm.length) return fail('Add at least one person.'); if (!String(p.event||'').trim()) return fail('Purpose is required.'); if (!String(p.destination||'').trim() && !String(p.municipality||'').trim()) return fail('Location is required.'); if (!p.dateFrom) return fail('Pick a valid date.');
+      var muni2 = String(p.municipality || '').trim().slice(0, 60), dst2 = String(p.destination || '').trim();
+      if (muni2 && muni2 !== 'Outside Camarines Norte'){
+        if (!dst2) dst2 = muni2 + ', Camarines Norte';
+        else if (dst2.toLowerCase().indexOf(muni2.toLowerCase()) < 0) dst2 = dst2 + ', ' + muni2;
+      }
+      var tf = { dateFrom:p.dateFrom, dateTo:p.dateTo || p.dateFrom, event:p.event.trim(), destination:dst2, municipality:muni2, reqType:String(p.reqType || '').trim().slice(0, 40), reqName:String(p.reqName || '').trim().slice(0, 120), names:nm, toType:(p.toType === 'dayoff' ? 'dayoff' : 'regular'), eventId:String(p.eventId || ''), updatedBy:me.username, updatedAt:now };
       if (tf.dateTo < tf.dateFrom) return fail('The end date is before the start date.');
       var tjIn = {}; try { tjIn = p.jobs ? JSON.parse(p.jobs) : {}; } catch(eT){ tjIn = {}; } tf.jobs = {}; nm.forEach(function(n){ var j = tjIn[n]; if (JOB_NEEDS.indexOf(j) >= 0) tf.jobs[n] = j; });
       if (tf.eventId === '__new'){
@@ -1483,9 +1495,10 @@ function yes(v){ return v === true || v === 'on' || v === '1' || v === 'true'; }
         }
       }
       if (tf.eventId && !events.some(function(e){ return e.id === tf.eventId; })) tf.eventId = '';
+      var savedToId = p.id || ('t' + nid());
       if (p.id){ var ex1 = tos.filter(function(t){ return t.id === p.id; })[0]; if (!adm && me.role !== 'scheduler' && (ex1.createdBy !== me.username || ex1.status !== 'Filed')) return fail('Only admins and division leaders can edit someone else’s travel order or one that is prepared.'); Object.assign(ex1, tf); log(me, 'Edited a travel order', tf.event); }
-      else { tos.push(Object.assign({ id:'t' + nid(), toNo:'', status:'Filed', tev:'', createdBy:me.username, createdAt:now, usernames:[] }, tf)); log(me, 'Filed a travel order', tf.event, tf.dateFrom + ' · ' + nm.join(', ')); }
-      return ok(me); }
+      else { tos.push(Object.assign({ id:savedToId, toNo:'', status:'Filed', tev:'', createdBy:me.username, createdAt:now, usernames:[] }, tf)); log(me, 'Filed a travel order', tf.event, tf.dateFrom + ' · ' + nm.join(', ')); }
+      return ok(me, { id: savedToId }); }
     if (a === 'deleteTO'){ var dt = tos.filter(function(t){ return t.id === p.id; })[0]; if (!adm && (dt.createdBy !== me.username || dt.status !== 'Filed')) return fail('You can only delete your own travel orders that are not yet prepared.'); if (dt.offsetDone){ entries = entries.filter(function(e){ return !(e.toId === dt.id && e.type === 'USE'); }); log(me, 'Returned offset for a deleted day-off travel order', dt.event); } tos = tos.filter(function(t){ return t !== dt; }); log(me, 'Deleted a travel order', dt.event); return ok(me); }
     if (a === 'setPhoto'){ var phu = find(p.username); if (!phu) return fail('Employee not found.'); if (!adm && phu.username !== me.username) return fail('You can only change your own photo.');
       var ph = String(p.photo || ''); if (ph && (!/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+\/=]+$/.test(ph) || ph.length > 140000)) return fail('That picture could not be used. Try another one.');
@@ -1663,7 +1676,7 @@ function yes(v){ return v === true || v === 'on' || v === '1' || v === 'true'; }
     if (a === 'deleteDivision'){ var cc = users.filter(function(u){ return u.division === p.id; }).length; if (cc) return fail('Move the ' + cc + ' staff in this division to another division first.'); divisions = divisions.filter(function(d){ return d.id !== p.id; }); log(me, 'Deleted a division', p.id); return ok(me); }
     if (a === 'saveHoliday'){ if (!p.date || !String(p.name||'').trim()) return fail('Enter a date and a name.'); holidays = holidays.filter(function(h){ return h.date !== p.date; }); holidays.push({ date:p.date, name:p.name.trim(), kind:p.kind }); holidays.sort(function(x,y){ return x.date < y.date ? -1 : 1; }); log(me, 'Added a holiday', p.date, p.name); return ok(me); }
     if (a === 'deleteHoliday'){ holidays = holidays.filter(function(h){ return h.date !== p.date; }); log(me, 'Deleted a holiday', p.date); return ok(me); }
-    if (a === 'saveSettings'){ var cap = Number(p.carryCap), wd = Number(p.workdays); if (!(cap >= 0)) return fail('Carry-over cap must be 0 (no limit) or a number of days.'); if (!(wd >= 15 && wd <= 26)) return fail('Workdays must be a whole number from 15 to 26.'); settings = Object.assign({}, settings, { workdays: wd, carryCap: cap, wellnessDays: p.wellnessDays == null ? settings.wellnessDays : Number(p.wellnessDays), tevBudget: p.tevBudget == null ? settings.tevBudget : Number(p.tevBudget) || 0 }); log(me, 'Changed settings', '', 'Carry-over cap: ' + (cap || 'no limit') + ' · Workdays: ' + wd); return ok(me); }
+    if (a === 'saveSettings'){ var cap = Number(p.carryCap), wd = Number(p.workdays); if (!(cap >= 0)) return fail('Carry-over cap must be 0 (no limit) or a number of days.'); if (!(wd >= 15 && wd <= 26)) return fail('Workdays must be a whole number from 15 to 26.'); settings = Object.assign({}, settings, { workdays: wd, carryCap: cap, wellnessDays: p.wellnessDays == null ? settings.wellnessDays : Number(p.wellnessDays), tevBudget: p.tevBudget == null ? settings.tevBudget : Number(p.tevBudget) || 0, reqTypes: p.reqTypes == null ? (settings.reqTypes || '') : String(p.reqTypes || '').trim().slice(0, 200) }); log(me, 'Changed settings', '', 'Carry-over cap: ' + (cap || 'no limit') + ' · Workdays: ' + wd); return ok(me); }
     if (a === 'saveAccNoted'){ var nb = [String(p.name || '').trim().slice(0, 80), String(p.title || '').trim().slice(0, 80)]; if (!nb[0]) return fail('Write the name.'); settings = Object.assign({}, settings, { accNoted: nb }); log(me, 'Changed who notes accomplishment reports', '', nb.join(', ')); return ok(me); }
     if (a === 'backupToDrive'){ log(me, 'Saved a backup to Google Drive', 'Preview'); return ok(me, { url: 'https://drive.google.com/', name: 'PIO Overwatch — backup (preview)' }); }
     if (a === 'exportAll') return { ok:true, data: { exportedAt: now, exportedBy: me.username, users: users.map(pub), entries: copy(entries), divisions: copy(divisions), holidays: copy(holidays), settings: copy(settings), activity: copy(activity), travelOrders: copy(tos), leaves: copy(leaves), credits: copy(credits), tevs: copy(tevs) } };

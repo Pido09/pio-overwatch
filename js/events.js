@@ -441,18 +441,23 @@ function toView(id){
   var t = S.travelOrders.filter(function(x){ return x.id === id; })[0]; if (!t) return toast('That travel order was not found.');
   var adm = isAdmin(), mine = t.createdBy === S.me.username, canEdit = adm || (mine && t.status === 'Filed' && !isLeader());
   var ev = t.eventId && S.events.filter(function(x){ return x.id === t.eventId; })[0], cl = toDayOffClash(t).map(function(c){ return c.name; }), ents = toEntries(t);
+  var muni = typeof muniOf === 'function' ? muniOf(t) : (t.municipality || ''), req = typeof reqLabel === 'function' ? reqLabel(t) : '';
+  var tks = typeof tasksAll === 'function' ? tasksAll().filter(function(tk){ return tk.toId === t.id || (t.eventId && tk.eventId === t.eventId); }) : [];
   var row = function(k, v){ return '<div><dt>' + k + '</dt><dd>' + v + '</dd></div>'; };
   var body = '<div class="sumbox"><b>' + esc(t.event) + '</b><span>' + fRange(t.dateFrom, t.dateTo, { weekday:'short', month:'short', day:'numeric', year:'numeric' }) + (t.destination ? ' · ' + esc(t.destination) : '') + '</span></div>' +
     (isOffsetTO(t) ? '<div class="info-note">' + ic('plane') + '<span>Made for an offset or day off. The people on it are not dispatched' + (ev ? ' to the event' : '') + '.</span></div>' : '') + clashNote(t) +
     '<dl class="kvs tov">' + row('Status', toStatusPill(t) + (t.printedAt ? ' <span class="pill Confirmed">Printed ' + fDate(String(t.printedAt).slice(0, 10), { month:'short', day:'numeric' }) + '</span>' : '')) +
       row('Type', t.toType === 'dayoff' ? 'Day off (uses offset)' : 'Regular') + (t.toNo ? row('TO No.', esc(t.toNo)) : '') +
+      (muni ? row('Municipality', esc(muni)) : '') + (req ? row('Requested by', esc(req)) : '') +
       (ev ? row('Event', '<button type="button" class="lnk" data-act="evPick" data-id="' + esc(ev.id) + '">' + esc(ev.title) + '</button>') : '') +
       (adm || t.tev ? row('TEV', esc(t.tev || 'Not set')) : '') + row('Filed by', linkPerson(t.createdBy, userName(t.createdBy)) + ' · ' + ago(t.createdAt)) + '</dl>' +
     '<div class="dsec">People</div><div class="to-names">' + sortNames(t.names).map(function(n){ var ns = noShowDays(t, n); if (ns.length) return nsChip(n, ns); var nw = nsWaiting('to', t, n); if (nw.length) return nsChip(n, nw, true); var u = nameToUser(n), lab = dispName(n) + (cl.indexOf(n) >= 0 ? ' · day off' : '');
       return '<span' + (cl.indexOf(n) >= 0 ? ' class="dayoff"' : '') + '>' + linkPerson(u, lab) + '</span>'; }).join('') + '</div>' +
+    (tks.length ? '<div class="dsec">Linked tasks</div><div class="to-tks">' + tks.map(function(tk){ return '<button type="button" class="pill ' + (tk.status === 'Done' ? 'Confirmed' : 'Pending') + '" data-act="taskOpen" data-id="' + esc(tk.id) + '">' + ic('tick') + esc(tk.title) + '</button>'; }).join(' ') + '</div>' : '') +
     (ents.length ? '<div class="dsec">' + (ents.some(function(e){ return e.type === 'USE'; }) ? 'Makes these valid' : 'Offset it covers') + '</div><ul class="list">' + ents.map(function(e){ return entryRow(e, { showName: true }); }).join('') + '</ul>' : '');
   modal('Travel order', body,
     '<button type="button" class="btn btn-ghost" data-act="toCopy" data-id="' + t.id + '">' + ic('list') + 'Copy</button>' +
+    (typeof taskModal === 'function' && t.status !== 'Cancelled' && !isOffsetTO(t) ? '<button type="button" class="btn btn-ghost" data-act="toNewTask" data-id="' + t.id + '">' + ic('plus') + 'Add task</button>' : '') +
     (canEdit ? '<button type="button" class="btn btn-ghost" data-act="toEdit" data-id="' + t.id + '">' + ic('edit') + 'Edit</button>' : '') + nsBtn('to', t, '') +
     (adm ? '<button type="button" class="btn ' + (t.status === 'Filed' ? 'btn-primary' : 'btn-ghost') + '" data-act="toManage" data-id="' + t.id + '">' + ic('shield') + (t.status === 'Filed' ? 'Prepare' : 'Update') + '</button>' : '') +
     '<button type="button" class="btn ' + (adm && t.status === 'Filed' ? 'btn-ghost' : 'btn-primary') + '" data-act="close">Close</button>');
@@ -1355,18 +1360,90 @@ function viewTravel(){
 }
 var TO = { names: [] };
 function toModal(id, pre){
-  var t = S.travelOrders.filter(function(x){ return x.id === id; })[0] || Object.assign({ dateFrom: today(), dateTo: '', event: '', destination: '', names: [] }, pre || {});
-  TO = { id: t.id || '', names: t.names.slice() };
-  modal(t.id ? 'Edit travel order' : 'New travel order',
-    evLinkHtml(t) + '<div class="two"><div class="field"><label for="tf">Date</label><input class="input" id="tf" name="dateFrom" type="date" value="' + t.dateFrom + '" required></div><div class="field"><label for="tt">Until <span class="hint">(if more than one day)</span></label><input class="input" id="tt" name="dateTo" type="date" value="' + (t.dateTo !== t.dateFrom ? t.dateTo : '') + '"></div></div>' +
+  var t = S.travelOrders.filter(function(x){ return x.id === id; })[0] || Object.assign({ dateFrom: today(), dateTo: '', event: '', destination: '', municipality: '', reqType: '', reqName: '', names: [] }, pre || {});
+  var ev = t.eventId && S.events.filter(function(x){ return x.id === t.eventId; })[0];
+  var muni = typeof muniOf === 'function' ? muniOf(t) : (t.municipality || '');
+  var venue = String(t.destination || '');
+  if (muni && muni !== 'Outside Camarines Norte'){
+    venue = venue.replace(new RegExp(',?\\s*' + muni.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(,?\\s*Camarines Norte)?$', 'i'), '').trim();
+    if (venue.toLowerCase() === muni.toLowerCase()) venue = '';
+  }
+  var rType = t.reqType || (ev && ev.requester ? 'PGCN' : 'PGCN');
+  var rName = t.reqName || (ev && ev.requester) || '';
+  var rOpts = (typeof reqTypes === 'function' ? reqTypes() : ['PGCN','LGU','NGA','NGO','CSO','Others']).map(function(x){ return '<option value="' + esc(x) + '"' + (rType === x ? ' selected' : '') + '>' + esc(x) + '</option>'; }).join('');
+  var mOpts = '<option value="">Pick municipality…</option>' + (typeof CN_MUNIS !== 'undefined' ? CN_MUNIS : []).map(function(m){ return '<option value="' + esc(m) + '"' + (muni === m ? ' selected' : '') + '>' + esc(m) + '</option>'; }).join('');
+  TO = { id: t.id || '', names: t.names.slice(), step: 1 };
+  var stepper = '<div class="to-steps" role="navigation" aria-label="Travel order steps"><div class="to-prog"><i id="toProgFill" style="width:33.3%"></i></div><div class="to-step-row">' +
+    ['1. Details', '2. Location', '3. People'].map(function(lb, idx){ var n = idx + 1; return '<button type="button" class="to-step" data-act="toStepJump" data-s="' + n + '"' + (n === 1 ? ' aria-current="step"' : '') + '>' + lb + '</button>'; }).join('') +
+    '</div></div>';
+  var s1 = '<div class="to-pane" data-step="1">' + evLinkHtml(t) +
+    '<div class="two"><div class="field"><label for="tf">Date</label><input class="input" id="tf" name="dateFrom" type="date" value="' + t.dateFrom + '" required></div><div class="field"><label for="tt">Until <span class="hint">(if more than one day)</span></label><input class="input" id="tt" name="dateTo" type="date" value="' + (t.dateTo !== t.dateFrom ? t.dateTo : '') + '"></div></div>' +
     '<fieldset class="field" style="border:0;padding:0;margin:0"><legend class="label" style="margin-bottom:6px">Type of travel order</legend><div class="seg">' + [['regular','Regular','Official work or event'],['dayoff','Day off','Uses offset']].map(function(o, i){ return '<input type="radio" name="toType" id="tty' + i + '" value="' + o[0] + '"' + ((t.toType || 'regular') === o[0] ? ' checked' : '') + '><label for="tty' + i + '"><b>' + o[1] + '</b><small>' + o[2] + '</small></label>'; }).join('') + '</div><span class="hint">A day-off travel order is the paper for using offset. Preparing it deducts 1 day per person for each date.</span></fieldset>' +
     '<div class="field"><label for="te">Purpose</label><input class="input" id="te" name="event" maxlength="200" value="' + esc(t.event) + '" placeholder="e.g. To cover the Provincial Board regular session" required><span class="hint">Copied exactly as you type it.</span></div>' +
-    '<div class="field"><label for="tdst">Location</label><input class="input" id="tdst" name="destination" maxlength="120" value="' + esc(t.destination) + '" placeholder="e.g. Brgy. Gubat, Daet, Camarines Norte" required><span class="hint">Copied as: Purpose in Location on Date.</span></div>' +
+    '<div class="two"><div class="field"><label for="trqt">Requested by</label><select class="input" id="trqt" name="reqType">' + rOpts + '</select></div><div class="field"><label for="trqn">Office / group <span class="hint">(optional)</span></label><input class="input" id="trqn" name="reqName" maxlength="120" value="' + esc(rName) + '" placeholder="e.g. PDRRMO, Red Cross"></div></div></div>';
+  var s2 = '<div class="to-pane" data-step="2" hidden>' +
+    '<div class="field"><label for="tmuni">Municipality</label><select class="input" id="tmuni" name="municipality">' + mOpts + '</select><span class="hint">Used to track municipalities covered across months and years.</span></div>' +
+    '<div class="field"><label for="tdst">Venue / Barangay</label><input class="input" id="tdst" name="destination" maxlength="120" value="' + esc(venue) + '" placeholder="e.g. Nathaniel Hotel or Brgy. Gubat"><span class="hint" id="toLocPrev"></span></div></div>';
+  var s3 = '<div class="to-pane" data-step="3" hidden>' +
     '<div class="field"><label for="tp">People to be dispatched</label><div class="picker"><div class="chips" id="toChips"></div><input class="input" id="tp" autocomplete="off" placeholder="Type a name, then pick or press Enter" role="combobox" aria-autocomplete="list" aria-controls="toSug" aria-expanded="false"><ul class="sug" id="toSug" role="listbox" hidden></ul></div>' +
-      '<div class="row-btns"><button type="button" class="btn btn-sm btn-ghost" data-act="toAddMe">' + ic('plus') + 'Add me</button><span class="hint">Names are saved in capital letters, ready to paste into the document.</span></div></div><div id="toWarn"></div>',
-    (t.id ? '<button type="button" class="btn btn-danger" data-act="toDelete" data-id="' + t.id + '" style="margin-right:auto">' + ic('trash') + 'Delete</button>' : '') + '<button type="button" class="btn btn-ghost" data-act="close">Cancel</button><button class="btn btn-primary" type="submit">' + (t.id ? 'Save changes' : 'File travel order') + '</button>', 'saveTO');
-  drawChips();
+    '<div class="row-btns"><button type="button" class="btn btn-sm btn-ghost" data-act="toAddMe">' + ic('plus') + 'Add me</button><span class="hint">Names are saved in capital letters, ready to paste into the document.</span></div></div><div id="toWarn"></div></div>';
+  modal(t.id ? 'Edit travel order' : 'New travel order', stepper + s1 + s2 + s3,
+    (t.id ? '<button type="button" class="btn btn-danger" data-act="toDelete" data-id="' + t.id + '" style="margin-right:auto">' + ic('trash') + 'Delete</button>' : '') +
+    '<button type="button" class="btn btn-ghost" data-act="close" id="toBtnCancel">Cancel</button>' +
+    '<button type="button" class="btn btn-ghost" data-act="toStepPrev" id="toBtnPrev" hidden>Back</button>' +
+    '<button type="button" class="btn btn-primary" data-act="toStepNext" id="toBtnNext">Next</button>' +
+    '<button class="btn btn-primary" type="submit" id="toBtnSubmit" hidden>' + (t.id ? 'Save changes' : 'File travel order') + '</button>', 'saveTO');
+  toLocSync(); drawChips();
 }
+function toLocSync(){
+  var m = (document.getElementById('tmuni') || {}).value || '', v = ((document.getElementById('tdst') || {}).value || '').trim(), p = document.getElementById('toLocPrev');
+  if (!p) return;
+  var out = v;
+  if (m && m !== 'Outside Camarines Norte') out = !v ? m + ', Camarines Norte' : (v.toLowerCase().indexOf(m.toLowerCase()) < 0 ? v + ', ' + m : v);
+  p.textContent = out ? 'Prints as: ' + out : 'Pick a municipality or enter a venue.';
+}
+function toStepGo(n, force){
+  var f = document.querySelector('#modal form[data-form="saveTO"]'); if (!f) return;
+  var err = document.getElementById('merr'); if (err) err.textContent = '';
+  if (!force && n > TO.step){
+    if (TO.step === 1){
+      var df = (f.querySelector('#tf') || {}).value, dt = (f.querySelector('#tt') || {}).value, ev = ((f.querySelector('#te') || {}).value || '').trim();
+      if (!df){ if (err) err.textContent = 'Pick a date.'; return; }
+      if (dt && dt < df){ if (err) err.textContent = 'The end date is before the start date.'; return; }
+      if (!ev){ if (err) err.textContent = 'Purpose is required.'; var ei = f.querySelector('#te'); if (ei) ei.focus(); return; }
+    }
+    if (TO.step === 2 && n > 2){
+      var mu = (f.querySelector('#tmuni') || {}).value || '', ds = ((f.querySelector('#tdst') || {}).value || '').trim();
+      if (!mu && !ds){ if (err) err.textContent = 'Pick a municipality or enter a venue.'; return; }
+    }
+  }
+  TO.step = Math.max(1, Math.min(3, n));
+  f.querySelectorAll('.to-pane').forEach(function(p){ p.hidden = +p.dataset.step !== TO.step; });
+  f.querySelectorAll('.to-step').forEach(function(b){ var s = +b.dataset.s; if (s === TO.step) b.setAttribute('aria-current', 'step'); else b.removeAttribute('aria-current'); b.classList.toggle('is-done', s < TO.step); });
+  var fill = document.getElementById('toProgFill'); if (fill) fill.style.width = (TO.step / 3 * 100) + '%';
+  var bPrev = document.getElementById('toBtnPrev'), bNext = document.getElementById('toBtnNext'), bSub = document.getElementById('toBtnSubmit');
+  if (bPrev) bPrev.hidden = TO.step === 1;
+  if (bNext) bNext.hidden = TO.step === 3;
+  if (bSub) bSub.hidden = TO.step !== 3;
+}
+document.addEventListener('click', function(ev){
+  var t = ev.target.closest('[data-act="toStepNext"],[data-act="toStepPrev"],[data-act="toStepJump"],[data-act="toNewTask"]'); if (!t) return;
+  var a = t.dataset.act;
+  if (a === 'toStepNext') return toStepGo((TO.step || 1) + 1);
+  if (a === 'toStepPrev') return toStepGo((TO.step || 1) - 1, true);
+  if (a === 'toStepJump') return toStepGo(+t.dataset.s, +t.dataset.s < (TO.step || 1));
+  if (a === 'toNewTask'){
+    var to = S.travelOrders.filter(function(x){ return x.id === t.dataset.id; })[0]; if (!to || typeof taskModal !== 'function') return;
+    var jobs = typeof toJobs === 'function' ? toJobs(to) : {}, jVals = Object.keys(jobs).map(function(k){ return jobs[k]; });
+    var tpl = jVals.indexOf('Video Documentation') >= 0 ? 'video' : jVals.indexOf('Photo Documentation') >= 0 ? 'photo' : jVals.indexOf('News and Write-up') >= 0 ? 'release' : 'pubmat';
+    var cleanT = String(to.event || '').replace(/^to\s+(cover|document|livestream|attend|join|assist( in)?|serve as emcee (for|of)|emcee|facilitate|support)\s+(the\s+)?/i, '');
+    cleanT = cleanT.charAt(0).toUpperCase() + cleanT.slice(1);
+    closeModal();
+    taskModal(null, { toId: to.id, eventId: to.eventId || '', title: cleanT, due: to.dateTo || to.dateFrom, reqType: to.reqType || 'PGCN', reqName: to.reqName || '', assignees: (to.usernames || []).slice(), template: tpl });
+  }
+});
+document.addEventListener('input', function(ev){ if (ev.target && (ev.target.id === 'tdst' || ev.target.id === 'tmuni')) toLocSync(); });
+document.addEventListener('change', function(ev){ if (ev.target && ev.target.id === 'tmuni') toLocSync(); });
 function drawChips(){
   var box = document.getElementById('toChips'); if (!box) return;
   box.innerHTML = TO.names.map(function(n, i){ return '<span class="chip on">' + esc(n) + '<button type="button" data-act="toDrop" data-i="' + i + '" aria-label="Remove ' + esc(n) + '">' + ic('x') + '</button></span>'; }).join('');

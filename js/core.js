@@ -180,6 +180,24 @@ function toast(msg){ var t = document.getElementById('toast'); t.textContent = m
    Step types: work (someone does it), proof (someone other than the writer reads it), post (it goes out). */
 /* jobs a person can be tagged with on an event or travel order (the same words as an event's needs) */
 var JOB_NEEDS = ['Photo Documentation', 'Video Documentation', 'Livestreaming', 'News and Write-up', 'Emcee or Hosting'];
+var CN_MUNIS = ['Basud', 'Capalonga', 'Daet', 'Jose Panganiban', 'Labo', 'Mercedes', 'Paracale', 'San Lorenzo Ruiz', 'San Vicente', 'Santa Elena', 'Talisay', 'Vinzons', 'Outside Camarines Norte'];
+var REQ_TYPES = ['PGCN', 'LGU', 'NGA', 'NGO', 'CSO', 'Others'];
+function reqTypes(){
+  var extra = String((S.settings && S.settings.reqTypes) || '').split(',').map(function(s){ return s.trim(); }).filter(Boolean);
+  var out = REQ_TYPES.slice();
+  extra.forEach(function(x){ if (out.indexOf(x) < 0) out.splice(out.length - 1, 0, x); });
+  return out;
+}
+function muniOf(t){
+  if (!t) return '';
+  if (t.municipality) return t.municipality;
+  var d = String(t.destination || '');
+  for (var i = 0; i < 12; i++){
+    if (new RegExp('\\b' + CN_MUNIS[i].replace(/\s+/g, '\\s+') + '\\b', 'i').test(d)) return CN_MUNIS[i];
+  }
+  return /\b(naga|legazpi|manila|quezon city|makati|pasay|cebu|davao|sorsogon|albay|camarines sur|catanduanes|masbate)\b/i.test(d) ? 'Outside Camarines Norte' : '';
+}
+function reqLabel(r){ if (!r || !r.reqType) return ''; return r.reqName ? r.reqType + ' · ' + r.reqName : r.reqType; }
 var TASK_TPL = [
   { id: 'pubmat', name: 'Pubmat', icon: 'pen', steps: [['Design', 'Graphic artist', 'work'], ['Caption', 'Writer', 'work'], ['Proofreading', 'Writer', 'proof'], ['Posting', '', 'post']] },
   { id: 'release', name: 'Press release', icon: 'edit', steps: [['Design', 'Graphic artist', 'work'], ['Caption', 'Writer', 'work'], ['Proofreading', 'Writer', 'proof'], ['Posting', '', 'post']] },

@@ -627,6 +627,23 @@ withState(Object.assign({}, base, { me: users[0] }), function(){
   const qr = G.accQuarterRange('2026-Q4');
   check('accQuarterRange and accQuarterShift compute Q4 and next quarter',
     qr[0] === '2026-10-01' && qr[1] === '2026-12-31' && G.accQuarterShift('2026-Q4', 1) === '2027-Q1');
+
+  // Municipality dropdown, Requester tracking, and Travel Order <-> Task linking
+  check('muniOf detects Camarines Norte municipalities and Outside Camarines Norte',
+    G.muniOf({ destination: 'Brgy. Gubat, Daet, Camarines Norte' }) === 'Daet' &&
+    G.muniOf({ destination: 'Naga City' }) === 'Outside Camarines Norte');
+  const sto = Ea.run('adm', 'saveTO', { dateFrom: '2026-12-15', dateTo: '2026-12-15', event: 'To cover Caravan', municipality: 'Labo', destination: 'Municipal Gym', reqType: 'LGU', reqName: 'Labo LGU', names: 'JUAN DELA CRUZ' });
+  const toRec = Ea.dump().tos.filter(function(t){ return t.event === 'To cover Caravan'; })[0];
+  check('saveTO stores municipality, combined destination, reqType, and reqName',
+    sto.ok && toRec && toRec.municipality === 'Labo' && /Labo/.test(toRec.destination) && toRec.reqType === 'LGU' && toRec.reqName === 'Labo LGU', toRec);
+  const stk = Ea.run('adm', 'saveTask', { title: 'Video: Caravan', template: 'video', toId: toRec.id, reqType: 'LGU', reqName: 'Labo LGU', who: [['staff1'], ['staff1'], [], []] });
+  const tkRec = Ea.dump().tasks.filter(function(t){ return t.title === 'Video: Caravan'; })[0];
+  check('saveTask stores toId, reqType, and reqName',
+    stk.ok && tkRec && tkRec.toId === toRec.id && tkRec.reqType === 'LGU' && tkRec.reqName === 'Labo LGU', tkRec);
+  G.S.travelOrders = Ea.dump().tos;
+  const geo = G.accMuniReqStats('2026-12-01', '2026-12-31', '');
+  check('accMuniReqStats tallies municipalities covered and requester counts',
+    geo.munis.Labo === 1 && geo.reqs.LGU === 1 && geo.coveredN >= 1, geo);
 })();
 
 report();
