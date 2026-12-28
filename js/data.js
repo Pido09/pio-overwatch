@@ -302,10 +302,11 @@ document.addEventListener('submit', function(ev){
     if (!d.dateFrom) return bad(errId, 'Pick a date.');
     if (d.dateTo && d.dateTo < d.dateFrom) return bad(errId, 'The end date is before the start date.');
     if (!String(d.event || '').trim()) return bad(errId, 'Purpose is required.');
-    if (!String(d.destination || '').trim()) return bad(errId, 'Location is required.');
+    var muni = String(d.municipality || '').trim(), rawDst = String(d.destination || '').trim();
+    if (muni === 'Outside Camarines Norte' && !rawDst) return bad(errId, 'Enter the city or venue outside Camarines Norte.');
+    if (!rawDst && !muni) return bad(errId, 'Pick a municipality or enter a venue.');
     if (!TO.names.length) return bad(errId, 'Add at least one person.');
     var names = TO.names.slice(), usernames = names.map(function(n){ var x = S.users.filter(function(u){ return sameName(u.name, n); })[0]; return x ? x.username : null; }).filter(Boolean);
-    var muni = String(d.municipality || '').trim(), rawDst = String(d.destination || '').trim();
     var dst = rawDst;
     if (muni && muni !== 'Outside Camarines Norte'){
       if (!dst) dst = muni + ', Camarines Norte';
@@ -1478,6 +1479,7 @@ function yes(v){ return v === true || v === 'on' || v === '1' || v === 'true'; }
     if ((a === 'saveTO' || a === 'deleteTO') && me.role === 'scheduler') return fail('Division leaders assign people to the event. An admin files and prepares the travel order.');
     if (a === 'saveTO'){ var nm = String(p.names||'').split('\n').map(function(s){ return s.trim().toUpperCase(); }).filter(Boolean); if (!nm.length) return fail('Add at least one person.'); if (!String(p.event||'').trim()) return fail('Purpose is required.'); if (!String(p.destination||'').trim() && !String(p.municipality||'').trim()) return fail('Location is required.'); if (!p.dateFrom) return fail('Pick a valid date.');
       var muni2 = String(p.municipality || '').trim().slice(0, 60), dst2 = String(p.destination || '').trim();
+      if (muni2 === 'Outside Camarines Norte' && !dst2) return fail('Enter the city or venue outside Camarines Norte.');
       if (muni2 && muni2 !== 'Outside Camarines Norte'){
         if (!dst2) dst2 = muni2 + ', Camarines Norte';
         else if (dst2.toLowerCase().indexOf(muni2.toLowerCase()) < 0) dst2 = dst2 + ', ' + muni2;

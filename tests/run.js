@@ -644,6 +644,11 @@ withState(Object.assign({}, base, { me: users[0] }), function(){
   const geo = G.accMuniReqStats('2026-12-01', '2026-12-31', '');
   check('accMuniReqStats tallies municipalities covered and requester counts',
     geo.munis.Labo === 1 && geo.reqs.LGU === 1 && geo.coveredN >= 1, geo);
+  const stoMuniOnly = Ea.run('adm', 'saveTO', { dateFrom: '2026-12-16', dateTo: '2026-12-16', event: 'To cover Market', municipality: 'Daet', destination: '', names: 'JUAN DELA CRUZ' });
+  const toDaet = Ea.dump().tos.filter(function(t){ return t.event === 'To cover Market'; })[0];
+  check('saveTO accepts municipality-only location and rejects blank Outside Camarines Norte',
+    stoMuniOnly.ok && toDaet && toDaet.destination === 'Daet, Camarines Norte' &&
+    !Ea.run('adm', 'saveTO', { dateFrom: '2026-12-16', dateTo: '2026-12-16', event: 'Trip', municipality: 'Outside Camarines Norte', destination: '', names: 'JUAN DELA CRUZ' }).ok, toDaet);
 })();
 
 report();

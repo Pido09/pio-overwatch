@@ -1406,15 +1406,16 @@ function toStepGo(n, force){
   var f = document.querySelector('#modal form[data-form="saveTO"]'); if (!f) return;
   var err = document.getElementById('merr'); if (err) err.textContent = '';
   if (!force && n > TO.step){
-    if (TO.step === 1){
+    if (n >= 2){
       var df = (f.querySelector('#tf') || {}).value, dt = (f.querySelector('#tt') || {}).value, ev = ((f.querySelector('#te') || {}).value || '').trim();
-      if (!df){ if (err) err.textContent = 'Pick a date.'; return; }
-      if (dt && dt < df){ if (err) err.textContent = 'The end date is before the start date.'; return; }
-      if (!ev){ if (err) err.textContent = 'Purpose is required.'; var ei = f.querySelector('#te'); if (ei) ei.focus(); return; }
+      if (!df){ toStepGo(1, true); if (err) err.textContent = 'Pick a date.'; return; }
+      if (dt && dt < df){ toStepGo(1, true); if (err) err.textContent = 'The end date is before the start date.'; return; }
+      if (!ev){ toStepGo(1, true); if (err) err.textContent = 'Purpose is required.'; var ei = f.querySelector('#te'); if (ei) ei.focus(); return; }
     }
-    if (TO.step === 2 && n > 2){
+    if (n >= 3){
       var mu = (f.querySelector('#tmuni') || {}).value || '', ds = ((f.querySelector('#tdst') || {}).value || '').trim();
-      if (!mu && !ds){ if (err) err.textContent = 'Pick a municipality or enter a venue.'; return; }
+      if (mu === 'Outside Camarines Norte' && !ds){ toStepGo(2, true); if (err) err.textContent = 'Enter the city or venue outside Camarines Norte.'; var di = f.querySelector('#tdst'); if (di) di.focus(); return; }
+      if (!mu && !ds){ toStepGo(2, true); if (err) err.textContent = 'Pick a municipality or enter a venue.'; return; }
     }
   }
   TO.step = Math.max(1, Math.min(3, n));
@@ -1426,6 +1427,12 @@ function toStepGo(n, force){
   if (bNext) bNext.hidden = TO.step === 3;
   if (bSub) bSub.hidden = TO.step !== 3;
 }
+document.addEventListener('submit', function(ev){
+  var f = ev.target && ev.target.closest && ev.target.closest('form[data-form="saveTO"]');
+  if (!f || (TO.step || 1) >= 3) return;
+  ev.preventDefault(); ev.stopImmediatePropagation();
+  toStepGo((TO.step || 1) + 1);
+}, true);
 document.addEventListener('click', function(ev){
   var t = ev.target.closest('[data-act="toStepNext"],[data-act="toStepPrev"],[data-act="toStepJump"],[data-act="toNewTask"]'); if (!t) return;
   var a = t.dataset.act;

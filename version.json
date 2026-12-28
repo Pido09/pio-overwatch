@@ -1,7 +1,6 @@
 {
-  "ver": "v154",
+  "ver": "v155",
   "notes": [
-    "Added Municipality dropdown, Requester tracking, and 3-step Travel Order wizard",
-    "Connected Travel Orders and Tasks with linked follow-up tasks and coverage stats"
+    "Fixed Travel Order wizard step validation, Enter-to-advance, and municipality-only locations"
   ]
 }
