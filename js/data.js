@@ -75,12 +75,12 @@ function newsItems(){
   S.entries.forEach(function(e){
     if (e.username !== me || !after(e.reviewedAt) || e.reviewedBy === me) return;
     var ok = e.status === 'Confirmed', use = e.type === 'USE';
-    out.push({ at: e.reviewedAt, k: ok ? 'ok' : 'del', ic: ok ? 'check' : 'x', go: 'data-entry="' + e.id + '"',
+    out.push({ at: e.reviewedAt, k: ok ? 'ok' : 'del', ic: ok ? 'check' : 'x', go: 'data-entry="' + esc(e.id) + '"',
       t: (use ? 'Your day off on ' + fDate(e.date) : 'Your offset “' + (e.event || e.category) + '”') + (ok ? (use ? ' was approved' : ' was confirmed') : ' was rejected' + (e.note ? ': ' + e.note : '')) });
   });
   S.travelOrders.forEach(function(t){
     if (!after(t.statusAt) || !(t.usernames || []).concat([t.createdBy]).some(function(u){ return u === me; }) || isAdmin()) return;
-    out.push({ at: t.statusAt, k: t.status === 'Cancelled' ? 'del' : 'ok', ic: 'route', go: 'data-act="toView" data-id="' + t.id + '"', t: 'Travel order “' + t.event + '” is ' + t.status.toLowerCase() + (t.status === 'Prepared' && t.tev === 'Yes' ? ' · TEV will be made' : '') });
+    out.push({ at: t.statusAt, k: t.status === 'Cancelled' ? 'del' : 'ok', ic: 'route', go: 'data-act="toView" data-id="' + esc(t.id) + '"', t: 'Travel order “' + t.event + '” is ' + t.status.toLowerCase() + (t.status === 'Prepared' && t.tev === 'Yes' ? ' · TEV will be made' : '') });
   });
   (S.tevs || []).forEach(function(v){
     if (v.username !== me || !after(v.statusAt) || isAdmin()) return;
@@ -389,6 +389,7 @@ function updateBar(on){
   b.hidden = !on; W.shown = on;
 }
 function checkNew(){
+  if (FIRE) return;
   if (!S.me || document.visibilityState !== 'visible' || Q.ops.length || W.shown) return;
   call('ping').then(function(r){ if (r && r.lastWrite && S.lastWrite && r.lastWrite > S.lastWrite + 1000) updateBar(true); }, function(){});
 }
@@ -517,6 +518,9 @@ var Fire = (function(){
     var jobs = Object.keys(COLS).map(function(c){
       return new Promise(function(res){
         var q, own = PRIVATE[c] && !adm && !(c === 'accomps' && lead), first = true;
+        // if this account gained wider visibility (e.g. promoted to admin/leader), clear prior own-only sync cursor so historical records load
+        if (store[c].own && !own){ store[c].since = 0; store[c].docs = {}; }
+        store[c].own = !!own;
         if (own) q = F.query(F.collection(db, c), F.where('username', '==', me));
         else q = F.query(F.collection(db, c), F.where('_t', '>', F.Timestamp.fromMillis(Math.max(0, (store[c].since || 0) - 5000))));
         unsub.push(F.onSnapshot(q, function(snap){
@@ -675,7 +679,7 @@ var Fire = (function(){
       var r = Mock.engine.run(me, action, p);
       if (!r.ok){
         var op = p && p._op && String(p._op).replace(/[^A-Za-z0-9_-]/g, '');
-        if (op && Object.keys(COLS).some(function(c){ return Object.keys(store[c].docs).some(function(id){ return id.indexOf(op + '-') === 0; }); })) return ok(true, fresh());
+        if (op && Object.keys(COLS).some(function(c){ return Object.keys(store[c].docs).some(function(id){ var k = id.indexOf(op + '-'); return k >= 0 && k <= 2; }); })) return ok(true, fresh());
         return r;
       }
       if (patch) patch(Mock.engine.dump());
@@ -724,7 +728,7 @@ var Fire = (function(){
     var u = store.users.docs[username]; if (!u) return Promise.resolve(fail('Employee not found.'));
     return loginOf(username).then(function(l){
       return makeAccount(username, pin, l ? (l.k || 0) + 1 : 0).then(function(acct){
-        var extra = [{ c: 'logins', id: username, data: { email: acct.email, uid: acct.uid, k: acct.k } }];
+        var extra = [{ c: 'logins', id: username, data: { email: acct.email, uid: acct.uid, k: acct.k }, merge: true }];
         if (u.uid) extra.push({ c: 'members', id: u.uid, hard: true });
         return run('resetPin', { username: username, pin: pin }, extra, function(dump){ dump.users.forEach(function(x){ if (x.username === username) x.uid = acct.uid; }); });
       });
@@ -854,7 +858,7 @@ var Fire = (function(){
     if (!String(p.name || '').trim()) return Promise.resolve(fail('Full name is required.'));
     return loginOf(u).then(function(l){
       return makeAccount(u, p.pin, l ? (l.k || 0) + 1 : 0).then(function(acct){
-        return run('addUser', Object.assign({}, p, { username: u }), [{ c: 'logins', id: u, data: { email: acct.email, uid: acct.uid, k: acct.k } }],
+        return run('addUser', Object.assign({}, p, { username: u }), [{ c: 'logins', id: u, data: { email: acct.email, uid: acct.uid, k: acct.k, name: String(p.name || '').trim(), division: p.division || '', active: true }, merge: true }],
           function(dump){ dump.users.forEach(function(x){ if (x.username === u) x.uid = acct.uid; }); });
       });
     });
@@ -1603,7 +1607,7 @@ function yes(v){ return v === true || v === 'on' || v === '1' || v === 'true'; }
       var cut = 0; if (p.status === 'Prepared' && st2.toType === 'dayoff' && !st2.offsetDone && !st2.useEntryId){
         // the days to take: exactly the ones ticked when preparing (older apps send none: then every day, as before)
         var pick = null; try { pick = p.dayoffDays != null ? JSON.parse(p.dayoffDays) : null; } catch(e9){ pick = null; }
-        st2.names.forEach(function(nm3){ var u3 = users.filter(function(x){ return sameName(x.name, nm3); })[0]; if (!u3) return;
+        st2.names.forEach(function(nm3){ var u3 = users.filter(function(x){ return sameName(x.name, nm3); })[0]; if (!u3 || isCos(u3)) return;
           for (var dd = st2.dateFrom; dd <= st2.dateTo; dd = addDays(dd, 1)){
             if (pick && pick.indexOf(u3.username + '|' + dd) < 0) continue;
             var had = entries.filter(function(e){ return e.username === u3.username && e.type === 'USE' && e.date === dd && e.status !== 'Rejected' && !e._del; })[0];

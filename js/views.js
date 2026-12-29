@@ -66,7 +66,7 @@ function render(){
   var tabs = isAdmin() ? nav.slice(0, 4) : nav.filter(navMain).slice(0, 4);
   var tabMore = nav.length > tabs.length;
   var views = { pub: viewPub, tasks: viewTasks, dashboard: viewDashboard, log: viewLog, approvals: viewApprovals, calendar: viewCalendar, events: viewCalendar, inventory: viewInventory, monthly: viewMonthly, records: viewRecords, staff: viewStaff, settings: viewSettings, availability: viewCalendar, travel: viewTravel, leaves: viewLeaves, tev: viewTEV, accomp: typeof viewAccomp === 'function' ? viewAccomp : viewDashboard };
-  if (!views[S.view] || ((['staff','approvals','settings'].indexOf(S.view) >= 0 && !isAdmin()) || (S.view === 'inventory' && !inProd()))) S.view = 'dashboard';
+  if (!views[S.view] || ((['staff','approvals','settings'].indexOf(S.view) >= 0 && !isAdmin()) || (S.view === 'inventory' && !inProd()) || (S.view === 'pub' && !(typeof pubCanSee === 'function' && pubCanSee())))) S.view = 'dashboard';
   var v = views[S.view]();
   var myDiv = divOf(S.me.division), y = window.scrollY, same = S.view === S.lastView && !!app.querySelector('.shell'), kept = same ? keepForm(app) : null;
   S.lastView = S.view;
@@ -439,9 +439,10 @@ function viewDashboard(){
   var actions = (adm ? '<button class="btn btn-ghost" data-act="personAdd" data-u="' + esc((staffPick(staff) || S.me).username) + '">' + ic('plus') + 'Offset for staff</button>' : '') + '<button class="btn btn-sun" data-act="requestModal">' + ic('plane') + (isCOS() ? 'Request day off' : 'Use offset') + '</button>';
   var yrNow = today().slice(0, 4), bkRem = adm && today().slice(5, 7) === '12' && lGet('pio_bk_rem_' + yrNow) !== '1'
     ? '<div class="span-12 info-note" style="justify-content:space-between;flex-wrap:wrap">' + ic('drive') + '<span style="flex:1;min-width:200px"><b>Year-end backup reminder:</b> Download a backup copy of office records in Settings.</span><span class="row-btns"><button type="button" class="btn btn-sm btn-ghost" data-act="exportJson">' + ic('download') + 'Backup (.json)</button><button type="button" class="btn btn-sm btn-ghost" data-act="bkDismiss">Dismiss</button></span></div>' : '';
+  var dd = S.dashDiv !== 'all' ? divOf(S.dashDiv) : null; if (S.dashDiv !== 'all' && !dd) S.dashDiv = 'all';
   return { eyebrow: fDate(today(), { weekday:'long', month:'long', day:'numeric', year:'numeric' }),
     title: greeting() + ', ' + esc(S.me.name.split(' ')[0]) + '!',
-    sub: (adm ? officeToday() + (S.dashDiv === 'all' ? '' : ' · ' + esc(divOf(S.dashDiv).short)) : (S.me.division ? divChip(S.me.division) : '')) + (function(){ var q = quip(); return q ? ' ' + esc(q) : ''; })(),
+    sub: (adm ? officeToday() + (dd ? ' · ' + esc(dd.short) : '') : (S.me.division ? divChip(S.me.division) : '')) + (function(){ var q = quip(); return q ? ' ' + esc(q) : ''; })(),
     actions: actions, body: '<div class="grid dash">' + bkRem + (html || '<div class="span-12 panel">' + empty('sliders', 'Your dashboard is empty', 'Turn widgets back on to see your numbers.', '<button class="btn btn-primary" data-act="customize">Customize</button>') + '</div>') + '</div>' +
       (html ? '<div class="dash-foot"><button class="btn btn-sm btn-ghost" data-act="customize">' + ic('sliders') + 'Customize dashboard</button></div>' : '') };
 }
@@ -658,7 +659,8 @@ function viewMonthly(){
   var m = S.mon || curMonth(), adm = isAdmin(), open = m >= curMonth(), cap = S.settings.carryCap, nm = fDate(nextMonthStart(m), { month:'short', day:'numeric' });
   var status = open ? '<span class="pill Pending">Counting · closes ' + nm + '</span>' : '<span class="pill Confirmed">Counted</span>';
   var nav = '<div class="cal-nav"><button class="icon-btn" data-act="monPrev" aria-label="Previous month">' + ic('left') + '</button><h2>' + fMonth(m) + '</h2><button class="icon-btn" data-act="monNext" aria-label="Next month"' + (m >= curMonth() ? ' disabled' : '') + '>' + ic('right') + '</button></div>';
-  var body, head = '<div class="print-head"><img src="' + LOGO + '" alt=""><div><b>Provincial Information Office · Camarines Norte</b><div>Offset report · ' + fMonth(m) + (S.dashDiv !== 'all' ? ' · ' + esc(divOf(S.dashDiv).name) : '') + '</div></div></div>';
+  var dd = S.dashDiv !== 'all' ? divOf(S.dashDiv) : null; if (S.dashDiv !== 'all' && !dd) S.dashDiv = 'all';
+  var body, head = '<div class="print-head"><img src="' + LOGO + '" alt=""><div><b>Provincial Information Office · Camarines Norte</b><div>Offset report · ' + fMonth(m) + (dd ? ' · ' + esc(dd.name) : '') + '</div></div></div>';
   if (adm){
     var rows = monthRows(m), tot = { open: 0, forfeit: 0, earned: 0, used: 0, close: 0, pending: 0 };
     rows.forEach(function(r){ Object.keys(tot).forEach(function(k){ tot[k] += r.s[k]; }); });
@@ -1001,9 +1003,9 @@ function dayOffEnd(e){
   return end;
 }
 /* is this person on a day off (approved or requested) on this date? */
-function dayOffOn(u, d){
+function dayOffOn(u, d, confirmedOnly){
   if (isWeekend(d) || holidayOn(d)) return null;
-  var hit = S.entries.filter(function(e){ if (e.username !== u || e.type !== 'USE' || e.status === 'Rejected') return false; return e.date <= d && dayOffEnd(e) >= d; })[0];
+  var hit = S.entries.filter(function(e){ if (e.username !== u || e.type !== 'USE' || (confirmedOnly ? e.status !== 'Confirmed' : e.status === 'Rejected')) return false; return e.date <= d && dayOffEnd(e) >= d; })[0];
   if (hit) return hit;
   var b = (S.board || []).filter(function(x){ return x.kind === 'off' && x.username === u && x.from <= d && (x.to || x.from) >= d; })[0];
   return b ? { username: u, type: 'USE', date: b.from, status: 'Confirmed' } : null;
@@ -1037,6 +1039,7 @@ document.addEventListener('change', function(ev){ if (ev.target.name === 'ev' &&
 function offsetPromptFor(u, date){
   var n = 0;
   (function tick(){
+    if (document.querySelector('#modal .scrim')) return;
     var busy = typeof Q !== 'undefined' && (Q.ops.length || Q.busy);
     var e = S.entries.filter(function(x){ return x.username === u && x.type === 'USE' && x.status === 'Confirmed' && x.date === date && !x._saving; }).sort(function(a, b){ return a.createdAt < b.createdAt ? 1 : -1; })[0];
     if (!busy && e){ if (needsTO(e) && toState(e) !== 'ok') offsetTOModal(e); return; }

@@ -1,7 +1,7 @@
 {
-  "ver": "v156",
+  "ver": "v157",
   "notes": [
-    "Fixed Travel Order Step 2 event validation and auto-fill",
-    "Added recurring series cancel, linked task badges on Travel Orders, and year-end backup reminder"
+    "Added 3-step Event wizard that continues straight into Travel Order",
+    "Fixed security, Firestore rules, push alerts, proofreading, printing and mobile bugs"
   ]
 }

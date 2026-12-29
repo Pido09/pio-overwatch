@@ -384,9 +384,17 @@ function accCollateRange(un, d1, d2, sumAll){
     var tosDone = {};
     S.events.forEach(function(e){
       if (e.status === 'Cancelled' || e._del) return;
-      evLinked(e).forEach(function(t){ tosDone[t.id] = 1; });
       var ds = evDays(e).filter(function(d){ return d >= m1 && d <= m2 && accEvDone(e, un, u, d); });
       if (!ds.length) return;
+      var eDays = evDays(e);
+      evLinked(e).forEach(function(t){
+        var tFrom = t.dateFrom < m1 ? m1 : t.dateFrom, tTo = (t.dateTo || t.dateFrom) > m2 ? m2 : (t.dateTo || t.dateFrom);
+        var hasUncovered = false;
+        for (var td0 = tFrom; td0 <= tTo; td0 = addDays(td0, 1)){
+          if (eDays.indexOf(td0) < 0 && !dayOffOn(un, td0, true)){ hasUncovered = true; break; }
+        }
+        if (!hasUncovered) tosDone[t.id] = 1;
+      });
       var job = evJobs(e)[un] || '';
       if (job === 'Video Documentation') vidEv++;
       else if (job === 'Photo Documentation') phoEv++;
@@ -458,7 +466,10 @@ function accAutoKeys(un, d1, d2){
 /* the month: collated video/photo/article totals + non-collated activities; weekly reports remain in Suggestions */
 function accMonthDraft(un, m){
   var col = accMonthCollate(un, m), wks = accWeeksOfMonth(m), fromWeekly = [], n = 0;
-  var end = m + '-' + String(accLastDay(m)).padStart(2, '0'), autoKeys = accAutoKeys(un, m + '-01', end);
+  var end = m + '-' + String(accLastDay(m)).padStart(2, '0');
+  var akFrom = wks.length && wks[0] < m + '-01' ? wks[0] : m + '-01';
+  var akTo = wks.length && accWeekEnd(wks[wks.length - 1]) > end ? accWeekEnd(wks[wks.length - 1]) : end;
+  var autoKeys = accAutoKeys(un, akFrom, akTo);
   col.other.forEach(function(l){ autoKeys[accKey(l)] = 1; });
   wks.forEach(function(ws){
     var r = accWeek(un, ws);
@@ -524,17 +535,23 @@ function accPeriodMeta(a){
   return { from: yr[0], to: yr[1], label: a.y, title: 'Year ' + a.y, atEnd: a.y >= curY, noun: 'year' };
 }
 function accMuniReqStats(from, to, un){
-  var munis = {}, reqs = {}, u = un ? userOf(un) : null;
+  var munis = {}, reqs = {}, u = un ? userOf(un) : null, td = today(), stop = to < td ? to : td;
+  if (from > stop) return { munis: munis, reqs: reqs, coveredN: 0 };
   (S.travelOrders || []).forEach(function(t){
-    if (t.status === 'Cancelled' || isOffsetTO(t) || t.dateFrom > to || (t.dateTo || t.dateFrom) < from) return;
-    if (u && !accToUser(t, un, u)) return;
+    if (t.status === 'Cancelled' || isOffsetTO(t) || t.dateFrom > stop || (t.dateTo || t.dateFrom) < from) return;
+    if (u){
+      var nm = accToUser(t, un, u); if (!nm) return;
+      var a = t.dateFrom < from ? from : t.dateFrom, b = (t.dateTo || t.dateFrom) > stop ? stop : (t.dateTo || t.dateFrom), ok = false;
+      for (var d = a; d <= b; d = addDays(d, 1)){ if (!dayOffOn(un, d, true) && !accNoShow(t, un, nm, d)){ ok = true; break; } }
+      if (!ok) return;
+    }
     var m = typeof muniOf === 'function' ? muniOf(t) : (t.municipality || '');
     if (m) munis[m] = (munis[m] || 0) + 1;
     if (t.reqType) reqs[t.reqType] = (reqs[t.reqType] || 0) + 1;
   });
   (typeof tasksAll === 'function' ? tasksAll() : []).forEach(function(tk){
     if (!tk.reqType) return;
-    var hit = taskStepsOf(tk).some(function(s){ var sd = taskDay(s.doneAt); return sd >= from && sd <= to && (!un || s.doneBy === un); });
+    var hit = taskStepsOf(tk).some(function(s){ var sd = taskDay(s.doneAt); return sd >= from && sd <= stop && (!un || s.doneBy === un); });
     if (hit) reqs[tk.reqType] = (reqs[tk.reqType] || 0) + 1;
   });
   var coveredN = (typeof CN_MUNIS !== 'undefined' ? CN_MUNIS.slice(0, 12) : []).filter(function(m){ return munis[m] > 0; }).length;
@@ -666,8 +683,9 @@ function accOfficeSummary(a){
   var open = allT.filter(function(t){ return t.status !== 'Done'; }), late = open.filter(function(t){ return t.due && t.due < td; }).length;
   var tot = { video: 0, photo: 0, articles: 0, proof: 0, design: 0, posted: 0, live: 0, emcee: 0, covered: 0 };
   var wks = wk ? [a.w] : accWeeksInRange(from, to);
+  var akFrom = wks.length && wks[0] < from ? wks[0] : from, akTo = wks.length && accWeekEnd(wks[wks.length - 1]) > to ? accWeekEnd(wks[wks.length - 1]) : to;
   var people = S.users.filter(function(u){ return u.active; }).sort(byDiv).map(function(u){
-    var col = accCollateRange(u.username, from, to, true), autoKeys = accAutoKeys(u.username, from, to);
+    var col = accCollateRange(u.username, from, to, true), autoKeys = accAutoKeys(u.username, akFrom, akTo);
     col.other.forEach(function(l){ autoKeys[accKey(l)] = 1; });
     var man = [];
     wks.forEach(function(ws){ var r = accWeek(u.username, ws); if (r && r.lines) r.lines.forEach(function(l){ if (!autoKeys[accKey(l)]) man.push(l); }); });
@@ -822,14 +840,19 @@ document.addEventListener('click', function(ev){
     if (typeof pushReady !== 'function' || !pushReady()) return toast('Phone alerts are not enabled.');
     var ws = t.dataset.w, dId = t.dataset.div || '', me = S.me.username;
     var items = S.users.filter(function(u){ return u.active && u.username !== me && (!dId || u.division === dId) && !(accWeek(u.username, ws) && accWeek(u.username, ws).at); })
-      .map(function(u){ return { to: u.username, id: 'weekly-nudge:' + ws, title: 'Weekly accomplishment report', body: 'Please submit your accomplishment report for ' + accWeekLabel(ws) + '.', url: './?go=weekly#accomp' }; });
+      .map(function(u){ return { to: u.username, id: 'weekly-nudge:' + ws + ':' + today(), title: 'Weekly accomplishment report', body: 'Please submit your accomplishment report for ' + accWeekLabel(ws) + '.', url: './?go=weekly#accomp' }; });
     if (!items.length) return toast('Everyone already submitted for this week.');
-    pushSend(items); toast('Reminder sent to ' + items.length + ' ' + (items.length === 1 ? 'person' : 'people'));
+    var chunks = []; for (var ci = 0; ci < items.length; ci += 60) chunks.push(items.slice(ci, ci + 60));
+    busy(t, chunks.reduce(function(ch, c){ return ch.then(function(tot){ return pushPost('/notify', { items: c }).then(function(j){ return tot + (j.sent || 0); }); }); }, Promise.resolve(0))
+      .then(function(sent){ toast(sent ? 'Reminder sent (' + sent + ' delivered).' : 'No phones subscribed yet for those staff.'); })
+      .catch(function(e){ toast(e.message || 'Could not send reminder.'); }));
   }
   else if (k === 'accRollPrint'){
-    var pmR = accPeriodMeta(a), colP = accCollateRange(a.u, pmR.from, pmR.to, true), akP = accAutoKeys(a.u, pmR.from, pmR.to), manP = [];
+    var pmR = accPeriodMeta(a), colP = accCollateRange(a.u, pmR.from, pmR.to, true), rWks = accWeeksInRange(pmR.from, pmR.to);
+    var akFromP = rWks.length && rWks[0] < pmR.from ? rWks[0] : pmR.from, akToP = rWks.length && accWeekEnd(rWks[rWks.length - 1]) > pmR.to ? accWeekEnd(rWks[rWks.length - 1]) : pmR.to;
+    var akP = accAutoKeys(a.u, akFromP, akToP), manP = [];
     colP.other.forEach(function(l){ akP[accKey(l)] = 1; });
-    accWeeksInRange(pmR.from, pmR.to).forEach(function(ws){ var r = accWeek(a.u, ws); if (r && r.lines) r.lines.forEach(function(l){ if (!akP[accKey(l)]) manP.push(l); }); });
+    rWks.forEach(function(ws){ var r = accWeek(a.u, ws); if (r && r.lines) r.lines.forEach(function(l){ if (!akP[accKey(l)]) manP.push(l); }); });
     var linesP = accUniq(colP.summary.concat(colP.other).concat(manP));
     if (!linesP.length) return toast('Nothing recorded to print for this period.');
     var uP = userOf(a.u);
@@ -854,7 +877,7 @@ document.addEventListener('click', function(ev){
   else if (k === 'accAll') accAllModal();
   else if (k === 'accNotedEdit') accNotedModal();
   else if (k === 'accGo') accPrintGo();
-  else if (k === 'accOpen'){ closeModal(); if (!S.acc || !S.acc.dirty){ S.acc = S.acc || null; if (S.acc){ S.acc.mode = 'week'; S.acc.w = accWeekStart(today()); S.acc.u = S.me.username; S.acc.key = ''; } } S.view = 'accomp'; render(); window.scrollTo(0, 0); }
+  else if (k === 'accOpen'){ closeModal(); if (!S.acc || !S.acc.dirty){ S.acc = S.acc || null; if (S.acc){ S.acc.mode = 'week'; S.acc.scope = 'one'; S.acc.w = accWeekStart(today()); S.acc.u = S.me.username; S.acc.key = ''; } } S.view = 'accomp'; render(); window.scrollTo(0, 0); }
 }, false);
 /* leaving the page with unsaved changes */
 document.addEventListener('click', function(ev){
@@ -946,7 +969,7 @@ function accPrintGo(){
 function accNotedModal(){
   var n = accNoted();
   modal('Noted by', '<p class="hint" style="margin:0 0 12px">Printed at the bottom of every monthly accomplishment report.</p><div class="field"><label for="anN">Name</label><input class="input" id="anN" name="name" value="' + esc(n[0]) + '" maxlength="80" required></div>' +
-    '<div class="field"><label for="anT">Position</label><input class="input" id="anT" name="title" value="' + esc(n[1]) + '" maxlength="80"></div><p class="error" id="merr" role="alert"></p>',
+    '<div class="field"><label for="anT">Position</label><input class="input" id="anT" name="title" value="' + esc(n[1]) + '" maxlength="80"></div>',
     '<button type="button" class="btn btn-ghost" data-act="close">Cancel</button><button class="btn btn-primary" type="submit">Save</button>', 'accNoted');
 }
 document.addEventListener('submit', function(ev){

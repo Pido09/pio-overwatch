@@ -8,7 +8,7 @@ function safeJson(s, fb){ try { const v = JSON.parse(s); return v == null ? fb :
 /* the Page's own key: from the system user's list of Pages (or the key is already the Page's) */
 async function pageAuth(env){
   const tok = env.FB_TOKEN; if (!tok) throw new Error('Facebook is not connected yet.');
-  const r = await fetch(GRAPH + 'me/accounts?fields=id,name,username,access_token&limit=50&access_token=' + encodeURIComponent(tok));
+  const r = await fetch(GRAPH + 'me/accounts?fields=id,name,username,access_token&limit=50', { headers: { Authorization: 'Bearer ' + tok } });
   const j = await r.json().catch(function(){ return { error: { message: 'HTTP ' + r.status } }; });
   if (j.error) throw new Error('Facebook said: ' + (j.error.message || 'error'));
   const want = String(env.FB_PAGE || '').toLowerCase();
@@ -21,9 +21,9 @@ async function pageAuth(env){
 /* fetch the newest posts (a few pages back) and merge them into what we keep */
 export async function fbScan(env){
   const pg = await pageAuth(env);
-  let url = GRAPH + pg.id + '/posts?fields=id,message,created_time,permalink_url,full_picture&limit=100&access_token=' + encodeURIComponent(pg.token), got = [];
+  let url = GRAPH + pg.id + '/posts?fields=id,message,created_time,permalink_url,full_picture&limit=100', got = [];
   for (let i = 0; i < 3 && url; i++){
-    const r = await fetch(url), j = await r.json().catch(function(){ return { error: { message: 'HTTP ' + r.status } }; });
+    const r = await fetch(url, { headers: { Authorization: 'Bearer ' + pg.token } }), j = await r.json().catch(function(){ return { error: { message: 'HTTP ' + r.status } }; });
     if (j.error) throw new Error('Facebook said: ' + (j.error.message || 'error'));
     got = got.concat(j.data || []); url = j.paging && j.paging.next;
   }

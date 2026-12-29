@@ -30,9 +30,9 @@ function el(){ const e = { style: {}, dataset: {}, children: [], innerHTML: '', 
   getBoundingClientRect(){ return { top: 0, left: 0, width: 0, height: 0, right: 0, bottom: 0 }; }, animate(){ return { finished: Promise.resolve(), addEventListener(){}, cancel(){}, finish(){} }; },
   getAnimations(){ return []; } }; return e; }
 const store = {}; const storage = { getItem(k){ return k in store ? store[k] : null; }, setItem(k, v){ store[k] = String(v); }, removeItem(k){ delete store[k]; } };
-const app = el(), docEl = el();
+const app = el(), docEl = el(), errs = [];
 const sandbox = {
-  console: { log(){}, warn(){}, error(){} }, CFG: {}, Intl, Date, Math, JSON, Promise, URL, Blob: function(){},
+  console: { log(){}, warn(){}, error(){ errs.push([].slice.call(arguments).join(' ')); } }, CFG: {}, Intl, Date, Math, JSON, Promise, URL, Blob: function(){},
   setTimeout(){ return 0; }, clearTimeout(){}, setInterval(){ return 0; }, clearInterval(){}, requestAnimationFrame(){ return 0; },
   localStorage: storage, sessionStorage: storage, navigator: { userAgent: 'node' }, location: { protocol: 'http:', hash: '', search: '', reload(){} },
   matchMedia(){ return { matches: false, addEventListener(){}, addListener(){} }; }, fetch(){ return Promise.reject(new Error('offline')); },
@@ -654,6 +654,53 @@ withState(Object.assign({}, base, { me: users[0] }), function(){
   const bAfter = Ea.dump().events.filter(function(x){ return x.title === 'Board Session'; });
   check('setEventStatus with allSeries cancels this and all following recurring events',
     sc.ok && sc.data.count === 3 && bAfter.every(function(x){ return x.status === 'Cancelled'; }), bAfter);
+
+  // Batch 1-3 audit fixes
+  const csvOut = G.csv([['=SUM(A1)', '+1', '-2', '@cmd', 'a\rb', 'ok']]);
+  check('csv escapes formula prefixes and quotes carriage returns',
+    csvOut.indexOf("'=SUM(A1)") >= 0 && csvOut.indexOf("'+1") >= 0 && csvOut.indexOf("'-2") >= 0 && csvOut.indexOf("'@cmd") >= 0 && csvOut.indexOf('"a\rb"') >= 0, csvOut);
+  check('pesoWords rounds integer centavos cleanly without 100/100',
+    G.pesoWords(100.996) === 'ONE HUNDRED ONE PESOS' && G.pesoWords(100.99) === 'ONE HUNDRED PESOS AND 99/100', G.pesoWords(100.996));
+  check('fbDay swaps DD/MM/YYYY when day > 12',
+    G.fbDay('28/11/2026 09:30') === '2026-11-28' && G.fbDay('11/28/2026 09:30') === '2026-11-28', G.fbDay('28/11/2026 09:30'));
+
+  G.S.me = { username: 'lead', name: 'Lead Two', role: 'scheduler', division: 'd1' };
+  const pfTask = { id: 'tkpf1', title: 'Pubmat', status: 'Open', assignees: ['staff1', 'adm'],
+    steps: [
+      { name: 'Design', type: 'work', who: ['staff1'], doneAt: '' },
+      { name: 'Caption', type: 'work', who: ['adm'], doneAt: '2026-12-10T01:00:00Z', doneBy: 'adm' },
+      { name: 'Proofread', type: 'proof', who: [], doneAt: '' }
+    ] };
+  const curPf = G.taskCur(pfTask);
+  check('taskCur picks unassigned Proofread for leader while Design is assigned & open',
+    curPf && curPf.i === 2 && G.myTurn(pfTask), curPf);
+
+  G.S.entries = [{ id: 'ep1', username: 'staff1', type: 'USE', date: '2026-12-16', days: 1, status: 'Pending' }];
+  G.S.board = [];
+  check('dayOffOn ignores Pending requests when confirmedOnly is true',
+    !!G.dayOffOn('staff1', '2026-12-16') && !G.dayOffOn('staff1', '2026-12-16', true));
+
+  const invAdd = Ea.run('adm', 'saveItem', { name: 'Sony FX3', category: 'Camera' });
+  const invItem = Ea.dump().inventory.filter(function(x){ return x.name === 'Sony FX3'; })[0];
+  const invOut = invItem && Ea.run('adm', 'checkoutItem', { id: invItem.id, holder: 'staff1', dueBack: '2026-12-20' });
+  const invIn = invItem && Ea.run('adm', 'checkinItem', { id: invItem.id });
+  check('inventory add, checkout, and checkin succeed',
+    invAdd.ok && invItem && invOut.ok && invIn.ok && Ea.dump().inventory.filter(function(x){ return x.id === invItem.id; })[0].status === 'Available');
+
+  const delTo = Ea.run('adm', 'deleteTO', { id: toDaet.id });
+  check('deleteTO removes travel order', delTo.ok && !Ea.dump().tos.some(function(t){ return t.id === toDaet.id; }));
+
+  const cosE = engine({ users: [
+    { username: 'adm', name: 'Admin One', role: 'admin', active: true, division: 'd1', empType: 'Regular' },
+    { username: 'cos1', name: 'Cos Worker', role: 'staff', active: true, division: 'd1', empType: 'COS' }
+  ] });
+  cosE.run('adm', 'saveTO', { dateFrom: '2026-12-15', dateTo: '2026-12-15', event: 'Day off', toType: 'dayoff', municipality: 'Daet', destination: 'Daet', names: 'COS WORKER' });
+  const cosTo = cosE.dump().tos[0];
+  const cosPrep = cosE.run('adm', 'setTOStatus', { id: cosTo.id, status: 'Prepared', tev: 'No' });
+  check('setTOStatus skips offset deduction for COS staff on day-off TO',
+    cosPrep.ok && cosPrep.data.offsetUsed === 0 && cosE.dump().entries.length === 0, cosPrep);
+
+  check('no unexpected console.error during test run', errs.length === 0, errs);
 })();
 
 report();

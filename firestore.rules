@@ -17,6 +17,17 @@ service cloud.firestore {
         && (get(/databases/$(db)/documents/divisions/$(get(myUserDoc()).data.division)).data.get('name', '').matches('(?i).*production.*')
           || get(/databases/$(db)/documents/divisions/$(get(myUserDoc()).data.division)).data.get('short', '').matches('(?i).*prod.*'));
     }
+    function isBantayogLeader() {
+      return isLeader() && exists(myUserDoc())
+        && get(myUserDoc()).data.get('division', '') != ''
+        && exists(/databases/$(db)/documents/divisions/$(get(myUserDoc()).data.division))
+        && (get(/databases/$(db)/documents/divisions/$(get(myUserDoc()).data.division)).data.get('name', '').matches('(?i).*bantayog.*')
+          || get(/databases/$(db)/documents/divisions/$(get(myUserDoc()).data.division)).data.get('short', '').matches('(?i).*bantayog.*'));
+    }
+    function validId(id) { return id is string && id.matches('^[A-Za-z0-9._-]{1,80}$'); }
+    function isYmd(d) { return d is string && d.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}'); }
+    function manilaNow() { return request.time + duration.value(8, 'h'); }
+    function ymdTimestamp(d) { return timestamp.date(int(d.split('-')[0]), int(d.split('-')[1]), int(d.split('-')[2])); }
     function stamped() { return request.resource.data._t == request.time; }
     // the very first sign-up: creates meta/app and the first admin in one batch
     function setupBatch() {
@@ -76,22 +87,28 @@ service cloud.firestore {
       allow read: if isMember();
       // Division leaders do not file or edit travel orders: they assign people on the event,
       // and an admin prepares the travel order. Other staff may file and edit their own until it is prepared.
-      allow create: if stamped() && (isAdmin() || (isMember() && !isLeader()
+      allow create: if validId(id) && stamped() && (isAdmin() || (isMember() && !isLeader()
         && request.resource.data.createdBy == myName() && request.resource.data.status == 'Filed' && request.resource.data.tev == ''));
       allow update: if stamped() && (isAdmin() || (isMember() && !isLeader()
         && resource.data.createdBy == myName() && resource.data.status == 'Filed'
         && request.resource.data.createdBy == myName() && request.resource.data.status == 'Filed'
         && request.resource.data.tev == resource.data.tev
         && request.resource.data.get('noShow', []) == resource.data.get('noShow', [])
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['names', 'usernames', 'jobs', 'dateFrom', 'dateTo', 'event', 'destination', 'municipality', 'reqType', 'reqName', 'eventId', 'toType', 'tev', 'note', 'updatedBy', 'updatedAt', '_t'])));   // only admins mark who did not report
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['names', 'usernames', 'jobs', 'dateFrom', 'dateTo', 'event', 'destination', 'municipality', 'reqType', 'reqName', 'eventId', 'toType', 'tev', 'note', 'updatedBy', 'updatedAt', '_t']))
+        // staff may soft-delete their own unprepared travel order
+        || (isMember() && !isLeader()
+          && resource.data.createdBy == myName() && resource.data.status == 'Filed'
+          && request.resource.data._del == true
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['_del', '_t'])));   // only admins mark who did not report
     }
     match /events/{id} {
       allow read: if isMember();
-      allow write: if stamped() && (isAdmin() || isLeader());
-      // anyone filing a travel order may add its event, unconfirmed
-      allow create: if stamped() && isMember() && request.resource.data.status == 'Pending' && request.resource.data.createdBy == myName();
-      // anyone may change the equipment plan of an event (the app limits it to production staff)
-      allow update: if stamped() && isMember() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['gear', 'gearHolder', 'gearBy', 'gearAt', '_t']);
+      allow create: if validId(id) && stamped() && (isAdmin() || isLeader()
+        || (isMember() && request.resource.data.status == 'Pending' && request.resource.data.createdBy == myName()));
+      allow update: if stamped() && (isAdmin() || isLeader()
+        // production staff, leaders, or admins may change the equipment plan of an event
+        || ((inProd() || isLeader() || isAdmin()) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['gear', 'gearHolder', 'gearBy', 'gearAt', '_t'])));
+      allow delete: if stamped() && (isAdmin() || isLeader());
     }
     match /inventory/{id} {
       allow read: if isMember();
@@ -99,21 +116,21 @@ service cloud.firestore {
     }
     match /tasks/{id} {
       allow read: if isMember();
-      // admins and division leaders give tasks to anyone
-      allow write: if stamped() && (isAdmin() || isLeader());
-      // anyone may give themselves a task, then change, finish or remove it
-      allow create: if stamped() && isMember() && request.resource.data.createdBy == myName() && request.resource.data.assignees == [myName()];
-      allow update: if stamped() && isMember() && (
+      // admins and division leaders give tasks to anyone; anyone may give themselves a task
+      allow create: if validId(id) && stamped() && (isAdmin() || isLeader()
+        || (isMember() && request.resource.data.createdBy == myName() && request.resource.data.assignees == [myName()]));
+      allow update: if stamped() && (isAdmin() || isLeader() || (isMember() && (
         (resource.data.createdBy == myName() && resource.data.assignees == [myName()]
           && request.resource.data.createdBy == myName() && request.resource.data.assignees == [myName()])
         // anyone may move a task along: finish a step, proofread (the app keeps writers from proofreading their own work), send back or undo; who did it is recorded
-        || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['steps', 'status', 'doneBy', 'doneAt', 'sentBack', 'caption', 'flow', 'stage', 'updatedBy', 'updatedAt', '_t']));
+        || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['steps', 'status', 'doneBy', 'doneAt', 'sentBack', 'caption', 'flow', 'stage', 'updatedBy', 'updatedAt', '_t']))));
+      allow delete: if stamped() && (isAdmin() || isLeader());
     }
     // Bantayog Publication. The editorial board is a flag on the person's users record, set by an admin.
     function onBoard() { return isMember() && get(/databases/$(db)/documents/users/$(myName())).data.get('board', false) == true; }
     match /pubs/{id} {
       allow read: if isMember();
-      allow write: if stamped() && (isAdmin() || isLeader());
+      allow write: if stamped() && (isAdmin() || isBantayogLeader());
       // board members: open the monthly issue (fixed id m2026-12) and move it to voting when the month is over
       allow create: if stamped() && onBoard() && id.matches('m[0-9]{4}-[0-9]{2}') && request.resource.data.auto == true && request.resource.data.stage == 'collect';
       allow update: if stamped() && onBoard() && resource.data.auto == true && resource.data.stage == 'collect' && request.resource.data.stage == 'vote'
@@ -121,37 +138,45 @@ service cloud.firestore {
     }
     match /pubItems/{id} {
       allow read: if isMember();
-      allow write: if stamped() && (isAdmin() || isLeader());
-      allow create: if stamped() && onBoard()
-        && request.resource.data.get('pick', '') == ''
-        && request.resource.data.get('issueId', '') != ''
-        && exists(/databases/$(db)/documents/pubs/$(request.resource.data.issueId))
-        && get(/databases/$(db)/documents/pubs/$(request.resource.data.issueId)).data.get('stage', '') != 'final';
-      allow update: if stamped() && onBoard()
-        && request.resource.data.get('pick', '') == resource.data.get('pick', '')
-        && request.resource.data.get('issueId', '') == resource.data.get('issueId', '')
-        && resource.data.get('issueId', '') != ''
-        && exists(/databases/$(db)/documents/pubs/$(resource.data.issueId))
-        && get(/databases/$(db)/documents/pubs/$(resource.data.issueId)).data.get('stage', '') != 'final';
-      allow delete: if onBoard()
-        && resource.data.get('issueId', '') != ''
-        && exists(/databases/$(db)/documents/pubs/$(resource.data.issueId))
-        && get(/databases/$(db)/documents/pubs/$(resource.data.issueId)).data.get('stage', '') != 'final';
+      allow create: if validId(id) && stamped() && (isAdmin() || isBantayogLeader()
+        || (onBoard()
+          && request.resource.data.get('pick', '') == ''
+          && request.resource.data.get('issueId', '') != ''
+          && exists(/databases/$(db)/documents/pubs/$(request.resource.data.issueId))
+          && get(/databases/$(db)/documents/pubs/$(request.resource.data.issueId)).data.get('stage', '') != 'final'));
+      allow update: if stamped() && (isAdmin() || isBantayogLeader()
+        || (onBoard()
+          && request.resource.data.get('pick', '') == resource.data.get('pick', '')
+          && request.resource.data.get('issueId', '') == resource.data.get('issueId', '')
+          && resource.data.get('issueId', '') != ''
+          && exists(/databases/$(db)/documents/pubs/$(resource.data.issueId))
+          && get(/databases/$(db)/documents/pubs/$(resource.data.issueId)).data.get('stage', '') != 'final'));
+      allow delete: if (stamped() && (isAdmin() || isBantayogLeader()))
+        || (onBoard()
+          && resource.data.get('issueId', '') != ''
+          && exists(/databases/$(db)/documents/pubs/$(resource.data.issueId))
+          && get(/databases/$(db)/documents/pubs/$(resource.data.issueId)).data.get('stage', '') != 'final');
     }
     match /pubVotes/{id} {                       // one score per board member per article; only your own
       allow read: if isMember();
-      allow create, update: if stamped() && onBoard()
+      allow create, update: if validId(id) && stamped() && onBoard()
         && request.resource.data.username == myName()
         && (resource == null || resource.data.username == myName())
+        && request.resource.data.itemId is string
+        && request.resource.data.issueId is string
         && id == request.resource.data.itemId + '_' + myName()
+        && exists(/databases/$(db)/documents/pubs/$(request.resource.data.issueId))
+        && get(/databases/$(db)/documents/pubs/$(request.resource.data.issueId)).data.get('stage', '') == 'vote'
         && request.resource.data.score is int
         && request.resource.data.score >= 1 && request.resource.data.score <= 5;
-      // admins and leaders clear scores when an issue is deleted
-      allow update: if stamped() && (isAdmin() || isLeader()) && request.resource.data._del == true;
+      // admins and Bantayog leaders clear scores when an issue is deleted
+      allow update: if stamped() && (isAdmin() || isBantayogLeader())
+        && request.resource.data._del == true
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['_del', '_t']);
     }
     match /accomps/{id} {                        // accomplishment reports and daily reports: admins read everyone's; everyone writes only their own
       allow read: if isAdmin() || isLeader() || (isMember() && resource.data.username == myName());
-      allow create: if stamped() && isMember() && request.resource.data.username == myName()
+      allow create: if validId(id) && stamped() && isMember() && request.resource.data.username == myName()
         && request.resource.data.month is string && id == myName() + '_' + request.resource.data.month
         && request.resource.data.get('_del', false) == false;
       allow update: if stamped() && isMember() && resource.data.username == myName() && request.resource.data.username == myName()
@@ -160,34 +185,45 @@ service cloud.firestore {
     }
     match /nsReports/{id} {                      // "did not report for work" reports: sent by anyone, confirmed by an admin
       allow read: if isAdmin() || (isMember() && resource.data.username == myName());
-      allow create: if stamped() && isMember() && request.resource.data.username == myName() && request.resource.data.status == 'Pending';
+      allow create: if validId(id) && stamped() && isMember() && request.resource.data.username == myName() && request.resource.data.status == 'Pending';
       allow update: if stamped() && (isAdmin() || (isMember() && resource.data.username == myName() && resource.data.status == 'Pending'
         && request.resource.data.username == myName() && request.resource.data.status == 'Pending'));
     }
     match /entries/{id} {
       allow read: if isAdmin() || (isMember() && resource.data.username == myName());
-      allow create: if stamped() && (isAdmin() || (isMember()
+      allow create: if validId(id) && stamped() && (isAdmin() || (isMember()
         && request.resource.data.username == myName() && request.resource.data.createdBy == myName()
         && request.resource.data.status == 'Pending' && request.resource.data.type in ['EARN', 'USE']
         && request.resource.data.days is number && request.resource.data.days > 0 && request.resource.data.days <= 30
-        && request.resource.data.date is string && request.resource.data.date.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}')));
+        && isYmd(request.resource.data.date)));
       // staff may edit or remove (mark _del) their own entries while still waiting for review
       allow update: if stamped() && (isAdmin() || (isMember()
         && resource.data.username == myName() && resource.data.status == 'Pending'
         && request.resource.data.username == myName() && request.resource.data.status == 'Pending'
         && request.resource.data.type == resource.data.type
         && request.resource.data.days is number && request.resource.data.days > 0 && request.resource.data.days <= 30
-        && request.resource.data.date is string && request.resource.data.date.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}'))
+        && isYmd(request.resource.data.date))
         // or cancel (mark _del) their own approved day off before the day comes; nothing else changes
         || (isMember() && resource.data.username == myName() && resource.data.type == 'USE'
           && resource.data.status == 'Confirmed' && request.resource.data._del == true
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['_del', '_t'])
-          && resource.data.date is string && resource.data.date.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}')
-          && timestamp.date(int(resource.data.date.split('-')[0]), int(resource.data.date.split('-')[1]), int(resource.data.date.split('-')[2])) > request.time));
+          && isYmd(resource.data.date)
+          && ymdTimestamp(resource.data.date) > manilaNow())
+        // or reschedule their own approved day off (not linked to a travel order) from today onward
+        || (isMember() && resource.data.username == myName() && resource.data.type == 'USE'
+          && resource.data.status == 'Confirmed'
+          && resource.data.get('toId', '') == ''
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['date', 'movedFrom', 'movedAt', '_t'])
+          && isYmd(resource.data.date) && ymdTimestamp(resource.data.date) + duration.value(24, 'h') > manilaNow()
+          && isYmd(request.resource.data.date) && ymdTimestamp(request.resource.data.date) + duration.value(24, 'h') > manilaNow()
+          && request.resource.data.date != resource.data.date
+          && request.resource.data.movedFrom == resource.data.date
+          && request.resource.data.movedAt is string && request.resource.data.movedAt.size() <= 40));
     }
     match /leaves/{id} {
       allow read: if isAdmin() || (isMember() && resource.data.username == myName());
-      allow write: if isAdmin() && stamped();
+      allow create: if validId(id) && isAdmin() && stamped();
+      allow update, delete: if isAdmin() && stamped();
     }
     match /credits/{id} {
       allow read: if isAdmin() || (isMember() && resource.data.username == myName());
@@ -195,7 +231,8 @@ service cloud.firestore {
     }
     match /tevs/{id} {
       allow read: if isAdmin() || (isMember() && resource.data.username == myName());
-      allow write: if isAdmin() && stamped();
+      allow create: if validId(id) && isAdmin() && stamped();
+      allow update, delete: if isAdmin() && stamped();
     }
     match /activity/{id} {                       // audit trail: added to, never changed
       allow read: if isAdmin();

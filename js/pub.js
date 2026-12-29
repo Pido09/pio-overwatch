@@ -32,7 +32,11 @@ function fbDay(v){
     if (!isNaN(ms)) return new Date(ms + 8 * 3600 * 1000).toISOString().slice(0, 10);
   }
   if ((m = /^(\d{4})-(\d{1,2})-(\d{1,2})/.exec(s))) return m[1] + '-' + ('0' + m[2]).slice(-2) + '-' + ('0' + m[3]).slice(-2);
-  if ((m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})/.exec(s))) return m[3] + '-' + ('0' + m[1]).slice(-2) + '-' + ('0' + m[2]).slice(-2);
+  if ((m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})/.exec(s))){
+    var p1 = +m[1], p2 = +m[2];
+    if (p1 > 12 && p2 <= 12){ var tmp = m[1]; m[1] = m[2]; m[2] = tmp; }
+    return m[3] + '-' + ('0' + m[1]).slice(-2) + '-' + ('0' + m[2]).slice(-2);
+  }
   var t = Date.parse(s); return isNaN(t) ? '' : ymd(new Date(t));
 }
 /* the posts in an export file: finds the text, date, link and id columns even if Meta renames them a little */
@@ -95,17 +99,17 @@ function pubImportFile(file, prog){
     var all = fbExportRows(txt);
     if (!all.length) throw new Error('This file doesn’t look like a Facebook export (no post text or link). In Meta Business Suite use Insights, then Content, then Export data, as CSV.');
     var res = { added: 0, already: 0, locked: 0, nodate: 0, months: {}, left: {}, leftN: 0 };
-    var shorts = [], held = {}; res.held = 0;
+    var shorts = []; res.held = 0;
     var posts = all.filter(function(p){ var why = fbArticleWhy(p.text); if (why === 'short') shorts.push(p); else if (why){ res.left[why] = (res.left[why] || 0) + 1; res.leftN++; } return !why; });
     // short posts that tell part of a story another post tells are kept "for compilation"; the rest stay out
     var wOf = function(p){ if (!p._w){ var sp = fbSplit(p.text); p._w = pubWordsOf(sp.head, sp.rest); } return p._w; };
     var pool = posts.concat(shorts);
     shorts.forEach(function(p){
-      if (pool.some(function(q){ return q !== p && pubNear(p.day, q.day) && pubRelScore(wOf(p), wOf(q)) >= PUB_REL; })){ held[p.id] = 1; res.held++; posts.push(p); }
+      if (pool.some(function(q){ return q !== p && pubNear(p.day, q.day) && pubRelScore(wOf(p), wOf(q)) >= PUB_REL; })){ p._hold = true; res.held++; posts.push(p); }
       else { res.left.short = (res.left.short || 0) + 1; res.leftN++; }
     });
-    var total = posts.length, done = 0; prog(0, total, '');
-    var byMonth = {}; posts.forEach(function(p){ if (!p.day){ res.nodate++; return; } (byMonth[p.day.slice(0, 7)] = byMonth[p.day.slice(0, 7)] || []).push(p); });
+    var byMonth = {}, total = 0; posts.forEach(function(p){ if (!p.day){ res.nodate++; return; } total++; (byMonth[p.day.slice(0, 7)] = byMonth[p.day.slice(0, 7)] || []).push(p); });
+    var done = 0; prog(0, total, '');
     return Object.keys(byMonth).sort().reduce(function(chain, ym){ return chain.then(function(){
       return call('ensurePubMonth', { ym: ym }).catch(function(){}).then(function(){
         var iss = pubIssues().filter(function(x){ return x.id === 'm' + ym; })[0] || pubIssues().filter(function(x){ return x.from <= ym + '-01' && x.to >= ym + '-28'; })[0];
@@ -113,7 +117,7 @@ function pubImportFile(file, prog){
         res.months[iss.title] = 0;
         return byMonth[ym].sort(function(a, b){ return a.day < b.day ? -1 : 1; }).reduce(function(c2, p){ return c2.then(function(){
           var sp = fbSplit(p.text), title = sp.head || 'Facebook post';
-          return call('savePubItem', { issueId: iss.id, title: title, link: p.link, postedOn: p.day, summary: sp.rest.slice(0, 1200), fbId: p.id, hold: held[p.id] ? 'comp' : '' })
+          return call('savePubItem', { issueId: iss.id, title: title, link: p.link, postedOn: p.day, summary: sp.rest.slice(0, 1200), fbId: p.id, hold: p._hold ? 'comp' : '' })
             .then(function(){ res.added++; res.months[iss.title]++; }, function(e){ if (/already/i.test(e.message)) res.already++; else res.locked++; })
             .then(function(){ done++; prog(done, total, title); });
         }); }, Promise.resolve());
@@ -522,14 +526,14 @@ document.addEventListener('click', function(ev){
     }).catch(function(e){ toast(e.message); render(); }); return;
   }
   if (a === 'pubDel' || a === 'pubDelIssue'){
-    if (!t.dataset.sure){ t.dataset.sure = '1'; var label = t.innerHTML; t.innerHTML = ic('trash') + (a === 'pubDelIssue' ? 'Tap again to delete' : ''); t.classList.add('sure'); setTimeout(function(){ if (document.body.contains(t)){ delete t.dataset.sure; t.innerHTML = label; t.classList.remove('sure'); } }, 4000); return; }
-    if (a === 'pubDel'){   // skip / remove an article: it folds away in place, no page redraw
+    if (a === 'pubDel'){   // skip / remove an article: folds away in place (non-destructive, reversible from Skipped posts)
       var did = t.dataset.id, wasFb = ((S.pubItems || []).filter(function(x){ return x.id === did; })[0] || {}).fbId; t.disabled = true;
       pubFold(t.closest('li')).then(function(){ return call('deletePubItem', { id: did }); })
         .then(function(){ pubSoft(); toast(wasFb ? 'Moved to Skipped posts' : 'Article removed'); }, function(e){ toast(e.message); render(); });
       return;
     }
-    busy(t, act(a === 'pubDel' ? 'deletePubItem' : 'deletePub', { id: t.dataset.id }, a === 'pubDel' ? 'Article removed' : 'Issue deleted').then(function(){ if (a === 'pubDelIssue'){ S.pubSel = null; closeModal(); } }), 'merr'); return;
+    if (!t.dataset.sure){ t.dataset.sure = '1'; var label = t.innerHTML; t.innerHTML = ic('trash') + 'Tap again to delete'; t.classList.add('sure'); setTimeout(function(){ if (document.body.contains(t)){ delete t.dataset.sure; t.innerHTML = label; t.classList.remove('sure'); } }, 4000); return; }
+    busy(t, act('deletePub', { id: t.dataset.id }, 'Issue deleted').then(function(){ S.pubSel = null; closeModal(); }), 'merr'); return;
   }
 });
 

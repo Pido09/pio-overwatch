@@ -14,8 +14,9 @@ function tasksAll(){ return (S.tasks || []).filter(function(t){ return !t._del; 
 function taskSort(a, b){ var x = a.due || '9999', y = b.due || '9999'; return x < y ? -1 : x > y ? 1 : (a.createdAt < b.createdAt ? -1 : 1); }
 function taskCur(t){
   var st = taskStepsOf(t), open = taskOpenIdx(st); if (!open.length) return null;
-  // of the steps open now, the one that is yours: named on it first, then any you may do
+  // of the steps open now, the one that is yours: named on it first, then unassigned open steps (e.g. Proofread while Design is open), then any you may do
   var me = S.me && S.me.username, i = open.filter(function(k){ return st[k].who.indexOf(me) >= 0 && stepMine(t, k); })[0];
+  if (i == null) i = open.filter(function(k){ return S.me && !st[k].who.length && stepMine(t, k); })[0];
   if (i == null) i = open.filter(function(k){ return S.me && stepMine(t, k); })[0]; if (i == null) i = open[0];
   return { i: i, s: st[i], steps: st, open: open };
 }
@@ -199,15 +200,18 @@ function proofRelease(){
   var lk = S.proofLock; S.proofLock = null; proofStopHb();
   call('taskStep', { id: lk.id, step: 'release', si: lk.si }).catch(function(){});
 }
+function proofHbStart(){
+  proofStopHb();
+  PROOF_HB = setInterval(function(){
+    if (!S.proofLock || !document.querySelector('form[data-form="taskProof"]')) return proofStopHb();
+    call('taskStep', { id: S.proofLock.id, step: 'claim', si: S.proofLock.si }).catch(function(){});
+  }, 5 * 60 * 1000);
+}
 function proofStart(t, btn, force){
   var c = taskCur(t); if (!c || c.s.type !== 'proof') return;
   busy(btn, call('taskStep', { id: t.id, step: 'claim', si: c.i, force: force ? '1' : '' }).then(function(){
     var latest = taskById(t.id) || t;
-    S.proofLock = { id: latest.id, si: c.i }; proofStopHb();
-    PROOF_HB = setInterval(function(){
-      if (!S.proofLock || !document.querySelector('form[data-form="taskProof"]')) return proofStopHb();
-      call('taskStep', { id: S.proofLock.id, step: 'claim', si: S.proofLock.si }).catch(function(){});
-    }, 5 * 60 * 1000);
+    S.proofLock = { id: latest.id, si: c.i }; proofHbStart();
     proofModal(latest);
   }));
 }
@@ -229,9 +233,9 @@ document.addEventListener('submit', function(ev){
   ev.preventDefault(); ev.stopImmediatePropagation();
   var d = {}; new FormData(f).forEach(function(v, k){ d[k] = v; }); var t = taskById(d.id), c = t && taskCur(t);
   var p = { id: d.id, step: 'done', si: c ? c.i : '', edits: d.edits, note: d.note, origCaption: d.origCaption }; if (d.text != null) p.text = d.text;
-  var edited = d.edits === '1' || (d.text != null && d.text.trim() !== (t.caption || ''));
+  var edited = d.edits === '1' || (d.text != null && d.text.trim() !== ((t && t.caption) || ''));
   var prevLock = S.proofLock; S.proofLock = null; proofStopHb();
-  taskGo(f.querySelector('[type=submit]'), d.id, c ? c.i : -1, act('taskStep', p, edited ? 'Proofread, with your edits noted' : 'Proofread. On to the next step.').then(closeModal, function(err){ S.proofLock = prevLock; throw err; }));
+  taskGo(f.querySelector('[type=submit]'), d.id, c ? c.i : -1, act('taskStep', p, edited ? 'Proofread, with your edits noted' : 'Proofread. On to the next step.').then(closeModal, function(err){ S.proofLock = prevLock; if (prevLock) proofHbStart(); throw err; }));
 }, true);
 /* while proofreading: changing the caption ticks "I made edits" */
 document.addEventListener('input', function(ev){
@@ -472,7 +476,8 @@ document.addEventListener('click', function(ev){
     var note = document.getElementById('pfN'), err = document.getElementById('merr');
     if (!note || !note.value.trim()){ if (err) err.textContent = 'Write what needs to change, then send it back.'; if (note) note.focus(); return; }
     var prevL = S.proofLock; S.proofLock = null; proofStopHb();
-    busy(t, act('taskStep', { id: t.dataset.id, step: 'back', note: note.value }, 'Sent back for changes').then(closeModal, function(e){ S.proofLock = prevL; throw e; }), 'merr'); return;
+    var tkb = taskById(t.dataset.id), cb = tkb && taskCur(tkb);
+    busy(t, act('taskStep', { id: t.dataset.id, step: 'back', si: cb ? cb.i : (prevL ? prevL.si : ''), note: note.value }, 'Sent back for changes').then(closeModal, function(e){ S.proofLock = prevL; if (prevL) proofHbStart(); throw e; }), 'merr'); return;
   }
   if (a === 'taskDone'){
     var on = t.dataset.done === '1', row = t.closest('.tk-row');

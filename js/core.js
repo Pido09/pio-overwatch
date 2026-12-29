@@ -352,7 +352,7 @@ function download(name, text, type){
   a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click();
   setTimeout(function(){ URL.revokeObjectURL(a.href); a.remove(); }, 500);
 }
-function csv(rows){ return '﻿' + rows.map(function(r){ return r.map(function(c){ c = c == null ? '' : String(c); return /[",\n]/.test(c) ? '"' + c.replace(/"/g, '""') + '"' : c; }).join(','); }).join('\r\n'); }
+function csv(rows){ return '﻿' + rows.map(function(r){ return r.map(function(c){ c = c == null ? '' : String(c); if (/^[=+\-@\t\r]/.test(c)) c = "'" + c; return /[",\r\n]/.test(c) ? '"' + c.replace(/"/g, '""') + '"' : c; }).join(','); }).join('\r\n'); }
 function entriesCsv(list){
   return csv([['Date','Employee','Username','Division','Type','Category','Event','Venue','Ended at','Days','Status','Note','Logged by','Logged at','Reviewed by','Reviewed at']].concat(list.map(function(e){
     var u = userOf(e.username), d = u && divOf(u.division);

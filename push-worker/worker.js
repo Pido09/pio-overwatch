@@ -21,7 +21,7 @@ function safeEndpoint(ep){
   try {
     const u = new URL(String(ep || ''));
     if (u.protocol !== 'https:') return false;
-    return /(^|\.)(googleapis\.com|push\.services\.mozilla\.com|push\.apple\.com|notify\.windows\.com|push\.samsungosp\.com)$/i.test(u.hostname);
+    return /(^|\.)((fcm|android)\.googleapis\.com|push\.services\.mozilla\.com|push\.apple\.com|notify\.windows\.com|push\.samsungosp\.com)$/i.test(u.hostname);
   } catch (e) { return false; }
 }
 
@@ -111,6 +111,10 @@ export default {
       return json({ ok: true }, 200, cors);
     }
     if (path === '/notify'){
+      const rlKey = 'rl:' + me + ':' + Math.floor(Date.now() / 60000);
+      const rlCount = +(await env.SUBS.get(rlKey)) || 0;
+      if (rlCount >= 20) return json({ error: 'Too many alerts sent. Please wait a minute.' }, 429, cors);
+      await env.SUBS.put(rlKey, String(rlCount + 1), { expirationTtl: 120 });
       const items = (Array.isArray(body.items) ? body.items : []).slice(0, 60);
       const keys = { publicKey: env.VAPID_PUBLIC, privateJwk: env.VAPID_PRIVATE, subject: env.VAPID_SUBJECT };
       const byUser = {}; items.forEach(function(it){ if (it && it.to && it.id && (it.to !== me || (body.test && /^test:/.test(it.id)))) (byUser[it.to] = byUser[it.to] || []).push(it); });

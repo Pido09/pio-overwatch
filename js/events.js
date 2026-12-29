@@ -22,7 +22,8 @@ document.addEventListener('click', function(ev){
   if (a === 'close') return closeModal();
   if (a === 'showPin'){ var pi = document.getElementById('lp'), on = pi.type === 'password'; pi.type = on ? 'text' : 'password'; t.setAttribute('aria-pressed', String(on)); t.setAttribute('aria-label', on ? 'Hide PIN' : 'Show PIN'); return; }
   if (a === 'refresh'){ busy(t, refresh(true).then(function(){ toast('Up to date'); })); return; }
-  if (a === 'logout'){ var bye = call('logout').catch(function(){}); clearSession(); S.token = null; S.me = null; S.view = 'dashboard'; S.authManual = false; S.authUser = null; S.authDiv = null;
+  if (a === 'logout'){ if (typeof pushOff === 'function' && typeof pushOnHere === 'function' && pushOnHere()) pushOff().catch(function(){}); if (typeof pushReset === 'function') pushReset(); if (typeof Q !== 'undefined'){ Q.loaded = false; Q.offline = false; Q.wait = 0; clearTimeout(Q.timer); }
+    var bye = call('logout').catch(function(){}); clearSession(); S.token = null; S.me = null; S.view = 'dashboard'; S.authManual = false; S.authUser = null; S.authDiv = null;
     if ((S.profiles || []).length) render(); else document.getElementById('app').innerHTML = '<div class="loading"><img src="pio-logo.webp" alt="Signing out"></div>';
     bye.then(function(){ return loadSignIn(); }).catch(function(){ if (!S.me) render(); }); return; }
   if (a === 'drawer'){ var on3 = !document.body.classList.contains('drawer-open'); document.body.classList.toggle('drawer-open', on3); document.querySelectorAll('[data-act=drawer]').forEach(function(b){ b.setAttribute('aria-expanded', String(on3)); }); var sh = document.querySelector('.main'); if (sh) sh.inert = on3; if (on3){ var f3 = document.querySelector('.side .nav button'); if (f3) f3.focus(); } return; }
@@ -76,7 +77,7 @@ document.addEventListener('click', function(ev){
   if (a === 'divNoLogo'){ M.logo = ''; divPreview(); return; }
   if (a === 'divDelete'){ if (!sure(t, 'Tap again to delete')) return; busy(t, act('deleteDivision', { id: M.id }, 'Division deleted').then(closeModal), 'merr'); return; }
   if (a === 'delHoliday'){ busy(t, act('deleteHoliday', { date: t.dataset.date }, 'Holiday deleted')); return; }
-  if (a === 'changePin') return modal('Change your PIN', '<div class="field"><label for="op">Current PIN</label><input class="input pin" id="op" name="oldPin" type="password" inputmode="numeric" maxlength="6" required></div><div class="field"><label for="np">New PIN</label><input class="input pin" id="np" name="newPin" type="password" inputmode="numeric" maxlength="4" required><span class="hint">4 to 6 digits. Other devices will be signed out.</span></div>',
+  if (a === 'changePin') return modal('Change your PIN', '<div class="field"><label for="op">Current PIN</label><input class="input pin" id="op" name="oldPin" type="password" inputmode="numeric" maxlength="6" required></div><div class="field"><label for="np">New PIN</label><input class="input pin" id="np" name="newPin" type="password" inputmode="numeric" maxlength="4" required><span class="hint">4 digits. Other devices will be signed out.</span></div>',
     '<button type="button" class="btn btn-ghost" data-act="close">Cancel</button><button class="btn btn-primary" type="submit">Save PIN</button>', 'changePin');
   if (a === 'pinModal') return modal('Reset PIN for ' + esc(userName(t.dataset.u)), '<input type="hidden" name="username" value="' + esc(t.dataset.u) + '"><div class="field"><label for="rp">New PIN</label><input class="input pin" id="rp" name="pin" inputmode="numeric" maxlength="4" required><span class="hint">They will be signed out on all devices. Tell them the new PIN in person.</span></div>',
     '<button type="button" class="btn btn-ghost" data-act="close">Cancel</button><button class="btn btn-primary" type="submit">Reset PIN</button>', 'resetPin');
@@ -87,7 +88,17 @@ document.addEventListener('click', function(ev){
     var rvE = S.entries.filter(function(x){ return x.id === t.dataset.id; })[0];
     busy(t, act('review', { id: t.dataset.id, decision: d, override: ovr ? '1' : '' }, d === 'Confirmed' ? (ovr ? 'Approved (override)' : 'Approved') : 'Rejected').then(function(){ closeModal(); if (rvE && rvE.type === 'USE' && d === 'Confirmed') offsetPromptFor(rvE.username, rvE.date); }), document.querySelector('#modal .scrim') ? 'merr' : null); return; }
   if (a === 'confirmAll'){ if (t.dataset.sure !== '1'){ t.dataset.sure = '1'; t.innerHTML = ic('check') + 'Tap again to approve all'; return; }
-    busy(t, act('reviewMany', { ids: pending(t.dataset.k).filter(canReview).map(function(e){ return e.id; }), decision: 'Confirmed' }, function(n){ return n + ' approved'; })); return; }
+    var cands = pending(t.dataset.k).filter(canReview), runBal = {}, okIds = [], skipN = 0;
+    cands.forEach(function(e){
+      if (e.type !== 'USE'){ okIds.push(e.id); return; }
+      var u = userOf(e.username);
+      if (isCOS(u)){ okIds.push(e.id); return; }
+      if (runBal[e.username] == null) runBal[e.username] = stats(e.username).avail;
+      if (runBal[e.username] < (e.days || 1) - 1e-9){ skipN++; return; }
+      runBal[e.username] -= (e.days || 1); okIds.push(e.id);
+    });
+    if (!okIds.length) return toast('All pending day-off requests are short on offset and need individual approval.');
+    busy(t, act('reviewMany', { ids: okIds, decision: 'Confirmed' }, function(n){ return n + ' approved' + (skipN ? ' (' + skipN + ' short-balance skipped)' : ''); })); return; }
   if (a === 'toggleActive'){ var on2 = t.dataset.a === '1', tu = t.dataset.u; busy(t, act('setActive', { username: tu, active: on2 }, on2 ? 'Account activated' : 'Account deactivated').then(function(){ personModal(tu); }), 'merr'); return; }
   if (a === 'setRole'){ var tu2 = t.dataset.u, r = t.dataset.r; busy(t, act('setRole', { username: tu2, role: r }, firstName(tu2) + ' is now ' + (r === 'admin' ? 'an admin' : r === 'scheduler' ? 'a division leader' : 'an employee')).then(function(){ personModal(tu2); }), 'merr'); return; }
   if (a === 'removeUser'){ if (!sure(t, 'Tap again to remove ' + esc(firstName(t.dataset.u)))) return; var nm2 = userName(t.dataset.u); busy(t, act('removeUser', { username: t.dataset.u }, nm2 + ' was removed').then(closeModal), 'merr'); return; }
@@ -97,9 +108,11 @@ document.addEventListener('keydown', function(ev){
   if (ev.key === 'Escape' && document.body.classList.contains('drawer-open')){ document.body.classList.remove('drawer-open'); document.querySelectorAll('[data-act=drawer]').forEach(function(b){ b.setAttribute('aria-expanded', 'false'); }); var sh3 = document.querySelector('.main'); if (sh3) sh3.inert = false; var dbtn = document.querySelector('.topbar [data-act=drawer]'); if (dbtn) dbtn.focus(); }
   if ((ev.key === 'Enter' || ev.key === ' ') && ev.target.matches && ev.target.matches('.tap[tabindex]')){ ev.preventDefault(); ev.target.click(); }
   if (ev.key === 'Tab' && document.querySelector('#modal .scrim')){
-    var f = Array.prototype.filter.call(document.querySelectorAll('#modal button, #modal a[href], #modal input:not([type=hidden]):not(.sr), #modal select, #modal textarea, #modal label[for=dlogo], #modal [tabindex]:not([tabindex="-1"])'), function(x){ return !x.disabled && x.offsetParent !== null; });
-    if (f.length){ var first = f[0], last = f[f.length - 1];
-      if (ev.shiftKey && document.activeElement === first){ ev.preventDefault(); last.focus(); } else if (!ev.shiftKey && document.activeElement === last){ ev.preventDefault(); first.focus(); } }
+    var f = Array.prototype.filter.call(document.querySelectorAll('#modal button, #modal a[href], #modal input:not([type=hidden]):not(.sr), #modal select, #modal textarea, #modal summary, #modal label[for=dlogo], #modal [tabindex]:not([tabindex="-1"])'), function(x){ return !x.disabled && x.offsetParent !== null; });
+    if (f.length){ var first = f[0], last = f[f.length - 1], idx = f.indexOf(document.activeElement);
+      if (idx < 0){ ev.preventDefault(); (ev.shiftKey ? last : first).focus(); }
+      else if (ev.shiftKey && document.activeElement === first){ ev.preventDefault(); last.focus(); }
+      else if (!ev.shiftKey && document.activeElement === last){ ev.preventDefault(); first.focus(); } }
   }
 });
 /* Required or badly filled fields: instead of the browser's own bubble, show a message in the app's
@@ -133,7 +146,7 @@ document.addEventListener('invalid', function(ev){
   p.textContent = fieldErrMsg(el);
   el.setAttribute('aria-invalid', 'true');
   if ((el.getAttribute('aria-describedby') || '').indexOf(p.id) < 0) el.setAttribute('aria-describedby', ((el.getAttribute('aria-describedby') || '') + ' ' + p.id).trim());
-  if (!fieldErrFirst){ fieldErrFirst = el; setTimeout(function(){ var f = fieldErrFirst; fieldErrFirst = null; if (f && document.body.contains(f)){ f.focus({ preventScroll: true }); f.scrollIntoView({ block: 'center', behavior: 'smooth' }); } }, 0); }
+  if (!fieldErrFirst){ fieldErrFirst = el; setTimeout(function(){ var f = fieldErrFirst; fieldErrFirst = null; if (f && document.body.contains(f)){ var pn = f.closest && f.closest('.to-pane[hidden]'); if (pn && pn.dataset.step){ var fm = f.form && f.form.dataset.form; if (fm === 'saveEvent' && typeof evStepGo === 'function') evStepGo(+pn.dataset.step, true); else if (fm === 'saveTO' && typeof toStepGo === 'function') toStepGo(+pn.dataset.step, true); } f.focus({ preventScroll: true }); f.scrollIntoView({ block: 'center', behavior: 'smooth' }); } }, 0); }
 }, true);
 function fieldFixed(ev){ var el = ev.target; if (el.getAttribute && el.getAttribute('aria-invalid') === 'true' && el.checkValidity()) clearFieldErr(el); }
 document.addEventListener('input', fieldFixed, true);
@@ -197,9 +210,9 @@ document.addEventListener('submit', function(ev){
     else if (d.why === 'dup') p = act('mergeEvent', { id: rmId, into: d.into === '__none' ? '' : d.into, note: d.note }, 'Duplicate removed').then(back);
     else { err.textContent = 'Pick a reason.'; return; } }
   else if (kind === 'moveUse'){ d.id = M.id; p = act('moveUse', d, 'Day off rescheduled').then(closeModal); }
-  else if (kind === 'saveEvent'){ d.needs = [].map.call(f.querySelectorAll('input[name=need]:checked'), function(x){ return x.value; }); var wasNew = !d.id;
+  else if (kind === 'saveEvent'){ d.needs = [].map.call(f.querySelectorAll('input[name=need]:checked'), function(x){ return x.value; }); var wasNew = !d.id, saveOnly = !!M.evSaveOnly; M.evSaveOnly = false;
     p = act('saveEvent', d, function(r){ return r && r.count > 1 ? 'Added ' + r.count + ' recurring events' : (wasNew ? 'Event added' : 'Event saved'); }).then(function(r){ closeModal(); var ne = S.events.filter(function(x){ return x.id === (r && r.id); })[0];
-      if (ne){ var dd = pd(ne.date); S.cal = { y: dd.getFullYear(), m: dd.getMonth() }; S.selDay = ''; S.pop = ''; render(); if (wasNew) setTimeout(function(){ evPrompt(ne, r && r.count); }, 250); } }); }
+      if (ne){ var dd = pd(ne.date); S.cal = { y: dd.getFullYear(), m: dd.getMonth() }; S.selDay = ''; S.pop = ''; render(); if (wasNew) setTimeout(function(){ if (!(r && r.count > 1) && evKind(ne) === 'travel' && canFileTO() && !saveOnly) evDispatch(ne, true); else evPrompt(ne, r && r.count); }, 250); } }); }
   else if (kind === 'assignEvent'){ d.users = [].map.call(f.querySelectorAll('input[name=user]:checked'), function(x){ return x.value; }); d.id = M.id; var jbS = {}; d.users.forEach(function(u){ var j = (window.JOBSEL || {})[u]; if (j) jbS[u] = j; }); d.jobs = JSON.stringify(jbS);
     // multi-day: the days each person goes (only sent for people not going every day)
     var adEv = S.events.filter(function(x){ return x.id === M.id; })[0], adAll = adEv ? evDays(adEv) : [], adMap = {};
@@ -412,6 +425,10 @@ function toDaysModal(t){
   var body = '<p class="hint" style="margin:0 0 10px">Preparing this day-off travel order takes offset days. Tick only the days each person is really off.</p>';
   var total = 0;
   people.forEach(function(u){
+    if (isCOS(u)){
+      body += '<div class="field"><span class="label">' + esc(u.name) + ' <span class="hint">· COS (no offset deducted)</span></span></div>';
+      return;
+    }
     var mine = S.entries.filter(function(e){ return e.username === u.username && e.type === 'USE' && e.status !== 'Rejected' && !e._del && e.date >= t.dateFrom && e.date <= (t.dateTo || t.dateFrom); });
     var asked = mine.filter(function(e){ return e.status === 'Pending'; }).map(function(e){ return e.date; }), done = mine.filter(function(e){ return e.status === 'Confirmed'; }).map(function(e){ return e.date; });
     body += '<fieldset class="field tod-p" style="border:0;padding:0;margin:0 0 12px"><legend class="label" style="margin-bottom:6px">' + esc(u.name) + ' <span class="hint">· ' + fD(Math.max(bal2(u.username), 0)) + ' available</span></legend>' +
@@ -582,7 +599,7 @@ function evLinked(e){ return S.travelOrders.filter(function(t){ return t.eventId
 function evOffsetTOs(e){ return S.travelOrders.filter(function(t){ return t.eventId === e.id && t.status !== 'Cancelled' && isOffsetTO(t); }); }
 /* someone on a dispatch travel order who has a day off on the event date is not really dispatched either */
 function evOffAll(u, t, e){ if (!u) return false; var a = t.dateFrom > e.date ? t.dateFrom : e.date, b = t.dateTo < (e.dateTo || e.date) ? t.dateTo : (e.dateTo || e.date);
-  for (var d = a; d <= b; d = addDays(d, 1)){ if (!dayOffOn(u, d)) return false; } return true; }
+  for (var d = a; d <= b; d = addDays(d, 1)){ if (!dayOffOn(u, d, true)) return false; } return true; }
 function evOnDayOff(u, e){ if (!u) return false; for (var d = e.date; d <= (e.dateTo || e.date); d = addDays(d, 1)){ if (dayOffOn(u, d)) return true; } return false; }
 /* An event added only to carry someone's day-off travel order: nobody is dispatched to it and nobody needs to be,
    so it is not "incomplete". Marked offsetOnly when added from the day-off flow; older ones are recognised by
@@ -632,7 +649,7 @@ function toPartOf(t, e){
   return a === b ? f(a) + ' only' : f(a) + '–' + f(b) + ' only';
 }
 function evPeople(e, day){
-  if (evKind(e) === 'tasking') return (e.assigned || []).filter(function(u){ return !day || assignedOn(e, u, day); }).filter(function(u){ return !(day && dayOffOn(u, day)); })
+  if (evKind(e) === 'tasking') return (e.assigned || []).filter(function(u){ return !day || assignedOn(e, u, day); }).filter(function(u){ return !(day && dayOffOn(u, day, true)); })
     .map(function(u){ var x = userOf(u); return { name: x ? x.name : u, u: u, st: '', part: day ? '' : assignPart(e, u) }; });
   var out = [], seen = {}, e2 = e.dateTo || e.date;
   evLinked(e).forEach(function(t){
@@ -641,13 +658,13 @@ function evPeople(e, day){
     (t.names || []).forEach(function(n, i){ if (seen[n]) return;
     var u = (t.usernames || [])[i] || ((S.users.filter(function(x){ return sameName(x.name, n); })[0]) || {}).username || '';
     // on a day off on that day (or on every day their order covers): not dispatched
-    if (day ? (u && dayOffOn(u, day)) : evOffAll(u, t, e)) return;
+    if (day ? (u && dayOffOn(u, day, true)) : evOffAll(u, t, e)) return;
     seen[n] = 1;
     out.push({ name: dispName(n), u: u, st: t.status === 'Prepared' ? 'Prepared' : 'To prepare', part: day ? '' : toPartOf(t, e) }); }); });
   evUnfiled(e, day).forEach(function(u){ var x = userOf(u); out.push({ name: x ? x.name : u, u: u, st: 'Assigned', part: day ? '' : assignPart(e, u) }); });
   return out;
 }
-function evMine(e, u, d){ return evKind(e) === 'tasking' ? assignedOn(e, u, d) && !(d && dayOffOn(u, d)) : evPeople(e, d).some(function(p){ return p.u === u; }); }
+function evMine(e, u, d){ return evKind(e) === 'tasking' ? assignedOn(e, u, d) && !(d && dayOffOn(u, d, true)) : evPeople(e, d).some(function(p){ return p.u === u; }); }
 function evTime(h){ var p = String(h).split(':'), n = Number(p[0]); return (n % 12 || 12) + ':' + p[1] + ' ' + (n < 12 ? 'AM' : 'PM'); }
 function evTimes(e){ return e.time ? evTime(e.time) + (e.timeEnd ? ' to ' + evTime(e.timeEnd) : '') : (e.timeEnd ? 'Until ' + evTime(e.timeEnd) : ''); }
 function evDates(e){
@@ -806,14 +823,14 @@ function evFormDupes(f){
   if (m.length && !lessMotion()) settle(box.animate([{ opacity: 0, transform: 'translateY(-4px)' }, { opacity: 1, transform: 'none' }], { duration: MOTION.inMs, easing: MOTION.easeOut }), MOTION.inMs);
 }
 function evBackToDay(){ if (S.pop) dayPop(S.pop); else closeModal(); }
-function evDispatch(e){
+function evDispatch(e, fromEvent){
   var n0 = (e.needs || [])[0] || '', pre = /^Photo|^Video/.test(n0) ? 'To document ' : n0 === 'Livestreaming' ? 'To livestream ' : n0 === 'Emcee or Hosting' ? 'To serve as emcee for ' : 'To cover ';
   // people the division leader assigned are filled in, so the admin only prepares the paper
   var un = evUnfiled(e), names = un.map(function(u){ var x = userOf(u); return x ? x.name.toUpperCase() : ''; }).filter(Boolean);
   // people going only some days: the travel order covers just those days
   var dd = []; un.forEach(function(u){ evDays(e).forEach(function(d){ if (assignedOn(e, u, d) && dd.indexOf(d) < 0) dd.push(d); }); }); dd.sort();
   var d1 = dd[0] || e.date, d2 = dd[dd.length - 1] || e.dateTo || e.date;
-  toModal('', { event: pre + e.title, destination: e.venue, dateFrom: d1, dateTo: d2 !== d1 ? d2 : '', eventId: e.id, names: names });
+  toModal('', { event: pre + e.title, destination: e.venue, dateFrom: d1, dateTo: d2 !== d1 ? d2 : '', eventId: e.id, names: names, fromEvent: !!fromEvent });
 }
 function evPrompt(e, count){
   var tasking = evKind(e) === 'tasking', multi = count && count > 1;
@@ -822,28 +839,48 @@ function evPrompt(e, count){
     '<p style="margin:0">' + (multi ? 'Created ' + count + ' recurring dates. Assign people for the first date below, or open any other date on the calendar.' : 'Nobody is dispatched yet. ' + (tasking ? 'Assign the people who will cover it so it shows on their dashboards.' : 'Prepare the travel order now so the event is covered.') + (e.status === 'Pending' ? ' An admin still needs to confirm the event.' : '')) + '</p>',
     '<button type="button" class="btn btn-ghost" data-act="close">Later</button>' + (tasking || isLeader() ? (canSched() ? '<button type="button" class="btn btn-primary" data-act="evAssign" data-id="' + e.id + '">' + ic('users') + 'Assign people</button>' : '') : '<button type="button" class="btn btn-primary" data-act="evDispatch" data-id="' + e.id + '">' + ic('route') + 'Prepare travel order</button>'));
 }
+function evFlowTO(f){
+  if (!f || M.evIsEdit || !canFileTO()) return false;
+  var rk = f.querySelector('input[name="kind"]:checked'), rep = f.querySelector('#evRep');
+  return (!rk || rk.value === 'travel') && !(rep && rep.value);
+}
 function evModal(id){
   var e = S.events.filter(function(x){ return x.id === id; })[0] || { title: '', venue: '', date: S.selDay || today(), dateTo: '', time: '', timeEnd: '', kind: 'travel', requester: '', contact: '', needs: [], needOther: '', note: '' }, adm = isAdmin();
   var kinds = [['travel', 'Travel order', 'Outside the Capitol'], ['tasking', 'Dispatch order', 'Within the Capitol and office hours']];
-  modal(e.id ? 'Edit event' : 'Add an event',
-    '<input type="hidden" name="id" value="' + esc(e.id || '') + '">' +
-    '<div class="field"><label for="evt">Event name</label><input class="input" id="evt" name="title" maxlength="160" value="' + esc(e.title) + '" placeholder="e.g. Provincial Board regular session" required></div><div class="dupwarn" id="evDup" hidden></div>' +
+  M = { evStep: 1, evIsEdit: !!e.id };
+  var evSteps = ['Event & Date', 'Coverage', 'Details'];
+  var flow0 = !e.id && canFileTO() && evKind(e) === 'travel';
+  var stepper = '<div class="to-steps" role="navigation" aria-label="Event steps"><div class="to-steps-h"><b id="evStepLbl">Step 1 of ' + (flow0 ? 4 : 3) + '</b><small id="evStepSub">' + evSteps[0] + '</small></div><div class="to-prog"><i id="evProgFill" style="width:' + (flow0 ? '25%' : '33.3%') + '"></i></div><div class="to-step-row' + (flow0 ? ' s4' : '') + '">' +
+    evSteps.map(function(lb, idx){ var n = idx + 1; return '<button type="button" class="to-step" data-act="evStepJump" data-s="' + n + '"' + (n === 1 ? ' aria-current="step"' : '') + '><span class="to-snum">' + n + '</span><span>' + lb + '</span></button>'; }).join('') +
+    '<span class="to-step is-next" id="evStep4" aria-hidden="true"' + (flow0 ? '' : ' hidden') + '><span class="to-snum">4</span><span>Travel Order</span></span>' +
+    '</div></div>';
+  var s1 = '<div class="to-pane" data-step="1">' +
+    '<div class="field"><label for="evt">Event name</label><input class="input" id="evt" name="title" maxlength="160" value="' + esc(e.title) + '" placeholder="e.g. Provincial Board regular session"></div><div class="dupwarn" id="evDup" hidden></div>' +
     '<div class="field"><label for="evv">Location <span class="hint">(you can add it later)</span></label><input class="input" id="evv" name="venue" maxlength="160" value="' + esc(e.venue) + '" placeholder="e.g. Capitol Gym, Daet"></div>' +
-    '<div class="two"><div class="field"><label for="evd1">When</label><input class="input" id="evd1" name="date" type="date" value="' + esc(e.date) + '" required></div><div class="field"><label for="evd2">Until when <span class="hint">(if more than one day)</span></label><input class="input" id="evd2" name="dateTo" type="date" value="' + (e.dateTo && e.dateTo !== e.date ? esc(e.dateTo) : '') + '"></div></div>' +
+    '<div class="two"><div class="field"><label for="evd1">When</label><input class="input" id="evd1" name="date" type="date" value="' + esc(e.date) + '"></div><div class="field"><label for="evd2">Until when <span class="hint">(if more than one day)</span></label><input class="input" id="evd2" name="dateTo" type="date" value="' + (e.dateTo && e.dateTo !== e.date ? esc(e.dateTo) : '') + '"></div></div>' +
     (!e.id ? '<div class="two"><div class="field"><label for="evRep">Repeat</label><select class="input" id="evRep" name="repeat"><option value="">Does not repeat</option><option value="weekly">Weekly</option><option value="biweekly">Every 2 weeks</option><option value="monthly">Monthly</option></select></div><div class="field" id="evRepNWrap" hidden><label for="evRepN">Times</label><input class="input num" id="evRepN" name="repeatN" type="number" min="2" max="12" value="4"></div></div><p class="hint" id="evRepHint" style="margin:-4px 0 10px" hidden></p>' : '') +
-    '<div class="field"><label for="evtm">Time of the event</label><input class="input" id="evtm" name="time" type="time" value="' + esc(e.time || '') + '"><input type="hidden" name="timeEnd" value="' + esc(e.timeEnd || '') + '"></div>' +
+    '<div class="field"><label for="evtm">Time of the event</label><input class="input" id="evtm" name="time" type="time" value="' + esc(e.time || '') + '"><input type="hidden" name="timeEnd" value="' + esc(e.timeEnd || '') + '"></div></div>';
+  var s2 = '<div class="to-pane" data-step="2" hidden>' +
     '<fieldset class="field" style="border:0;padding:0;margin:0 0 12px"><legend class="label" style="margin-bottom:6px">How will staff be sent?</legend><div class="seg">' + kinds.map(function(o, i){ return '<input type="radio" name="kind" id="evk' + i + '" value="' + o[0] + '"' + (evKind(e) === o[0] ? ' checked' : '') + '><label for="evk' + i + '"><b>' + o[1] + '</b><small>' + o[2] + '</small></label>'; }).join('') + '</div></fieldset>' +
-    '<fieldset class="field" style="border:0;padding:0;margin:0 0 12px"><legend class="label" style="margin-bottom:6px">What is needed?</legend><div style="display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(210px,1fr))">' + EV_NEEDS.map(function(n){ return '<label class="check" style="padding:10px 12px"><input type="checkbox" name="need" value="' + esc(n) + '"' + ((e.needs || []).indexOf(n) >= 0 ? ' checked' : '') + '><span>' + esc(n) + '</span></label>'; }).join('') + '</div><input class="input" name="needOther" maxlength="120" value="' + esc(e.needOther || '') + '" placeholder="If Other, what is needed?" aria-label="Other, what is needed" style="margin-top:8px"></fieldset>' +
+    '<fieldset class="field" style="border:0;padding:0;margin:0 0 12px"><legend class="label" style="margin-bottom:6px">What is needed?</legend><div style="display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(210px,1fr))">' + EV_NEEDS.map(function(n){ return '<label class="check" style="padding:10px 12px"><input type="checkbox" name="need" value="' + esc(n) + '"' + ((e.needs || []).indexOf(n) >= 0 ? ' checked' : '') + '><span>' + esc(n) + '</span></label>'; }).join('') + '</div><input class="input" name="needOther" maxlength="120" value="' + esc(e.needOther || '') + '" placeholder="If Other, what is needed?" aria-label="Other, what is needed" style="margin-top:8px"></fieldset></div>';
+  var s3 = '<div class="to-pane" data-step="3" hidden>' +
     '<div class="field"><label for="evr">Requested by <span class="hint">(optional)</span></label><input class="input" id="evr" name="requester" maxlength="120" value="' + esc(e.requester || '') + '" placeholder="Office or group on the request letter"></div>' +
     '<div class="field"><label for="evn">Notes <span class="hint">(optional)</span></label><textarea class="input" id="evn" name="note" maxlength="400" rows="2">' + esc(e.note || '') + '</textarea></div>' +
     '<div class="field"><label for="evc">Contact person <span class="hint">(optional)</span></label><input class="input" id="evc" name="contact" maxlength="120" value="' + esc(e.contact || '') + '" placeholder="Name and number"></div>' +
-    '<div class="info-note">' + ic('shield') + '<span>' + (adm ? 'Events you add are confirmed right away.' : 'An admin confirms the event. Editing a confirmed event asks for confirmation again.') + '</span></div>',
-    '<button type="button" class="btn btn-ghost" data-act="close">Cancel</button><button class="btn btn-primary" type="submit">' + (e.id ? 'Save event' : 'Add event') + '</button>', 'saveEvent');
+    '<div class="info-note">' + ic('shield') + '<span>' + (adm ? 'Events you add are confirmed right away.' : 'An admin confirms the event. Editing a confirmed event asks for confirmation again.') + '</span></div></div>';
+  modal(e.id ? 'Edit event' : 'Add an event',
+    '<input type="hidden" name="id" value="' + esc(e.id || '') + '">' + stepper + s1 + s2 + s3,
+    '<button type="button" class="btn btn-ghost" data-act="close">Cancel</button>' +
+    '<button type="button" class="btn btn-ghost" data-act="evStepPrev" id="evBtnPrev" hidden>Back</button>' +
+    '<button type="button" class="btn btn-ghost" data-act="evSaveOnly" id="evBtnOnly" hidden>Save only</button>' +
+    '<button type="button" class="btn btn-primary" data-act="evStepNext" id="evBtnNext">Next</button>' +
+    '<button class="btn btn-primary" type="submit" id="evBtnSubmit" hidden>' + (e.id ? 'Save event' : 'Add event') + '</button>', 'saveEvent');
   var ef = document.querySelector('#modal form[data-form="saveEvent"]'); if (ef){ evFormDupes(ef);
     var repSel = ef.querySelector('#evRep'), repN = ef.querySelector('#evRepN'), repW = ef.querySelector('#evRepNWrap'), repH = ef.querySelector('#evRepHint'), d1i = ef.querySelector('#evd1');
     var repSync = function(){
       if (!repSel) return; var r = repSel.value;
       if (repW) repW.hidden = !r;
+      evStepGo(M.evStep || 1, true);
       if (!repH) return;
       if (!r || !d1i || !d1i.value){ repH.hidden = true; repH.textContent = ''; return; }
       var n = Math.max(2, Math.min(12, Number(repN && repN.value) || 4)), dates = [];
@@ -855,8 +892,52 @@ function evModal(id){
       repH.hidden = false; repH.textContent = 'Creates ' + n + ' events: ' + dates.slice(0, 4).map(function(x){ return fDate(x, { month: 'short', day: 'numeric' }); }).join(', ') + (dates.length > 4 ? ' … ' + fDate(dates[dates.length - 1], { month: 'short', day: 'numeric' }) : '');
     };
     if (repSel){ repSel.addEventListener('change', repSync); if (repN) repN.addEventListener('input', repSync); if (d1i) d1i.addEventListener('change', repSync); }
+    ef.querySelectorAll('input[name="kind"]').forEach(function(rk){ rk.addEventListener('change', function(){ evStepGo(M.evStep || 1, true); }); });
   }
 }
+function evStepGo(n, force){
+  var f = document.querySelector('#modal form[data-form="saveEvent"]'); if (!f) return;
+  var err = document.getElementById('merr'); if (err) err.textContent = '';
+  if (!force && n > (M.evStep || 1) && n >= 2){
+    var tt = ((f.querySelector('#evt') || {}).value || '').trim(), d1 = (f.querySelector('#evd1') || {}).value, d2 = (f.querySelector('#evd2') || {}).value;
+    var dupCb = f.querySelector('#evDup input[name=notDupOk]');
+    if (tt.length < 3){ evStepGo(1, true); if (err) err.textContent = 'Write the event name.'; var ti = f.querySelector('#evt'); if (ti) ti.focus(); return; }
+    if (!d1){ evStepGo(1, true); if (err) err.textContent = 'Pick the event date.'; return; }
+    if (d2 && d2 < d1){ evStepGo(1, true); if (err) err.textContent = 'The end date is before the start date.'; return; }
+    var rep = f.querySelector('#evRep'), repN = f.querySelector('#evRepN');
+    if (rep && rep.value && repN){ var rn = Number(repN.value); if (!rn || rn < 2 || rn > 12){ evStepGo(1, true); if (err) err.textContent = 'Repeat times must be between 2 and 12.'; repN.focus(); return; } }
+    if (dupCb && !dupCb.checked){ evStepGo(1, true); if (err) err.textContent = 'Tick “It’s a different event” above to continue.'; dupCb.focus(); return; }
+  }
+  M.evStep = Math.max(1, Math.min(3, n));
+  var flow = evFlowTO(f), tot = flow ? 4 : 3;
+  f.querySelectorAll('.to-pane').forEach(function(p){ p.hidden = +p.dataset.step !== M.evStep; });
+  f.querySelectorAll('.to-step[data-s]').forEach(function(b){ var s = +b.dataset.s; if (s === M.evStep) b.setAttribute('aria-current', 'step'); else b.removeAttribute('aria-current'); b.classList.toggle('is-done', s < M.evStep); var sn = b.querySelector('.to-snum'); if (sn) sn.textContent = s < M.evStep ? '✓' : String(s); });
+  var s4 = document.getElementById('evStep4'), sRow = f.querySelector('.to-step-row');
+  if (s4) s4.hidden = !flow; if (sRow) sRow.classList.toggle('s4', flow);
+  var lbl = document.getElementById('evStepLbl'), sub = document.getElementById('evStepSub');
+  if (lbl) lbl.textContent = 'Step ' + M.evStep + ' of ' + tot;
+  if (sub) sub.textContent = ['Event & Date', 'Coverage', 'Details'][M.evStep - 1];
+  var fill = document.getElementById('evProgFill'); if (fill) fill.style.width = (M.evStep / tot * 100) + '%';
+  var bPrev = document.getElementById('evBtnPrev'), bOnly = document.getElementById('evBtnOnly'), bNext = document.getElementById('evBtnNext'), bSub = document.getElementById('evBtnSubmit');
+  if (bPrev) bPrev.hidden = M.evStep === 1;
+  if (bOnly) bOnly.hidden = !(M.evStep === 3 && flow);
+  if (bNext) bNext.hidden = M.evStep === 3;
+  if (bSub){ bSub.hidden = M.evStep !== 3; bSub.textContent = M.evIsEdit ? 'Save event' : (flow ? 'Continue to Travel Order' : 'Add event'); }
+}
+document.addEventListener('click', function(ev){
+  var t = ev.target.closest('[data-act="evStepNext"],[data-act="evStepPrev"],[data-act="evStepJump"],[data-act="evSaveOnly"]'); if (!t) return;
+  var a = t.dataset.act;
+  if (a === 'evStepNext') return evStepGo((M.evStep || 1) + 1);
+  if (a === 'evStepPrev') return evStepGo((M.evStep || 1) - 1, true);
+  if (a === 'evStepJump') return evStepGo(+t.dataset.s, +t.dataset.s < (M.evStep || 1));
+  if (a === 'evSaveOnly'){ var f = document.querySelector('#modal form[data-form="saveEvent"]'); M.evSaveOnly = true; if (f && f.requestSubmit) f.requestSubmit(); else if (f) f.dispatchEvent(new Event('submit', { cancelable: true, bubbles: true })); }
+});
+document.addEventListener('submit', function(ev){
+  var f = ev.target && ev.target.closest && ev.target.closest('form[data-form="saveEvent"]');
+  if (!f || (M.evStep || 1) >= 3) return;
+  ev.preventDefault(); ev.stopImmediatePropagation();
+  evStepGo((M.evStep || 1) + 1);
+}, true);
 function assignModal(id){
   var e = S.events.filter(function(x){ return x.id === id; })[0]; if (!e) return;
   M = { id: id };
@@ -1130,16 +1211,17 @@ function navBadge(id, pc){
    events a division leader assigned you to whose travel order is still to come. Next 45 days. */
 function myTrips(){ return tripsFor(S.me.username, today(), addDays(today(), 45), true); }
 function tripsFor(me, from, lim, clip){
-  var td = clip ? from : '', seen = {}, list = [];
+  var td = clip ? from : '', seen = {}, seenEv = {}, list = [];
   var who = function(us){ return (us || []).filter(function(u, i, a){ return u && u !== me && a.indexOf(u) === i; }); };
   activeTOs().forEach(function(t){
     if (t._del || isOffsetTO(t) || (t.usernames || []).indexOf(me) < 0 || t.dateTo < from || t.dateFrom > lim) return;
-    var e = t.eventId && S.events.filter(function(x){ return x.id === t.eventId; })[0], k = e ? 'e' + e.id : 't' + t.id; if (seen[k]) return; seen[k] = 1;
+    var e = t.eventId && S.events.filter(function(x){ return x.id === t.eventId; })[0], k = 't' + t.id; if (seen[k]) return; seen[k] = 1;
+    if (e) seenEv[e.id] = 1;
     list.push({ d1: td && t.dateFrom < td ? td : t.dateFrom, s1: t.dateFrom, d2: t.dateTo, title: e ? e.title : String(t.event || '').replace(/^to\s+(cover|document|livestream|attend|join)\s+(the\s+)?/i, ''),
       place: (e && e.venue) || t.destination || '', time: e ? evTimes(e) : '', ok: t.status === 'Prepared', st: t.status === 'Prepared' ? 'Travel order ready' : 'Travel order being prepared', with: who(t.usernames) });
   });
   S.events.forEach(function(e){
-    if (e.status === 'Cancelled' || seen['e' + e.id] || (e.dateTo || e.date) < from || e.date > lim) return;
+    if (e.status === 'Cancelled' || seenEv[e.id] || (e.dateTo || e.date) < from || e.date > lim) return;
     var days = evDays(e).filter(function(d){ return d >= from && d <= lim && assignedOn(e, me, d); }); if (!days.length) return;
     var task = evKind(e) === 'tasking';
     list.push({ d1: days[0], s1: days[0], d2: days[days.length - 1], title: e.title, place: e.venue || '', time: evTimes(e), ok: task,
@@ -1295,7 +1377,7 @@ function invModal(id){
 function invOutModal(id){
   var i = S.inventory.filter(function(x){ return x.id === id; })[0]; if (!i) return;
   var td = today(), evs = S.events.filter(function(e){ return e.status !== 'Cancelled' && e.dateTo >= td; }).sort(evSort).slice(0, 30);
-  modal('Check out ' + i.name,
+  modal('Check out ' + esc(i.name),
     '<input type="hidden" name="id" value="' + esc(i.id) + '"><div class="field"><label for="iho">Who is borrowing it?</label><select class="input" id="iho" name="holder">' + S.users.filter(function(u){ return u.active; }).sort(function(a, b){ return a.name < b.name ? -1 : 1; }).map(function(u){ return '<option value="' + esc(u.username) + '"' + (u.username === S.me.username ? ' selected' : '') + '>' + esc(u.name) + '</option>'; }).join('') + '</select></div>' +
     '<div class="two"><div class="field"><label for="ihd">Due back</label><input class="input" id="ihd" name="dueBack" type="date" value="' + addDays(td, 3) + '" min="' + td + '"></div><div class="field"><label for="ihe">For the event <span class="hint">(optional)</span></label><select class="input" id="ihe" name="eventId"><option value="">No event</option>' + evs.map(function(e){ return '<option value="' + esc(e.id) + '">' + esc(e.title + ' · ' + evShort(e)) + '</option>'; }).join('') + '</select></div></div>' +
     '<div class="field"><label for="ihn">Note <span class="hint">(optional)</span></label><input class="input" id="ihn" name="note" maxlength="200" placeholder="Condition when it leaves"></div>',
@@ -1308,7 +1390,7 @@ function pgIn(){ var m = document.querySelector('main'); if (!m) return; m.setAt
 function dayoffHint(t){
   if (t.toType !== 'dayoff') return '';
   var n = 0, d0 = t.dateFrom; for (; d0 <= t.dateTo; d0 = addDays(d0, 1)) n++;
-  var low = (t.names || []).map(function(nm){ var u = S.users.filter(function(x){ return sameName(x.name, nm); })[0]; return u && stats(u.username).avail < n - 1e-9 ? dispName(nm) + ' has only ' + fD(stats(u.username).avail) : ''; }).filter(Boolean);
+  var low = (t.names || []).map(function(nm){ var u = S.users.filter(function(x){ return sameName(x.name, nm); })[0]; return u && !isCOS(u) && stats(u.username).avail < n - 1e-9 ? dispName(nm) + ' has only ' + fD(stats(u.username).avail) : ''; }).filter(Boolean);
   return '<div class="warn-note">' + ic('clock') + '<span>Day-off travel order: preparing it deducts ' + fD(n) + ' of offset from each person.' + (low.length ? ' Not enough offset: ' + low.map(esc).join('; ') + '. Those days are skipped unless you tick Deduct anyway.' : '') + '</span></div>' +
     (low.length && isAdmin() ? '<label class="check opt warnopt"><input type="checkbox" name="override" value="1"><span><b>Deduct anyway</b><small>Deduct every day even without enough offset. Their balance goes below zero; offsets they earn later pay it back.</small></span></label>' : '');
 }
@@ -1377,11 +1459,15 @@ function toModal(id, pre){
   var rName = t.reqName || (ev && ev.requester) || '';
   var rOpts = (typeof reqTypes === 'function' ? reqTypes() : ['PGCN','LGU','NGA','NGO','CSO','Others']).map(function(x){ return '<option value="' + esc(x) + '"' + (rType === x ? ' selected' : '') + '>' + esc(x) + '</option>'; }).join('');
   var mOpts = '<option value="">Pick municipality…</option>' + (typeof CN_MUNIS !== 'undefined' ? CN_MUNIS : []).map(function(m){ return '<option value="' + esc(m) + '"' + (muni === m ? ' selected' : '') + '>' + esc(m) + '</option>'; }).join('');
-  TO = { id: t.id || '', names: t.names.slice(), step: 1 };
-  var stepper = '<div class="to-steps" role="navigation" aria-label="Travel order steps"><div class="to-prog"><i id="toProgFill" style="width:33.3%"></i></div><div class="to-step-row">' +
-    ['1. Details', '2. Location', '3. People'].map(function(lb, idx){ var n = idx + 1; return '<button type="button" class="to-step" data-act="toStepJump" data-s="' + n + '"' + (n === 1 ? ' aria-current="step"' : '') + '>' + lb + '</button>'; }).join('') +
+  TO = { id: t.id || '', names: t.names.slice(), step: 1, fromEvent: !!(pre && pre.fromEvent) };
+  var toSteps = ['Details', 'Location', 'People'];
+  var toNum = TO.fromEvent ? 4 : 1, toTot = TO.fromEvent ? 6 : 3;
+  var stepper = '<div class="to-steps" role="navigation" aria-label="Travel order steps"><div class="to-steps-h"><b id="toStepLbl">Step ' + toNum + ' of ' + toTot + '</b><small id="toStepSub">' + toSteps[0] + '</small></div><div class="to-prog"><i id="toProgFill" style="width:' + (toNum / toTot * 100) + '%"></i></div><div class="to-step-row">' +
+    toSteps.map(function(lb, idx){ var n = idx + 1; return '<button type="button" class="to-step" data-act="toStepJump" data-s="' + n + '"' + (n === 1 ? ' aria-current="step"' : '') + '><span class="to-snum">' + n + '</span><span>' + lb + '</span></button>'; }).join('') +
     '</div></div>';
-  var s1 = '<div class="to-pane" data-step="1">' + evLinkHtml(t) +
+  var s1 = '<div class="to-pane" data-step="1">' +
+    (TO.fromEvent ? '<div class="info-note" style="margin-bottom:10px">' + ic('check') + '<span>Event added. Finish the travel order below, or Cancel to file it later.</span></div>' : '') +
+    evLinkHtml(t) +
     '<div class="two"><div class="field"><label for="tf">Date</label><input class="input" id="tf" name="dateFrom" type="date" value="' + t.dateFrom + '" required></div><div class="field"><label for="tt">Until <span class="hint">(if more than one day)</span></label><input class="input" id="tt" name="dateTo" type="date" value="' + (t.dateTo !== t.dateFrom ? t.dateTo : '') + '"></div></div>' +
     '<fieldset class="field" style="border:0;padding:0;margin:0"><legend class="label" style="margin-bottom:6px">Type of travel order</legend><div class="seg">' + [['regular','Regular','Official work or event'],['dayoff','Day off','Uses offset']].map(function(o, i){ return '<input type="radio" name="toType" id="tty' + i + '" value="' + o[0] + '"' + ((t.toType || 'regular') === o[0] ? ' checked' : '') + '><label for="tty' + i + '"><b>' + o[1] + '</b><small>' + o[2] + '</small></label>'; }).join('') + '</div><span class="hint">A day-off travel order is the paper for using offset. Preparing it deducts 1 day per person for each date.</span></fieldset>' +
     '<div class="field"><label for="te">Purpose</label><input class="input" id="te" name="event" maxlength="200" value="' + esc(t.event) + '" placeholder="e.g. To cover the Provincial Board regular session" required><span class="hint">Copied exactly as you type it.</span></div>' +
@@ -1426,8 +1512,12 @@ function toStepGo(n, force){
   }
   TO.step = Math.max(1, Math.min(3, n));
   f.querySelectorAll('.to-pane').forEach(function(p){ p.hidden = +p.dataset.step !== TO.step; });
-  f.querySelectorAll('.to-step').forEach(function(b){ var s = +b.dataset.s; if (s === TO.step) b.setAttribute('aria-current', 'step'); else b.removeAttribute('aria-current'); b.classList.toggle('is-done', s < TO.step); });
-  var fill = document.getElementById('toProgFill'); if (fill) fill.style.width = (TO.step / 3 * 100) + '%';
+  f.querySelectorAll('.to-step').forEach(function(b){ var s = +b.dataset.s; if (s === TO.step) b.setAttribute('aria-current', 'step'); else b.removeAttribute('aria-current'); b.classList.toggle('is-done', s < TO.step); var sn = b.querySelector('.to-snum'); if (sn) sn.textContent = s < TO.step ? '✓' : String(s); });
+  var lbl = document.getElementById('toStepLbl'), sub = document.getElementById('toStepSub');
+  var toNum = TO.fromEvent ? TO.step + 3 : TO.step, toTot = TO.fromEvent ? 6 : 3;
+  if (lbl) lbl.textContent = 'Step ' + toNum + ' of ' + toTot;
+  if (sub) sub.textContent = ['Details', 'Location', 'People'][TO.step - 1];
+  var fill = document.getElementById('toProgFill'); if (fill) fill.style.width = (toNum / toTot * 100) + '%';
   var bPrev = document.getElementById('toBtnPrev'), bNext = document.getElementById('toBtnNext'), bSub = document.getElementById('toBtnSubmit');
   if (bPrev) bPrev.hidden = TO.step === 1;
   if (bNext) bNext.hidden = TO.step === 3;
@@ -1652,8 +1742,8 @@ document.addEventListener('click', function(ev){
   else if (a === 'evPick'){ var pe = S.events.filter(function(x){ return x.id === t.dataset.id; })[0]; if (pe){ closeModal(); dayPop(pe.date); } }
   else if (a === 'evAssign'){ closeModal(); assignModal(t.dataset.id); }
   else if (a === 'notifs') notifModal();
-  else if (a === 'notifOn'){ Promise.resolve(Notification.requestPermission()).then(function(p){ if (p === 'granted'){ lSet('pio_dn_' + S.me.username, '1'); nSet('notified', myAlerts().map(function(x){ return x.id; })); toast('Notifications are on'); } else toast('Notifications were not allowed'); notifModal(); }); }
-  else if (a === 'notifOff'){ lSet('pio_dn_' + S.me.username, null); toast('Notifications are off'); notifModal(); }
+  else if (a === 'notifOn'){ var inUpd = !!t.closest('.upd-done'); Promise.resolve(Notification.requestPermission()).then(function(p){ if (p === 'granted'){ lSet('pio_dn_' + S.me.username, '1'); nSet('notified', myAlerts().map(function(x){ return x.id; })); toast('Notifications are on'); } else toast('Notifications were not allowed'); if (!inUpd && document.querySelector('#modal .scrim')) notifModal(); }); }
+  else if (a === 'notifOff'){ lSet('pio_dn_' + S.me.username, null); toast('Notifications are off'); if (document.querySelector('#modal .scrim')) notifModal(); }
   else if (a === 'invNew') invModal();
   else if (a === 'invEdit') invModal(t.dataset.id);
   else if (a === 'invOut') invOutModal(t.dataset.id);
@@ -1866,7 +1956,7 @@ function nsModal(targets, focus){
             var done = on.indexOf(d) >= 0, rep = wt.indexOf(d) >= 0, lock = !adm && done, chk = done || (!adm && rep) || d === pick;   // tapping a face ticks that person's day
             return '<label class="ad-day ns-day' + (rep && adm && !done ? ' rep' : '') + '"><input type="checkbox" data-ns="' + ti + '|' + esc(p.who) + '" value="' + d + '"' + (chk ? ' checked' : '') + (lock ? ' disabled' : '') + '><span>' + esc(fDate(d, { weekday: 'short', month: 'short', day: 'numeric' })) +
               '<small class="ns-y">' + (lock ? 'Confirmed' : adm ? 'Did not report' : 'Not there') + '</small><small class="ns-n">' + (rep && adm ? 'Reported absent' : 'Reported for work') + '</small></span></label>'; }).join('') : '<span class="hint">No working days on this order yet.</span>') + '</div></fieldset>'; }).join(''); }).join('') +
-    '<div class="field" style="margin-top:12px"><label for="nsWhy">Note <span class="hint">(optional)</span></label><input class="input" id="nsWhy" maxlength="200" value="' + esc(adm ? why : '') + '" placeholder="For example: did not come, no word sent"></div><p class="err" id="merr" role="alert"></p>';
+    '<div class="field" style="margin-top:12px"><label for="nsWhy">Note <span class="hint">(optional)</span></label><input class="input" id="nsWhy" maxlength="200" value="' + esc(adm ? why : '') + '" placeholder="For example: did not come, no word sent"></div>';
   modal(adm ? 'Who did not report for work?' : 'Report who did not report for work', body, '<button type="button" class="btn btn-ghost" data-act="' + (M.nsDay ? 'nsBack' : 'close') + '">' + (M.nsDay ? 'Back' : 'Cancel') + '</button><button class="btn btn-primary" type="submit">' + ic('check') + (adm ? 'Save' : 'Send to admin') + '</button>', 'noShow');
 }
 document.addEventListener('click', function(ev){ var t = ev.target.closest('[data-act="nsOpen"],[data-act="nsEv"],[data-act="nsPer"],[data-act="nsRev"],[data-act="nsBack"],[data-act="nsUndo"]'); if (!t) return;

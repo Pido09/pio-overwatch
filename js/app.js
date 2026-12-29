@@ -4,7 +4,7 @@
    newest version and a few lines on what changed. When it differs from this page's APP_VER, a card offers
    a refresh. Checked when the app comes back to the front and every 10 minutes. Keep APP_VER, version.json
    and the cache name in sw.js the same when publishing. */
-var APP_VER = 'v156';
+var APP_VER = 'v157';
 (function(){
   var shown = null, last = 0;
   function check(force){
@@ -21,18 +21,20 @@ var APP_VER = 'v156';
     }).catch(function(){});
   }
   function showUpdate(v, done){
-    var old = document.getElementById('upd'); if (old) old.remove();
+    var old = document.getElementById('upd'); if (old){ if (old._bye) old._bye(); else old.remove(); }
     var notes = (v.notes || []).slice(0, 5);
     var el = document.createElement('div'); el.id = 'upd'; el.className = 'upd-scrim';
-    var back = document.activeElement;
+    var back = document.activeElement, appEl = document.getElementById('app'), wasInert = appEl ? appEl.inert : false;
     el.innerHTML = '<section class="upd" role="dialog" aria-modal="true" aria-labelledby="updT"><div class="upd-h">' + (done ? ic('check') + '<div><b id="updT">You’re up to date</b><span>Here’s what changed in this version.</span></div></div>' : ic('refresh') + '<div><b id="updT">Update ready</b><span>Refresh to get the newest version.</span></div></div>') +
       (notes.length ? '<div class="upd-new"><div class="upd-k">What’s new</div><ul>' + notes.map(function(n){ return '<li>' + esc(n) + '</li>'; }).join('') + '</ul></div>' : '') +
       '<div class="upd-f">' + (done ? '<button type="button" class="btn btn-primary btn-sm" data-upd="ok">Got it</button>' : '<button type="button" class="btn btn-ghost btn-sm" data-upd="later">Later</button><button type="button" class="btn btn-primary btn-sm" data-upd="go">' + ic('refresh') + 'Refresh now</button>') + '</div></section>';
-    document.body.appendChild(el); document.body.classList.add('locked');
+    document.body.appendChild(el); document.body.classList.add('locked'); if (appEl) appEl.inert = true;
     el.querySelector('.upd-f .btn-primary').focus();
+    var cleanup = function(){ document.removeEventListener('keydown', keys, true); if (appEl) appEl.inert = wasInert; el.remove(); if (!document.querySelector('#modal .scrim')) document.body.classList.remove('locked'); };
+    el._bye = cleanup;
     var later = function(){ if (!done) try { sessionStorage.setItem('pio_upd_later', v.ver); } catch(e){}
       el.classList.add('out'); document.removeEventListener('keydown', keys, true);
-      setTimeout(function(){ el.remove(); if (!document.querySelector('#modal .scrim')) document.body.classList.remove('locked'); if (back && document.body.contains(back)) back.focus(); }, 200); };
+      setTimeout(function(){ cleanup(); if (back && document.body.contains(back)) back.focus(); }, 200); };
     // Esc = Later; Tab stays inside the two buttons
     var keys = function(ev){
       if (ev.key === 'Escape'){ ev.stopPropagation(); ev.preventDefault(); later(); }
@@ -82,7 +84,7 @@ var APP_VER = 'v156';
 })();
 
 /* Installable app: cache the page shell so it opens fast and works as a home-screen app. */
-if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(function(r){ r.update(); }).catch(function(){});
+if ('serviceWorker' in navigator && (window.isSecureContext || location.protocol === 'https:')) navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(function(r){ r.update(); }).catch(function(){});
 
 /* ---------- boot ----------
    A remembered device shows its last data instantly, then refreshes in the background. */
@@ -210,7 +212,7 @@ function findTO(id){
 }
 (function(){
   var T = toRow;
-  toRow = function(t){ return T(t).replace('<li class="to-card"', '<li class="to-card" id="to-' + t.id + '"'); };
+  toRow = function(t){ return T(t).replace('<li class="to-card"', '<li class="to-card" id="to-' + esc(t.id) + '"'); };
 })();
 document.addEventListener('click', function(ev){
   var t = ev.target.closest('[data-act]'); if (!t) return;
@@ -1724,7 +1726,12 @@ var WrapMusic = (function(){
 function wrapPosterIn(el, d){
   var b = el.querySelector('.wrap-poster img'); if (!b) return;
   if (!d.persona) d.persona = wrapPersona(d);
-  wrapShareBlob(d).then(function(blob){ b.onload = function(){ b.parentNode.classList.add('is-in'); }; b.src = URL.createObjectURL(blob); }).catch(function(){ b.parentNode.hidden = true; });
+  wrapShareBlob(d).then(function(blob){
+    var url = URL.createObjectURL(blob);
+    b.onload = function(){ b.parentNode.classList.add('is-in'); URL.revokeObjectURL(url); };
+    b.onerror = function(){ URL.revokeObjectURL(url); };
+    b.src = url;
+  }).catch(function(){ b.parentNode.hidden = true; });
 }
 function wrapSounds(s, dir){
   if (dir) WrapMusic.sfx('swoosh', 0, dir === 'prev' ? 1 : 0);   // a rising swoosh forward, a falling one back

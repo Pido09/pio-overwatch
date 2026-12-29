@@ -19,7 +19,7 @@ function pushAlertsFor(u){
     out.push({ to: u, id: 'asg:' + e.id, title: 'New dispatch', body: e.title + ' · ' + evRelText(e), url: './#calendar' });
   });
   (S.travelOrders || []).forEach(function(t){
-    if (t.status === 'Prepared' && t.dateTo >= td && (t.usernames || []).indexOf(u) >= 0) out.push({ to: u, id: 'to:' + t.id, title: 'Travel order ready', body: t.event, url: './#travel' });
+    if (t.status === 'Prepared' && (t.dateTo || t.dateFrom) >= td && (t.usernames || []).indexOf(u) >= 0) out.push({ to: u, id: 'to:' + t.id, title: 'Travel order ready', body: t.event, url: './#travel' });
   });
   tasksAll().forEach(function(t){
     if (t.status === 'Done') return; var c = taskCur(t); if (!c) return; var s = c.s, turn = false;
@@ -85,9 +85,25 @@ function pushAskHtml(){
 }
 /* turning alerts on and off on this device */
 function u8(b64){ var s = atob(b64.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((b64.length + 3) % 4)), a = new Uint8Array(s.length); for (var i = 0; i < s.length; i++) a[i] = s.charCodeAt(i); return a; }
+function sameKey(a, b){
+  if (!a || !b) return false;
+  var x = new Uint8Array(a); if (x.length !== b.length) return false;
+  for (var i = 0; i < x.length; i++) if (x[i] !== b[i]) return false;
+  return true;
+}
+function pushReg(){
+  return navigator.serviceWorker.getRegistration().then(function(r){ return r || navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }); })
+    .then(function(){ return Promise.race([navigator.serviceWorker.ready, new Promise(function(_, rej){ setTimeout(function(){ rej(new Error('Service worker is not ready yet. Reload and try again.')); }, 5000); })]); });
+}
 function pushOn(force){
-  return navigator.serviceWorker.ready.then(function(reg){
-    return reg.pushManager.getSubscription().then(function(s){ return s || reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: u8(pushCfg().vapid) }); });
+  var wantKey = u8(pushCfg().vapid);
+  return pushReg().then(function(reg){
+    return reg.pushManager.getSubscription().then(function(s){
+      if (s && s.options && s.options.applicationServerKey && !sameKey(s.options.applicationServerKey, wantKey)){
+        return s.unsubscribe().catch(function(){}).then(function(){ return null; });
+      }
+      return s;
+    }).then(function(s){ return s || reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: wantKey }); });
   }).then(function(sub){
     var j = sub.toJSON(), key = 'pio_push_sync_' + S.me.username, prev = lGet(key) || '';
     var parts = prev.split('|'), same = parts[0] === j.endpoint && (Date.now() - (+parts[1] || 0)) < 86400000;
@@ -96,20 +112,25 @@ function pushOn(force){
   }).then(function(){ lSet('pio_push_' + S.me.username, '1'); });
 }
 function pushOff(){
-  lSet('pio_push_' + S.me.username, null);
-  return navigator.serviceWorker.ready.then(function(reg){ return reg.pushManager.getSubscription(); })
+  var un = S.me && S.me.username;
+  if (un){ lSet('pio_push_' + un, null); lSet('pio_push_sync_' + un, null); }
+  return navigator.serviceWorker.getRegistration().then(function(reg){ return reg ? reg.pushManager.getSubscription() : null; })
     .then(function(s){ if (!s) return; return pushPost('/unsubscribe', { endpoint: s.endpoint }).catch(function(){}).then(function(){ return s.unsubscribe(); }); });
 }
+function pushReset(){ _pushFresh = false; }
 /* the bell's "Turn on/off device notifications" also turns phone alerts on/off */
 document.addEventListener('click', function(ev){
   var t = ev.target.closest('[data-act="notifOn"],[data-act="notifOff"],[data-act="pushTest"]'); if (!t || !pushReady()) return;
   var a = t.dataset.act;
-  if (a === 'notifOff'){ pushOff().catch(function(){}); return; }
-  if (a === 'pushTest'){ busy(t, pushPost('/notify', { test: true, items: [{ to: S.me.username, id: 'test:' + Date.now(), title: 'PIO Overwatch', body: 'Phone alerts work on this device.', url: './#tasks' }] }).then(function(j){ toast(j.sent ? 'Test alert sent. It should pop up in a moment.' : 'Sent, but no phone is set up for you yet.'); })); return; }
+  if (a === 'notifOff'){ pushOff().then(function(){ if (document.querySelector('#modal .push-st')) notifModal(); }).catch(function(){}); return; }
+  if (a === 'pushTest'){ busy(t, pushPost('/notify', { test: true, items: [{ to: S.me.username, id: 'test:' + Date.now(), title: 'PIO Overwatch', body: 'Phone alerts work on this device.', url: './#tasks' }] }).then(function(j){
+    if (j.sent) return toast('Test alert sent. It should pop up in a moment.');
+    return pushOn(true).then(function(){ toast('Re-registered this device. Tap Send a test alert again.'); });
+  })); return; }
   Promise.resolve(Notification.requestPermission()).then(function(p){
     if (p !== 'granted') return;
     return pushOn(true).then(function(){ toast('Phone alerts are on for this device.'); if (document.querySelector('#modal .push-st')) notifModal(); });
-  }).catch(function(e){ toast(e.message || 'Phone alerts could not be turned on.'); });
+  }).catch(function(e){ toast(e.message || 'Phone alerts could not be turned on.'); if (document.querySelector('#modal .push-st')) notifModal(); });
 });
 /* the bell window says whether phone alerts are on, with a test, and the iPhone tip */
 (function(){
