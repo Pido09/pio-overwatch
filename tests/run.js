@@ -696,6 +696,15 @@ withState(Object.assign({}, base, { me: users[0] }), function(){
     evMuniOk.ok && evMuniRec && evMuniRec.municipality === 'Labo' && /Town Plaza, Labo/.test(evMuniRec.venue) &&
     !Ea.run('adm', 'saveEvent', { title: 'Naga Trip', date: '2026-12-18', municipality: 'Outside Camarines Norte', venue: '', kind: 'travel' }).ok, evMuniRec);
 
+  const sd1 = Ea.run('staff1', 'saveDaily', { date: '2026-12-14', lines: JSON.stringify(['Edited Monday reel']), submit: '1' });
+  const sd2 = Ea.run('staff1', 'saveDaily', { date: '2026-12-15', lines: JSON.stringify(['Covered Tuesday briefing']), submit: '1' });
+  G.S.accomps = Ea.dump().accomps;
+  const wdOut = G.accWeekDaily('staff1', '2026-12-14');
+  const mdDaily = G.accMonthDraft('staff1', '2026-12');
+  check('saveDaily stores daily notes without marking weekly submitted, and carries into accWeekDaily & accMonthDraft',
+    sd1.ok && sd2.ok && !G.accWeek('staff1', '2026-12-14') && wdOut.days === 2 && wdOut.lines.length === 2 &&
+    mdDaily.compact.indexOf('Edited Monday reel') >= 0 && mdDaily.compact.indexOf('Covered Tuesday briefing') >= 0, { wdOut: wdOut, mdDaily: mdDaily });
+
   const cosE = engine({ users: [
     { username: 'adm', name: 'Admin One', role: 'admin', active: true, division: 'd1', empType: 'Regular' },
     { username: 'cos1', name: 'Cos Worker', role: 'staff', active: true, division: 'd1', empType: 'COS' }

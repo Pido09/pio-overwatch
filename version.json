@@ -1,6 +1,6 @@
 {
-  "ver": "v158",
+  "ver": "v159",
   "notes": [
-    "Added Municipality (or Others outside province) dropdown to Add/Edit Event"
+    "Added optional Daily accomplishment noting that carries into Weekly reports"
   ]
 }
