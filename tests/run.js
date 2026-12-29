@@ -690,6 +690,12 @@ withState(Object.assign({}, base, { me: users[0] }), function(){
   const delTo = Ea.run('adm', 'deleteTO', { id: toDaet.id });
   check('deleteTO removes travel order', delTo.ok && !Ea.dump().tos.some(function(t){ return t.id === toDaet.id; }));
 
+  const evMuniOk = Ea.run('adm', 'saveEvent', { title: 'Town Fiesta', date: '2026-12-18', municipality: 'Labo', venue: 'Town Plaza', kind: 'travel' });
+  const evMuniRec = Ea.dump().events.filter(function(x){ return x.title === 'Town Fiesta'; })[0];
+  check('saveEvent stores municipality, combines venue, and rejects blank Outside Camarines Norte',
+    evMuniOk.ok && evMuniRec && evMuniRec.municipality === 'Labo' && /Town Plaza, Labo/.test(evMuniRec.venue) &&
+    !Ea.run('adm', 'saveEvent', { title: 'Naga Trip', date: '2026-12-18', municipality: 'Outside Camarines Norte', venue: '', kind: 'travel' }).ok, evMuniRec);
+
   const cosE = engine({ users: [
     { username: 'adm', name: 'Admin One', role: 'admin', active: true, division: 'd1', empType: 'Regular' },
     { username: 'cos1', name: 'Cos Worker', role: 'staff', active: true, division: 'd1', empType: 'COS' }

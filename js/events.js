@@ -830,7 +830,7 @@ function evDispatch(e, fromEvent){
   // people going only some days: the travel order covers just those days
   var dd = []; un.forEach(function(u){ evDays(e).forEach(function(d){ if (assignedOn(e, u, d) && dd.indexOf(d) < 0) dd.push(d); }); }); dd.sort();
   var d1 = dd[0] || e.date, d2 = dd[dd.length - 1] || e.dateTo || e.date;
-  toModal('', { event: pre + e.title, destination: e.venue, dateFrom: d1, dateTo: d2 !== d1 ? d2 : '', eventId: e.id, names: names, fromEvent: !!fromEvent });
+  toModal('', { event: pre + e.title, destination: e.venue, municipality: e.municipality || (typeof muniOf === 'function' ? muniOf(e) : ''), dateFrom: d1, dateTo: d2 !== d1 ? d2 : '', eventId: e.id, names: names, fromEvent: !!fromEvent });
 }
 function evPrompt(e, count){
   var tasking = evKind(e) === 'tasking', multi = count && count > 1;
@@ -854,9 +854,15 @@ function evModal(id){
     evSteps.map(function(lb, idx){ var n = idx + 1; return '<button type="button" class="to-step" data-act="evStepJump" data-s="' + n + '"' + (n === 1 ? ' aria-current="step"' : '') + '><span class="to-snum">' + n + '</span><span>' + lb + '</span></button>'; }).join('') +
     '<span class="to-step is-next" id="evStep4" aria-hidden="true"' + (flow0 ? '' : ' hidden') + '><span class="to-snum">4</span><span>Travel Order</span></span>' +
     '</div></div>';
+  var evMuni = typeof muniOf === 'function' ? muniOf(e) : (e.municipality || ''), evVenue = String(e.venue || '');
+  if (evMuni && evMuni !== 'Outside Camarines Norte'){
+    evVenue = evVenue.replace(new RegExp(',?\\s*' + evMuni.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(,?\\s*Camarines Norte)?$', 'i'), '').trim();
+    if (evVenue.toLowerCase() === evMuni.toLowerCase()) evVenue = '';
+  }
+  var evMOpts = '<option value="">Pick municipality…</option>' + (typeof CN_MUNIS !== 'undefined' ? CN_MUNIS : []).map(function(m){ return '<option value="' + esc(m) + '"' + (evMuni === m ? ' selected' : '') + '>' + esc(m === 'Outside Camarines Norte' ? 'Others (Outside Camarines Norte)' : m) + '</option>'; }).join('');
   var s1 = '<div class="to-pane" data-step="1">' +
     '<div class="field"><label for="evt">Event name</label><input class="input" id="evt" name="title" maxlength="160" value="' + esc(e.title) + '" placeholder="e.g. Provincial Board regular session"></div><div class="dupwarn" id="evDup" hidden></div>' +
-    '<div class="field"><label for="evv">Location <span class="hint">(you can add it later)</span></label><input class="input" id="evv" name="venue" maxlength="160" value="' + esc(e.venue) + '" placeholder="e.g. Capitol Gym, Daet"></div>' +
+    '<div class="two"><div class="field"><label for="evmuni">Municipality <span class="hint">(optional)</span></label><select class="input" id="evmuni" name="municipality">' + evMOpts + '</select></div><div class="field"><label for="evv" id="evvLbl">Venue / Barangay <span class="hint">(optional)</span></label><input class="input" id="evv" name="venue" maxlength="160" value="' + esc(evVenue) + '" placeholder="' + (evMuni === 'Outside Camarines Norte' ? 'City, province, or venue outside Camarines Norte' : 'e.g. Capitol Gym or Brgy. Gubat') + '"></div></div>' +
     '<div class="two"><div class="field"><label for="evd1">When</label><input class="input" id="evd1" name="date" type="date" value="' + esc(e.date) + '"></div><div class="field"><label for="evd2">Until when <span class="hint">(if more than one day)</span></label><input class="input" id="evd2" name="dateTo" type="date" value="' + (e.dateTo && e.dateTo !== e.date ? esc(e.dateTo) : '') + '"></div></div>' +
     (!e.id ? '<div class="two"><div class="field"><label for="evRep">Repeat</label><select class="input" id="evRep" name="repeat"><option value="">Does not repeat</option><option value="weekly">Weekly</option><option value="biweekly">Every 2 weeks</option><option value="monthly">Monthly</option></select></div><div class="field" id="evRepNWrap" hidden><label for="evRepN">Times</label><input class="input num" id="evRepN" name="repeatN" type="number" min="2" max="12" value="4"></div></div><p class="hint" id="evRepHint" style="margin:-4px 0 10px" hidden></p>' : '') +
     '<div class="field"><label for="evtm">Time of the event</label><input class="input" id="evtm" name="time" type="time" value="' + esc(e.time || '') + '"><input type="hidden" name="timeEnd" value="' + esc(e.timeEnd || '') + '"></div></div>';
@@ -892,6 +898,8 @@ function evModal(id){
       repH.hidden = false; repH.textContent = 'Creates ' + n + ' events: ' + dates.slice(0, 4).map(function(x){ return fDate(x, { month: 'short', day: 'numeric' }); }).join(', ') + (dates.length > 4 ? ' … ' + fDate(dates[dates.length - 1], { month: 'short', day: 'numeric' }) : '');
     };
     if (repSel){ repSel.addEventListener('change', repSync); if (repN) repN.addEventListener('input', repSync); if (d1i) d1i.addEventListener('change', repSync); }
+    var evMuniSel = ef.querySelector('#evmuni'), evVIn = ef.querySelector('#evv');
+    if (evMuniSel && evVIn) evMuniSel.addEventListener('change', function(){ evVIn.placeholder = evMuniSel.value === 'Outside Camarines Norte' ? 'City, province, or venue outside Camarines Norte' : 'e.g. Capitol Gym or Brgy. Gubat'; });
     ef.querySelectorAll('input[name="kind"]').forEach(function(rk){ rk.addEventListener('change', function(){ evStepGo(M.evStep || 1, true); }); });
   }
 }
@@ -904,6 +912,8 @@ function evStepGo(n, force){
     if (tt.length < 3){ evStepGo(1, true); if (err) err.textContent = 'Write the event name.'; var ti = f.querySelector('#evt'); if (ti) ti.focus(); return; }
     if (!d1){ evStepGo(1, true); if (err) err.textContent = 'Pick the event date.'; return; }
     if (d2 && d2 < d1){ evStepGo(1, true); if (err) err.textContent = 'The end date is before the start date.'; return; }
+    var evMu = (f.querySelector('#evmuni') || {}).value || '', evVn = ((f.querySelector('#evv') || {}).value || '').trim();
+    if (evMu === 'Outside Camarines Norte' && !evVn){ evStepGo(1, true); if (err) err.textContent = 'Enter the city or venue outside Camarines Norte.'; var evVi = f.querySelector('#evv'); if (evVi) evVi.focus(); return; }
     var rep = f.querySelector('#evRep'), repN = f.querySelector('#evRepN');
     if (rep && rep.value && repN){ var rn = Number(repN.value); if (!rn || rn < 2 || rn > 12){ evStepGo(1, true); if (err) err.textContent = 'Repeat times must be between 2 and 12.'; repN.focus(); return; } }
     if (dupCb && !dupCb.checked){ evStepGo(1, true); if (err) err.textContent = 'Tick “It’s a different event” above to continue.'; dupCb.focus(); return; }
@@ -1458,7 +1468,7 @@ function toModal(id, pre){
   var rType = t.reqType || (ev && ev.requester ? 'PGCN' : 'PGCN');
   var rName = t.reqName || (ev && ev.requester) || '';
   var rOpts = (typeof reqTypes === 'function' ? reqTypes() : ['PGCN','LGU','NGA','NGO','CSO','Others']).map(function(x){ return '<option value="' + esc(x) + '"' + (rType === x ? ' selected' : '') + '>' + esc(x) + '</option>'; }).join('');
-  var mOpts = '<option value="">Pick municipality…</option>' + (typeof CN_MUNIS !== 'undefined' ? CN_MUNIS : []).map(function(m){ return '<option value="' + esc(m) + '"' + (muni === m ? ' selected' : '') + '>' + esc(m) + '</option>'; }).join('');
+  var mOpts = '<option value="">Pick municipality…</option>' + (typeof CN_MUNIS !== 'undefined' ? CN_MUNIS : []).map(function(m){ return '<option value="' + esc(m) + '"' + (muni === m ? ' selected' : '') + '>' + esc(m === 'Outside Camarines Norte' ? 'Others (Outside Camarines Norte)' : m) + '</option>'; }).join('');
   TO = { id: t.id || '', names: t.names.slice(), step: 1, fromEvent: !!(pre && pre.fromEvent) };
   var toSteps = ['Details', 'Location', 'People'];
   var toNum = TO.fromEvent ? 4 : 1, toTot = TO.fromEvent ? 6 : 3;

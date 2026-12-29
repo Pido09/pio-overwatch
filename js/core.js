@@ -191,7 +191,7 @@ function reqTypes(){
 function muniOf(t){
   if (!t) return '';
   if (t.municipality) return t.municipality;
-  var d = String(t.destination || '');
+  var d = String(t.destination || t.venue || '');
   for (var i = 0; i < 12; i++){
     if (new RegExp('\\b' + CN_MUNIS[i].replace(/\s+/g, '\\s+') + '\\b', 'i').test(d)) return CN_MUNIS[i];
   }

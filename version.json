@@ -1,7 +1,6 @@
 {
-  "ver": "v157",
+  "ver": "v158",
   "notes": [
-    "Added 3-step Event wizard that continues straight into Travel Order",
-    "Fixed security, Firestore rules, push alerts, proofreading, printing and mobile bugs"
+    "Added Municipality (or Others outside province) dropdown to Add/Edit Event"
   ]
 }

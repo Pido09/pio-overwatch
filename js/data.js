@@ -1377,13 +1377,18 @@ function yes(v){ return v === true || v === 'on' || v === '1' || v === 'true'; }
     if (a === 'saveEvent' || a === 'setEventStatus' || a === 'deleteEvent' || a === 'assignEvent' || a === 'rescheduleEvent' || a === 'mergeEvent' || a === 'markNotDup'){
       if (!(adm || me.role === 'scheduler')) return fail('Only a division leader or an admin can do that.');
       if (a === 'saveEvent'){
-        var evT = String(p.title || '').trim(), evV = String(p.venue || '').trim(), ev1 = String(p.date || ''), ev2 = String(p.dateTo || '') || ev1;
+        var evT = String(p.title || '').trim(), evV = String(p.venue || '').trim(), evMuni = String(p.municipality || '').trim().slice(0, 60), ev1 = String(p.date || ''), ev2 = String(p.dateTo || '') || ev1;
         if (evT.length < 3) return fail('Write the event name.');
         if (!/^\d{4}-\d\d-\d\d$/.test(ev1)) return fail('Pick the event date.');
         if (ev2 < ev1) return fail('The end date is before the start date.');
+        if (evMuni === 'Outside Camarines Norte' && !evV) return fail('Enter the city or venue outside Camarines Norte.');
+        if (evMuni && evMuni !== 'Outside Camarines Norte'){
+          if (!evV) evV = evMuni + ', Camarines Norte';
+          else if (evV.toLowerCase().indexOf(evMuni.toLowerCase()) < 0) evV = evV + ', ' + evMuni;
+        }
         var evX = p.id ? events.filter(function(x){ return x.id === p.id; })[0] : null;
         if (p.id && !evX) return fail('That event was not found.');
-        var evF = { title: evT, venue: evV, date: ev1, dateTo: ev2, time: /^\d\d:\d\d$/.test(p.time || '') ? p.time : '', requester: String(p.requester || '').trim().slice(0, 120), needs: (Array.isArray(p.needs) ? p.needs : []).map(String).filter(Boolean).slice(0, 12), note: String(p.note || '').trim().slice(0, 400), timeEnd: /^\d\d:\d\d$/.test(p.timeEnd || '') ? p.timeEnd : '', kind: p.kind === 'tasking' && wkDays(ev1, ev2).length ? 'tasking' : 'travel', contact: String(p.contact || '').trim().slice(0, 120), needOther: String(p.needOther || '').trim().slice(0, 120), updatedBy: me.username, updatedAt: now };
+        var evF = { title: evT, venue: evV, municipality: evMuni, date: ev1, dateTo: ev2, time: /^\d\d:\d\d$/.test(p.time || '') ? p.time : '', requester: String(p.requester || '').trim().slice(0, 120), needs: (Array.isArray(p.needs) ? p.needs : []).map(String).filter(Boolean).slice(0, 12), note: String(p.note || '').trim().slice(0, 400), timeEnd: /^\d\d:\d\d$/.test(p.timeEnd || '') ? p.timeEnd : '', kind: p.kind === 'tasking' && wkDays(ev1, ev2).length ? 'tasking' : 'travel', contact: String(p.contact || '').trim().slice(0, 120), needOther: String(p.needOther || '').trim().slice(0, 120), updatedBy: me.username, updatedAt: now };
         if (evF.time && evF.timeEnd && ev1 === ev2 && evF.timeEnd <= evF.time) return fail('The end time is before the start time.');
         if (evX){ Object.assign(evX, evF); fitDispatch(evX); if (evX.status === 'Pending'){ evX.status = 'Confirmed'; evX.confirmedBy = me.username; evX.confirmedAt = now; } log(me, 'Edited an event', evT, ev1); return ok(me, { id: evX.id }); }
         var nd = String(p.notDupIds || '').split(',').filter(function(x){ return x && events.some(function(y){ return y.id === x; }); });
